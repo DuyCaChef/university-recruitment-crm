@@ -34,14 +34,22 @@ model User {
   createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  // Quan hệ RBAC
+  // Quan hệ RBAC (Module 01)
   userRoles     UserRole[] @relation("UserToUserRoles")
   assignedRoles UserRole[] @relation("AdminToUserRoles")
 
-  studentMaster  StudentMaster? // Trỏ từ bảng student_masters
-  studentProfile Student? // Trỏ từ bảng students
-  files          File[] // Trỏ từ bảng files (1 user có thể tải lên nhiều file)
-  activityLogs   ActivityLog[]
+  // Quan hệ Sinh viên (Module 02)
+  studentMaster  StudentMaster?
+  studentProfile Student?
+
+  // Quan hệ Doanh nghiệp & Xét duyệt (Module 04 & 05)
+  companyContact                CompanyContact?
+  submittedVerificationRequests CompanyVerificationRequest[] @relation("SubmittedVerificationRequests")
+  reviewedVerificationRequests  CompanyVerificationRequest[] @relation("ReviewedVerificationRequests")
+
+  // Quan hệ Tệp & Nhật ký hệ thống
+  files        File[]
+  activityLogs ActivityLog[]
 
   @@map("users")
 }
@@ -171,7 +179,7 @@ model Student {
   address                 String?
   dateOfBirth             DateTime? @map("date_of_birth") @db.Date
   gender                  String?   @db.VarChar(30)
-  gpa                     Decimal?  @db.Decimal(3, 2) // Mở rộng theo yêu cầu khóa luận
+  gpa                     Decimal?  @db.Decimal(3, 2)
   careerProfileVisibility Boolean   @default(false) @map("career_profile_visibility")
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -215,7 +223,6 @@ model StudentExperience {
 
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
-  // Tối ưu hiệu năng khi load timeline kinh nghiệm
   @@index([studentId, startDate(sort: Desc)])
   @@map("student_experiences")
 }
@@ -254,7 +261,114 @@ model StudentCv {
   @@map("student_cvs")
 }
 
-// Khung File chuẩn bị cho tích hợp MinIO
+// ===================================================================
+// ENUMS - MODULE 04 & 05 (COMPANY & VERIFICATION)
+// ===================================================================
+enum CompanyVerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+
+  @@map("company_verification_status")
+}
+
+enum CompanyRelationshipStatus {
+  NEW
+  POTENTIAL
+  ACTIVE_PARTNER
+  STRATEGIC
+  INACTIVE
+
+  @@map("company_relationship_status")
+}
+
+enum VerificationRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("verification_request_status")
+}
+
+// ===================================================================
+// MODULE 04 & 05: DOANH NGHIỆP, DANH BẠ LIÊN HỆ & XÉT DUYỆT PHÁP NHÂN
+// ===================================================================
+
+/// Hồ sơ pháp nhân doanh nghiệp, trạng thái thẩm định và quan hệ đối tác CRM
+model Company {
+  id                 String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name               String                    @db.VarChar(200)
+  taxCode            String?                   @unique(map: "uq_companies_tax_code") @map("tax_code") @db.VarChar(50)
+  email              String                    @db.VarChar(255)
+  phone              String?                   @db.VarChar(30)
+  website            String?                   @db.VarChar(500)
+  address            String?                   @db.Text
+  industry           String?                   @db.VarChar(100)
+  companySize        String?                   @map("company_size") @db.VarChar(50)
+  description        String?                   @db.Text
+  logoFileId         String?                   @map("logo_file_id") @db.Uuid
+  verificationStatus CompanyVerificationStatus @default(PENDING) @map("verification_status")
+  relationshipStatus CompanyRelationshipStatus @default(NEW) @map("relationship_status")
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Ràng buộc quan hệ
+  logoFile             File?                        @relation("CompanyLogoFile", fields: [logoFileId], references: [id], onDelete: SetNull)
+  contacts             CompanyContact[]
+  verificationRequests CompanyVerificationRequest[]
+
+  @@index([verificationStatus])
+  @@index([relationshipStatus])
+  @@map("companies")
+}
+
+/// Danh bạ nhân sự đại diện của doanh nghiệp (Ownership & CRM Contacts)
+model CompanyContact {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  userId    String?  @unique(map: "uq_company_contacts_user") @map("user_id") @db.Uuid
+  fullName  String   @map("full_name") @db.VarChar(150)
+  email     String   @db.VarChar(255)
+  phone     String?  @db.VarChar(30)
+  position  String?  @db.VarChar(100)
+  isPrimary Boolean  @default(false) @map("is_primary")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Ràng buộc quan hệ
+  company Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+  @@map("company_contacts")
+}
+
+/// Lịch sử các lần doanh nghiệp gửi hồ sơ yêu cầu Career Center AGU xét duyệt
+model CompanyVerificationRequest {
+  id          String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String                    @map("company_id") @db.Uuid
+  submittedBy String                    @map("submitted_by") @db.Uuid
+  status      VerificationRequestStatus @default(PENDING)
+  reason      String?                   @db.Text
+  reviewedBy  String?                   @map("reviewed_by") @db.Uuid
+  reviewedAt  DateTime?                 @map("reviewed_at") @db.Timestamptz(6)
+  createdAt   DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Ràng buộc quan hệ
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  submitter User    @relation("SubmittedVerificationRequests", fields: [submittedBy], references: [id], onDelete: Restrict)
+  reviewer  User?   @relation("ReviewedVerificationRequests", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+  @@index([status, createdAt(sort: Desc)])
+  @@map("company_verification_requests")
+}
+
+// ===================================================================
+// HỆ THỐNG LƯU TRỮ TỆP (MINIO) & NHẬT KÝ KIỂM TOÁN (AUDIT LOG)
+// ===================================================================
 model File {
   id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   ownerUserId  String?  @map("owner_user_id") @db.Uuid
@@ -267,6 +381,7 @@ model File {
   owner         User?       @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
   studentCvs    StudentCv[]
   studentAvatar Student?    @relation("StudentAvatarFile")
+  companyLogos  Company[]   @relation("CompanyLogoFile")
 
   @@map("files")
 }
