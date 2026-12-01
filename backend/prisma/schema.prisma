@@ -51,6 +51,9 @@ model User {
   files        File[]
   activityLogs ActivityLog[]
 
+  // Quan hệ Thông báo 
+  notifications Notification[]
+
   @@map("users")
 }
 
@@ -403,4 +406,27 @@ model ActivityLog {
   @@index([actorUserId, createdAt(sort: Desc)])
   @@index([createdAt(sort: Desc)])
   @@map("activity_logs")
+}
+
+// ===================================================================
+// BẢNG NOTIFICATION: QUẢN LÍ THÔNG BÁO 
+// ===================================================================
+model Notification {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  type         String    @db.VarChar(60)
+  title        String    @db.VarChar(255)
+  message      String    @db.Text
+  resourceType String?   @map("resource_type") @db.VarChar(50)
+  resourceId   String?   @map("resource_id") @db.Uuid
+  eventKey     String?   @map("event_key") @db.VarChar(150)
+  isRead       Boolean   @default(false) @map("is_read")
+  readAt       DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt(sort: Desc)], map: "idx_notifications_user_read_created")
+  @@index([userId, createdAt(sort: Desc)], map: "idx_notifications_user_created")
+  @@map("notifications")
 }

@@ -11,6 +11,7 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { PermissionsGuard } from './common/guards/permissions.guard';
 import { AuditLogModule } from './infrastructure/audit/audit-log.module';
+import { NotificationModule } from './modules/notification/notification.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { AuditLogModule } from './infrastructure/audit/audit-log.module';
     AuthModule,
     StudentModule,
     CompanyModule,
+    NotificationModule,
   ],
   controllers: [AppController],
   providers: [
@@ -41,4 +43,4 @@ import { AuditLogModule } from './infrastructure/audit/audit-log.module';
     },
   ],
 })
-export class AppModule {}
+export class AppModule { }

@@ -22,6 +22,7 @@ import { StorageService } from '../../../infrastructure/storage/storage.service'
 import { VerifyCompanyDto } from '../dto/verify-company.dto';
 import { UpdateCompanyProfileDto } from '../dto/update-company-profile.dto';
 import { QueryCompanyVerificationsDto } from '../dto/query-company-verifications.dto';
+import { NotificationService } from '../../notification/services/notification.service';
 import {
   LOGO_MIME_TO_EXT,
   type AllowedLogoMimeType,
@@ -86,6 +87,7 @@ export class CompanyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storageService: StorageService,
+    private readonly notificationService: NotificationService,
   ) { }
 
   /**
@@ -536,69 +538,72 @@ export class CompanyService {
       file.mimetype,
     );
 
-    let oldStorageKey: string | null = null;
-
     try {
       // Bước 2: Khóa dòng Company (FOR UPDATE), kiểm tra lại điều kiện sửa và ghi metadata
-      const savedFile = await this.prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM public.companies WHERE id = ${company.id}::uuid FOR UPDATE`;
-        await this.ensureCompanyProfileEditable(tx, company.id);
+      const { savedFile, oldStorageKey } = await this.prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM public.companies WHERE id = ${company.id}::uuid FOR UPDATE`;
+          await this.ensureCompanyProfileEditable(tx, company.id);
 
-        const currentCompany = await tx.company.findUniqueOrThrow({
-          where: { id: company.id },
-          include: { logoFile: true },
-        });
-
-        const oldFile = currentCompany.logoFile;
-        oldStorageKey = oldFile?.storageKey ?? null;
-
-        const createdFile = await tx.file.create({
-          data: {
-            ownerUserId: context.userId,
-            originalName: safeOriginalName,
-            storageKey,
-            mimeType: file.mimetype,
-            sizeBytes: BigInt(file.size),
-          },
-        });
-
-        await tx.company.update({
-          where: { id: company.id },
-          data: { logoFileId: createdFile.id },
-        });
-
-        if (oldFile) {
-          const remainingCompanyRefs = await tx.company.count({
-            where: { logoFileId: oldFile.id },
+          const currentCompany = await tx.company.findUniqueOrThrow({
+            where: { id: company.id },
+            include: { logoFile: true },
           });
-          if (remainingCompanyRefs === 0) {
-            await tx.file.delete({ where: { id: oldFile.id } });
-          } else {
-            oldStorageKey = null;
-          }
-        }
 
-        await tx.activityLog.create({
-          data: {
-            actorUserId: context.userId,
-            action: 'UPDATE_COMPANY_LOGO',
-            resourceType: 'COMPANY',
-            resourceId: company.id,
-            oldValues: oldFile
-              ? { logoFileId: oldFile.id, originalName: oldFile.originalName }
-              : { logoFileId: null },
-            newValues: {
-              logoFileId: createdFile.id,
-              originalName: createdFile.originalName,
-              mimeType: createdFile.mimeType,
-              sizeBytes: Number(createdFile.sizeBytes),
+          const oldFile = currentCompany.logoFile;
+          let storageKeyToDelete: string | null = oldFile?.storageKey ?? null;
+
+          const createdFile = await tx.file.create({
+            data: {
+              ownerUserId: context.userId,
+              originalName: safeOriginalName,
+              storageKey,
+              mimeType: file.mimetype,
+              sizeBytes: BigInt(file.size),
             },
-            ipAddress: context.ipAddress ? context.ipAddress.slice(0, 45) : null,
-          },
-        });
+          });
 
-        return createdFile;
-      });
+          await tx.company.update({
+            where: { id: company.id },
+            data: { logoFileId: createdFile.id },
+          });
+
+          if (oldFile) {
+            const remainingCompanyRefs = await tx.company.count({
+              where: { logoFileId: oldFile.id },
+            });
+            if (remainingCompanyRefs === 0) {
+              await tx.file.delete({ where: { id: oldFile.id } });
+            } else {
+              storageKeyToDelete = null;
+            }
+          }
+
+          await tx.activityLog.create({
+            data: {
+              actorUserId: context.userId,
+              action: 'UPDATE_COMPANY_LOGO',
+              resourceType: 'COMPANY',
+              resourceId: company.id,
+              oldValues: oldFile
+                ? { logoFileId: oldFile.id, originalName: oldFile.originalName }
+                : { logoFileId: null },
+              newValues: {
+                logoFileId: createdFile.id,
+                originalName: createdFile.originalName,
+                mimeType: createdFile.mimeType,
+                sizeBytes: Number(createdFile.sizeBytes),
+              },
+              ipAddress: context.ipAddress ? context.ipAddress.slice(0, 45) : null,
+            },
+          });
+
+          return {
+            savedFile: createdFile,
+            oldStorageKey: storageKeyToDelete,
+          };
+        },
+      );
 
       // Bước 3: Dọn tệp logo cũ trên MinIO sau khi DB commit thành công
       if (oldStorageKey) {
@@ -1243,6 +1248,64 @@ export class CompanyService {
         verificationRequest: verificationRequestRecord,
       };
     });
+
+    // 4. Phát sự kiện thông báo In-app tới đại diện doanh nghiệp (FR-CVR-10 & BR-NOT-12)
+    // Thực thi sau khi transaction đã commit; cô lập lỗi để không làm hỏng kết quả xét duyệt.
+    try {
+      const activeContacts = await this.prisma.companyContact.findMany({
+        where: {
+          companyId: company.id,
+          isActive: true,
+          userId: { not: null },
+        },
+        orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+        select: { userId: true },
+      });
+
+      const recipientUserIds = Array.from(
+        new Set(
+          activeContacts
+            .map((c) => c.userId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      );
+
+      if (recipientUserIds.length === 0) {
+        this.logger.warn(
+          `Doanh nghiệp [${company.id}] chưa có người liên hệ gắn tài khoản người dùng hoạt động để nhận thông báo xét duyệt.`,
+        );
+      } else {
+        const isApproved = dto.status === 'APPROVED';
+        const notificationType = isApproved
+          ? 'COMPANY_APPROVED'
+          : 'COMPANY_REJECTED';
+        const notificationTitle = isApproved
+          ? 'Doanh nghiệp đã được phê duyệt'
+          : 'Yêu cầu xác thực doanh nghiệp bị từ chối';
+        const notificationMessage = isApproved
+          ? `Hồ sơ doanh nghiệp "${company.name}" đã được Trung tâm Hướng nghiệp AGU phê duyệt. Chức năng đăng tin tuyển dụng đã được mở khóa.`
+          : `Hồ sơ doanh nghiệp "${company.name}" chưa đạt yêu cầu xác thực. Lý do: ${normalizedReason}`;
+
+        await Promise.all(
+          recipientUserIds.map((recipientUserId) =>
+            this.notificationService.createNotification({
+              userId: recipientUserId,
+              type: notificationType,
+              title: notificationTitle,
+              message: notificationMessage,
+              resourceType: 'COMPANY',
+              resourceId: company.id,
+              eventKey: `COMPANY_VERIFY:${pendingRequest.id}:${dto.status}:${recipientUserId}`,
+            }),
+          ),
+        );
+      }
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Không thể gửi thông báo xét duyệt cho companyId=${company.id}: ${error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
 
     return {
       ...result.company,

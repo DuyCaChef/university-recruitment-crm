@@ -208,48 +208,51 @@ export class StudentService {
       file.mimetype,
     );
 
-    let oldStorageKey: string | null = null;
-
     try {
       // Bước 2: Cập nhật nguyên tử bảng files và students.avatar_file_id
-      const savedFile = await this.prisma.$transaction(async (tx) => {
-        const current = await tx.student.findUniqueOrThrow({
-          where: { id: student.id },
-          include: { avatarFile: true },
-        });
-
-        const oldFile = current.avatarFile;
-        oldStorageKey = oldFile?.storageKey ?? null;
-
-        const createdFile = await tx.file.create({
-          data: {
-            ownerUserId: actorId,
-            originalName: safeOriginalName,
-            storageKey,
-            mimeType: file.mimetype,
-            sizeBytes: BigInt(file.size),
-          },
-        });
-
-        await tx.student.update({
-          where: { id: student.id },
-          data: { avatarFileId: createdFile.id },
-        });
-
-        // Xóa bản ghi File cũ nếu không còn tham chiếu ở bảng student_cvs
-        if (oldFile) {
-          const cvRefs = await tx.studentCv.count({
-            where: { fileId: oldFile.id },
+      const { savedFile, oldStorageKey } = await this.prisma.$transaction(
+        async (tx) => {
+          const current = await tx.student.findUniqueOrThrow({
+            where: { id: student.id },
+            include: { avatarFile: true },
           });
-          if (cvRefs === 0) {
-            await tx.file.delete({ where: { id: oldFile.id } });
-          } else {
-            oldStorageKey = null;
-          }
-        }
 
-        return createdFile;
-      });
+          const oldFile = current.avatarFile;
+          let storageKeyToDelete: string | null = oldFile?.storageKey ?? null;
+
+          const createdFile = await tx.file.create({
+            data: {
+              ownerUserId: actorId,
+              originalName: safeOriginalName,
+              storageKey,
+              mimeType: file.mimetype,
+              sizeBytes: BigInt(file.size),
+            },
+          });
+
+          await tx.student.update({
+            where: { id: student.id },
+            data: { avatarFileId: createdFile.id },
+          });
+
+          // Xóa bản ghi File cũ nếu không còn tham chiếu ở bảng student_cvs
+          if (oldFile) {
+            const cvRefs = await tx.studentCv.count({
+              where: { fileId: oldFile.id },
+            });
+            if (cvRefs === 0) {
+              await tx.file.delete({ where: { id: oldFile.id } });
+            } else {
+              storageKeyToDelete = null;
+            }
+          }
+
+          return {
+            savedFile: createdFile,
+            oldStorageKey: storageKeyToDelete,
+          };
+        },
+      );
 
       // Bước 3: Dọn tệp ảnh cũ trên MinIO sau khi DB commit thành công
       if (oldStorageKey) {

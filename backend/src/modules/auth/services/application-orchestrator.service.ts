@@ -6,7 +6,6 @@ import {
   Injectable,
   BadRequestException,
   Logger,
-  InternalServerErrorException,
 } from '@nestjs/common';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { AuditLogService } from '../../../infrastructure/audit/audit-log.service';
@@ -23,7 +22,7 @@ export class ApplicationOrchestratorService {
     private readonly authService: AuthService,
     private readonly companyService: CompanyService,
     private readonly auditLogService: AuditLogService,
-  ) {}
+  ) { }
 
   /**
    * Điều phối luồng Tự Đăng ký Doanh nghiệp (POST /api/v1/auth/register-company):
@@ -103,8 +102,7 @@ export class ApplicationOrchestratorService {
       });
     } catch (error: unknown) {
       this.logger.warn(
-        `Không thể ghi Audit Log REGISTER_COMPANY cho companyId=${registrationResult.company.id}: ${
-          error instanceof Error ? error.message : String(error)
+        `Không thể ghi Audit Log REGISTER_COMPANY cho companyId=${registrationResult.company.id}: ${error instanceof Error ? error.message : String(error)
         }`,
       );
     }
