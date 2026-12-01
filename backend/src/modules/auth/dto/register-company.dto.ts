@@ -40,13 +40,15 @@ export class RegisterCompanyDto {
   @ApiProperty({
     example: 'Employer@2026',
     description:
-      'Mật khẩu tài khoản (tối thiểu 6 ký tự, gồm chữ hoa, thường, số)',
+      'Mật khẩu tài khoản (tối thiểu 6 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt)',
   })
   @IsString({ message: 'Mật khẩu phải là chuỗi ký tự.' })
   @IsNotEmpty({ message: 'Mật khẩu không được để trống.' })
   @MinLength(6, { message: 'Mật khẩu phải có độ dài tối thiểu 6 ký tự.' })
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/, {
-    message: 'Mật khẩu phải bao gồm chữ hoa, chữ thường và chữ số.',
+  @MaxLength(100, { message: 'Mật khẩu không được vượt quá 100 ký tự.' })
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).+$/, {
+    message:
+      'Mật khẩu phải bao gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt.',
   })
   password: string;
 
@@ -141,9 +143,7 @@ export class RegisterCompanyDto {
   @Transform(trimOrUndefined)
   @IsOptional()
   @IsString({ message: 'Mô tả doanh nghiệp phải là chuỗi ký tự.' })
-  @MaxLength(2000, {
-    message: 'Mô tả doanh nghiệp không được vượt quá 2000 ký tự.',
-  })
+  @MaxLength(1000, { message: 'Mô tả doanh nghiệp không được vượt quá 1000 ký tự.' })
   description?: string;
 
   // =========================================================================

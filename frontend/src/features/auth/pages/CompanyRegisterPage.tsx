@@ -424,7 +424,7 @@ export const CompanyRegisterPage = (): ReactElement => {
                     ) : (
                       <div className="h-3.5 w-3.5 rounded-pill border border-line-strong shrink-0" />
                     )}
-                    <span>Tối thiểu 8 ký tự</span>
+                    <span>Tối thiểu 6 ký tự</span>
                   </div>
 
                   <div className="flex items-center gap-1.5">

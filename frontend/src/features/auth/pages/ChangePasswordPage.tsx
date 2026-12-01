@@ -382,7 +382,7 @@ export default function ChangePasswordPage(): ReactElement {
             id="new-password"
             type={showNewPassword ? "text" : "password"}
             label="Mật khẩu mới *"
-            placeholder="Tối thiểu 8 ký tự, gồm chữ hoa, thường, số & ký tự đặc biệt..."
+            placeholder="Tối thiểu 6 ký tự, gồm chữ hoa, thường, số & ký tự đặc biệt..."
             autoComplete="new-password"
             disabled={isSubmitting}
             error={
@@ -427,12 +427,12 @@ export default function ChangePasswordPage(): ReactElement {
                   <div
                     key={level}
                     className={`rounded-pill transition-colors duration-150 ${criteria.score >= level
-                        ? criteria.score <= 1
-                          ? "bg-danger"
-                          : criteria.score <= 3
-                            ? "bg-warning"
-                            : "bg-success"
-                        : "bg-line"
+                      ? criteria.score <= 1
+                        ? "bg-danger"
+                        : criteria.score <= 3
+                          ? "bg-warning"
+                          : "bg-success"
+                      : "bg-line"
                       }`}
                   />
                 ))}
