@@ -20,6 +20,7 @@ import {
 import { AuthGuard } from '@nestjs/passport';
 import type { Response, Request } from 'express';
 import { AuthService } from '../services/auth.service';
+import { ApplicationOrchestratorService } from '../services/application-orchestrator.service';
 import { LoginDto } from '../dto/login.dto';
 import { ChangePasswordDto } from '../dto/change-password.dto';
 import { Public } from '../../../common/decorators/public.decorator';
@@ -27,11 +28,15 @@ import { Roles } from '../../../common/decorators/roles.decorator';
 import { RequirePermissions } from '../../../common/decorators/permissions.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { RegisterStudentDto } from '../dto/register-student.dto';
+import { RegisterCompanyDto } from '../dto/register-company.dto';
 
 @ApiTags('Authentication (Xác thực & Phiên làm việc)')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly applicationOrchestratorService: ApplicationOrchestratorService,
+  ) {}
 
   // ===========================================================================
   // 0. ENDPOINT LÀM MỚI ACCESS TOKEN BẰNG REFRESH TOKEN (PUBLIC - KHÔNG YÊU CẦU TOKEN)
@@ -149,6 +154,32 @@ export class AuthController {
   @HttpCode(HttpStatus.CREATED) // Trả về 201 Created theo chuẩn RESTful
   async registerStudent(@Body() dto: RegisterStudentDto) {
     return this.authService.registerStudent(dto);
+  }
+
+  // Endpoint tự đăng ký tài khoản doanh nghiệp (PUBLIC - KHÔNG YÊU CẦU TOKEN)
+  @Public()
+  @Post(['register-company', 'company/register'])
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Tự đăng ký tài khoản Doanh nghiệp & Người đại diện chính',
+    description:
+      'Khởi tạo đồng thời tài khoản User (EMPLOYER), hồ sơ doanh nghiệp ở trạng thái PENDING và liên kết Initial Primary Contact trong cùng một giao dịch nguyên tử.',
+  })
+  @ApiResponse({
+    status: 201,
+    description: 'Đăng ký doanh nghiệp thành công ở trạng thái PENDING.',
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Dữ liệu đầu vào không hợp lệ hoặc mật khẩu xác nhận không khớp.',
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Email đăng nhập (E01) hoặc Mã số thuế (E02) đã tồn tại.',
+  })
+  async registerCompany(@Body() dto: RegisterCompanyDto) {
+    return this.applicationOrchestratorService.registerCompany(dto);
   }
 
   // ==========================================

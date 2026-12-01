@@ -4,7 +4,9 @@ import {
   ForbiddenException,
   BadRequestException,
   ConflictException,
+  InternalServerErrorException,
 } from '@nestjs/common';
+import { Prisma, UserStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { Response } from 'express';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
@@ -22,7 +24,7 @@ export class AuthService {
     private readonly passwordService: PasswordService,
     private readonly tokenService: TokenService,
     private readonly auditLogService: AuditLogService,
-  ) { }
+  ) {}
 
   /**
    * Nghiệp vụ xác thực thông tin đăng nhập và cấp phát phiên làm việc
@@ -642,5 +644,96 @@ export class AuthService {
     });
 
     return { accessToken, refreshToken, user };
+  }
+
+  /**
+   * Public Contract (Module 01):
+   * Tạo tài khoản User và gán Role bên trong Database Transaction được truyền từ Orchestrator.
+   * Tuyệt đối không trả về passwordHash.
+   */
+  async createUserWithRoleInTransaction(
+    tx: Prisma.TransactionClient,
+    params: {
+      email: string;
+      password: string;
+      roleCode: 'EMPLOYER' | 'STUDENT' | 'CAREER_CENTER' | 'ADMIN';
+      mustChangePassword?: boolean;
+    },
+  ) {
+    const normalizedEmail = params.email.trim().toLowerCase();
+
+    // 1. Kiểm tra trùng email trên bảng users
+    const existingUser = await tx.user.findUnique({
+      where: { email: normalizedEmail },
+      select: { id: true },
+    });
+
+    if (existingUser) {
+      throw new ConflictException({
+        message:
+          'Email đăng nhập này đã được sử dụng. Vui lòng chọn email khác.',
+        errorCode: 'E01',
+      });
+    }
+
+    // 2. Băm mật khẩu qua PasswordService
+    const passwordHash = await this.passwordService.hashPassword(
+      params.password,
+    );
+
+    try {
+      // 3. Tạo bản ghi User với trạng thái ACTIVE
+      const newUser = await tx.user.create({
+        data: {
+          email: normalizedEmail,
+          passwordHash,
+          status: UserStatus.ACTIVE,
+          mustChangePassword: params.mustChangePassword ?? false,
+        },
+        select: {
+          id: true,
+          email: true,
+          status: true,
+          mustChangePassword: true,
+          createdAt: true,
+        },
+      });
+
+      // 4. Tra cứu Role và gán vào bảng trung gian user_roles
+      const role = await tx.role.findUnique({
+        where: { code: params.roleCode },
+        select: { id: true, code: true },
+      });
+
+      if (!role) {
+        throw new InternalServerErrorException(
+          `Không tìm thấy cấu hình vai trò ${params.roleCode} trong hệ thống.`,
+        );
+      }
+
+      await tx.userRole.create({
+        data: {
+          userId: newUser.id,
+          roleId: role.id,
+        },
+      });
+
+      return {
+        ...newUser,
+        roles: [role.code],
+      };
+    } catch (error: unknown) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException({
+          message:
+            'Email đăng nhập này đã được sử dụng. Vui lòng chọn email khác.',
+          errorCode: 'E01',
+        });
+      }
+      throw error;
+    }
   }
 }
