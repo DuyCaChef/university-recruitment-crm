@@ -4,11 +4,16 @@ import {
     IsEmail,
     IsOptional,
     IsString,
+    IsUrl,
     IsUUID,
     Matches,
     MaxLength,
     MinLength,
 } from 'class-validator';
+import {
+    VN_PHONE_MESSAGE,
+    VN_PHONE_REGEX,
+} from '../../../common/constants/validation.constants';
 
 const trimToUndefined = ({ value }: { value: unknown }) => {
     if (typeof value !== 'string') return value;
@@ -38,12 +43,16 @@ export class UpdateCompanyProfileDto {
 
     @ApiPropertyOptional({
         example: '1602026001',
-        description: 'Mã số thuế doanh nghiệp (tùy chọn, duy nhất nếu cung cấp)',
+        description:
+            'Mã số thuế doanh nghiệp (10 hoặc 13 chữ số, duy nhất nếu cung cấp)',
         maxLength: 50,
     })
     @Transform(trimToNullIfEmpty)
     @IsOptional()
     @IsString({ message: 'Mã số thuế phải là chuỗi ký tự.' })
+    @Matches(/^(?:\d{10}(?:-\d{3})?|\d{13})$/, {
+        message: 'Mã số thuế không hợp lệ (gồm 10 hoặc 13 chữ số).',
+    })
     @MaxLength(50, { message: 'Mã số thuế không được vượt quá 50 ký tự.' })
     taxCode?: string | null;
 
@@ -55,31 +64,35 @@ export class UpdateCompanyProfileDto {
     @Transform(trimToUndefined)
     @IsOptional()
     @IsEmail({}, { message: 'Email doanh nghiệp không đúng định dạng.' })
-    @MaxLength(255, { message: 'Email doanh nghiệp không được vượt quá 255 ký tự.' })
+    @MaxLength(255, {
+        message: 'Email doanh nghiệp không được vượt quá 255 ký tự.',
+    })
     email?: string;
 
     @ApiPropertyOptional({
         example: '02963850001',
-        description: 'Số điện thoại liên hệ của doanh nghiệp',
+        description:
+            'Số điện thoại liên hệ của doanh nghiệp (10 số di động hoặc 11 số cố định)',
         maxLength: 30,
     })
     @Transform(trimToNullIfEmpty)
     @IsOptional()
     @IsString({ message: 'Số điện thoại phải là chuỗi ký tự.' })
-    @Matches(/^(0[235789])\d{8,9}$/, {
-        message: 'Số điện thoại Việt Nam không hợp lệ (10–11 chữ số bắt đầu bằng 0).',
-    })
+    @Matches(VN_PHONE_REGEX, { message: VN_PHONE_MESSAGE })
     @MaxLength(30, { message: 'Số điện thoại không được vượt quá 30 ký tự.' })
     phone?: string | null;
 
     @ApiPropertyOptional({
         example: 'https://doanhnghiep-agu.vn',
-        description: 'Website chính thức của doanh nghiệp',
+        description: 'Website chính thức của doanh nghiệp (bao gồm http:// hoặc https://)',
         maxLength: 500,
     })
     @Transform(trimToNullIfEmpty)
     @IsOptional()
-    @IsString({ message: 'Website phải là chuỗi ký tự.' })
+    @IsUrl(
+        { require_protocol: true },
+        { message: 'Website phải là URL hợp lệ (bao gồm http:// hoặc https://).' },
+    )
     @MaxLength(500, { message: 'Website không được vượt quá 500 ký tự.' })
     website?: string | null;
 
@@ -100,7 +113,9 @@ export class UpdateCompanyProfileDto {
     @Transform(trimToNullIfEmpty)
     @IsOptional()
     @IsString({ message: 'Lĩnh vực hoạt động phải là chuỗi ký tự.' })
-    @MaxLength(100, { message: 'Lĩnh vực hoạt động không được vượt quá 100 ký tự.' })
+    @MaxLength(100, {
+        message: 'Lĩnh vực hoạt động không được vượt quá 100 ký tự.',
+    })
     industry?: string | null;
 
     @ApiPropertyOptional({
@@ -115,7 +130,8 @@ export class UpdateCompanyProfileDto {
     companySize?: string | null;
 
     @ApiPropertyOptional({
-        example: 'Doanh nghiệp chuyên phát triển giải pháp phần mềm và chuyển đổi số.',
+        example:
+            'Doanh nghiệp chuyên phát triển giải pháp phần mềm và chuyển đổi số.',
         description: 'Giới thiệu doanh nghiệp (tối đa 1000 ký tự)',
         maxLength: 1000,
     })
@@ -129,7 +145,7 @@ export class UpdateCompanyProfileDto {
 
     @ApiPropertyOptional({
         example: '550e8400-e29b-41d4-a716-446655440000',
-        description: 'Mã định danh UUID tệp logo đã tải lên hệ thống lưu trữ',
+        description: 'Mã định danh UUID tệp logo thuộc quyền sở hữu của người dùng',
     })
     @IsOptional()
     @IsUUID('4', { message: 'Mã tệp logo (logoFileId) phải là UUID v4 hợp lệ.' })

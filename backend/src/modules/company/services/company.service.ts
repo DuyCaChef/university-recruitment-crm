@@ -5,6 +5,9 @@ import {
   NotFoundException,
   ForbiddenException,
   UnprocessableEntityException,
+  InternalServerErrorException,
+  HttpException,
+  Logger,
 } from '@nestjs/common';
 import {
   Prisma,
@@ -12,9 +15,17 @@ import {
   CompanyRelationshipStatus,
   VerificationRequestStatus,
 } from '@prisma/client';
+import { randomUUID } from 'crypto';
+import * as path from 'path';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
+import { StorageService } from '../../../infrastructure/storage/storage.service';
 import { VerifyCompanyDto } from '../dto/verify-company.dto';
 import { UpdateCompanyProfileDto } from '../dto/update-company-profile.dto';
+import { QueryCompanyVerificationsDto } from '../dto/query-company-verifications.dto';
+import {
+  LOGO_MIME_TO_EXT,
+  type AllowedLogoMimeType,
+} from '../pipes/company-logo-validation.pipe';
 
 export interface CreateCompanyWithInitialContactInput {
   userId: string;
@@ -66,9 +77,36 @@ const DERIVED_VERIFICATION_LABELS: Record<
   SUSPENDED: 'Tạm ngưng',
 };
 
+type PrismaClientOrTx = PrismaService | Prisma.TransactionClient;
+
 @Injectable()
 export class CompanyService {
-  constructor(private readonly prisma: PrismaService) { }
+  private readonly logger = new Logger(CompanyService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storageService: StorageService,
+  ) { }
+
+  /**
+   * Helper nội bộ: Sinh Presigned URL tạm thời (1 giờ) cho logo từ bucket MinIO private.
+   * Không bao giờ để lộ storageKey ra ngoài response.
+   */
+  private async resolveLogoUrl(
+    storageKey?: string | null,
+  ): Promise<string | null> {
+    if (!storageKey) return null;
+    try {
+      const bucket = process.env.MINIO_DEFAULT_BUCKET || 'agu-crm-storage';
+      return await this.storageService.getFileUrl(bucket, storageKey, 3600);
+    } catch (error) {
+      this.logger.warn(
+        `Không thể tạo Presigned URL cho logo doanh nghiệp [${storageKey}]:`,
+        error,
+      );
+      return null;
+    }
+  }
 
   /**
    * Helper nội bộ: Xác định Company thuộc quyền sở hữu của Employer hiện tại (Ownership Check).
@@ -96,6 +134,15 @@ export class CompanyService {
             companySize: true,
             description: true,
             logoFileId: true,
+            logoFile: {
+              select: {
+                id: true,
+                originalName: true,
+                storageKey: true,
+                mimeType: true,
+                sizeBytes: true,
+              },
+            },
             verificationStatus: true,
             relationshipStatus: true,
             createdAt: true,
@@ -112,6 +159,53 @@ export class CompanyService {
     }
 
     return contact.company;
+  }
+
+  /**
+   * Helper nội bộ: Kiểm tra hồ sơ có được phép chỉnh sửa hay không (FR-CVR-03 & OQ-03).
+   * Nhất quán 100% với `canEditProfile`: chỉ cho phép sửa khi PENDING (chưa có request PENDING) hoặc REJECTED.
+   * Hỗ trợ chạy cả ngoài transaction (pre-check) lẫn bên trong transaction sau khi khóa hàng FOR UPDATE.
+   */
+  private async ensureCompanyProfileEditable(
+    db: PrismaClientOrTx,
+    companyId: string,
+  ): Promise<void> {
+    const company = await db.company.findUniqueOrThrow({
+      where: { id: companyId },
+      select: {
+        id: true,
+        verificationStatus: true,
+      },
+    });
+
+    if (company.verificationStatus === CompanyVerificationStatus.APPROVED) {
+      throw new ConflictException(
+        'Hồ sơ doanh nghiệp đã được xác minh (APPROVED), không thể chỉnh sửa qua luồng tiền thẩm định.',
+      );
+    }
+
+    if (company.verificationStatus === CompanyVerificationStatus.SUSPENDED) {
+      throw new ConflictException(
+        'Hồ sơ doanh nghiệp đang tạm ngưng hoạt động, không thể chỉnh sửa.',
+      );
+    }
+
+    if (company.verificationStatus === CompanyVerificationStatus.PENDING) {
+      const activePendingRequest =
+        await db.companyVerificationRequest.findFirst({
+          where: {
+            companyId: company.id,
+            status: VerificationRequestStatus.PENDING,
+          },
+          select: { id: true },
+        });
+
+      if (activePendingRequest) {
+        throw new ConflictException(
+          'Hồ sơ đang trong quá trình Career Center thẩm định, không thể chỉnh sửa cho đến khi có kết quả xét duyệt.',
+        );
+      }
+    }
   }
 
   /**
@@ -257,8 +351,8 @@ export class CompanyService {
   async getMyCompanyProfileAndVerification(userId: string) {
     const company = await this.resolveOwnedCompanyOrThrow(userId);
 
-    const verificationRequests =
-      await this.prisma.companyVerificationRequest.findMany({
+    const [verificationRequests, logoUrl] = await Promise.all([
+      this.prisma.companyVerificationRequest.findMany({
         where: { companyId: company.id },
         orderBy: { createdAt: 'desc' },
         select: {
@@ -269,7 +363,9 @@ export class CompanyService {
           reviewedAt: true,
           createdAt: true,
         },
-      });
+      }),
+      this.resolveLogoUrl(company.logoFile?.storageKey),
+    ]);
 
     const hasPendingRequest = verificationRequests.some(
       (req) => req.status === VerificationRequestStatus.PENDING,
@@ -296,8 +392,11 @@ export class CompanyService {
         !hasPendingRequest) ||
       company.verificationStatus === CompanyVerificationStatus.REJECTED;
 
+    const { logoFile: _ignoredLogoFile, ...companyFields } = company;
+
     return {
-      ...company,
+      ...companyFields,
+      logoUrl,
       displayVerificationState,
       displayVerificationLabel,
       latestRejectionReason:
@@ -319,7 +418,8 @@ export class CompanyService {
 
   /**
    * FR-CVR-03: Employer chỉnh sửa hồ sơ ban đầu trước khi gửi duyệt hoặc sau khi bị REJECTED.
-   * - Khóa chỉnh sửa khi đang có request PENDING (OQ-03).
+   * - Khóa hàng mức dòng (FOR UPDATE) trong transaction để tránh xung đột với Submit đồng thời.
+   * - Kiểm tra quyền sở hữu `logoFileId` thuộc về `context.userId`.
    */
   async updateMyCompanyProfile(
     context: EmployerActionContext,
@@ -327,83 +427,71 @@ export class CompanyService {
   ) {
     const company = await this.resolveOwnedCompanyOrThrow(context.userId);
 
-    if (company.verificationStatus === CompanyVerificationStatus.SUSPENDED) {
-      throw new ConflictException(
-        'Hồ sơ doanh nghiệp đang tạm ngưng hoạt động, không thể chỉnh sửa.',
-      );
-    }
-
-    if (company.verificationStatus === CompanyVerificationStatus.PENDING) {
-      const activePendingRequest =
-        await this.prisma.companyVerificationRequest.findFirst({
-          where: {
-            companyId: company.id,
-            status: VerificationRequestStatus.PENDING,
-          },
-          select: { id: true },
-        });
-
-      if (activePendingRequest) {
-        throw new ConflictException(
-          'Hồ sơ đang trong quá trình Career Center thẩm định, không thể chỉnh sửa cho đến khi có kết quả xét duyệt.',
-        );
-      }
-    }
-
-    if (dto.taxCode !== undefined && dto.taxCode !== null) {
-      const duplicateTaxCode = await this.prisma.company.findFirst({
-        where: {
-          taxCode: dto.taxCode,
-          id: { not: company.id },
-        },
-        select: { id: true },
-      });
-
-      if (duplicateTaxCode) {
-        throw new ConflictException({
-          message:
-            'Mã số thuế này đã được đăng ký bởi một doanh nghiệp khác trong hệ thống.',
-          errorCode: 'E02',
-        });
-      }
-    }
-
-    if (dto.logoFileId !== undefined && dto.logoFileId !== null) {
-      const logoFile = await this.prisma.file.findUnique({
-        where: { id: dto.logoFileId },
-        select: { id: true },
-      });
-
-      if (!logoFile) {
-        throw new BadRequestException(
-          'Tệp logo (logoFileId) không tồn tại trong hệ thống lưu trữ.',
-        );
-      }
-    }
-
     try {
-      await this.prisma.company.update({
-        where: { id: company.id },
-        data: {
-          ...(dto.name !== undefined ? { name: dto.name } : {}),
-          ...(dto.taxCode !== undefined ? { taxCode: dto.taxCode } : {}),
-          ...(dto.email !== undefined
-            ? { email: dto.email.toLowerCase() }
-            : {}),
-          ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
-          ...(dto.website !== undefined ? { website: dto.website } : {}),
-          ...(dto.address !== undefined ? { address: dto.address } : {}),
-          ...(dto.industry !== undefined ? { industry: dto.industry } : {}),
-          ...(dto.companySize !== undefined
-            ? { companySize: dto.companySize }
-            : {}),
-          ...(dto.description !== undefined
-            ? { description: dto.description }
-            : {}),
-          ...(dto.logoFileId !== undefined
-            ? { logoFileId: dto.logoFileId }
-            : {}),
-        },
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM public.companies WHERE id = ${company.id}::uuid FOR UPDATE`;
+        await this.ensureCompanyProfileEditable(tx, company.id);
+
+        if (dto.taxCode !== undefined && dto.taxCode !== null) {
+          const duplicateTaxCode = await tx.company.findFirst({
+            where: {
+              taxCode: dto.taxCode,
+              id: { not: company.id },
+            },
+            select: { id: true },
+          });
+
+          if (duplicateTaxCode) {
+            throw new ConflictException({
+              message:
+                'Mã số thuế này đã được đăng ký bởi một doanh nghiệp khác trong hệ thống.',
+              errorCode: 'E02',
+            });
+          }
+        }
+
+        if (dto.logoFileId !== undefined && dto.logoFileId !== null) {
+          const logoFile = await tx.file.findUnique({
+            where: { id: dto.logoFileId },
+            select: { id: true, ownerUserId: true },
+          });
+
+          if (!logoFile) {
+            throw new BadRequestException(
+              'Tệp logo (logoFileId) không tồn tại trong hệ thống lưu trữ.',
+            );
+          }
+
+          if (logoFile.ownerUserId !== context.userId) {
+            throw new ForbiddenException(
+              'Bạn không có quyền sử dụng tệp logo này.',
+            );
+          }
+        }
+
+        await tx.company.update({
+          where: { id: company.id },
+          data: {
+            ...(dto.name !== undefined ? { name: dto.name } : {}),
+            ...(dto.taxCode !== undefined ? { taxCode: dto.taxCode } : {}),
+            ...(dto.email !== undefined
+              ? { email: dto.email.toLowerCase() }
+              : {}),
+            ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+            ...(dto.website !== undefined ? { website: dto.website } : {}),
+            ...(dto.address !== undefined ? { address: dto.address } : {}),
+            ...(dto.industry !== undefined ? { industry: dto.industry } : {}),
+            ...(dto.companySize !== undefined
+              ? { companySize: dto.companySize }
+              : {}),
+            ...(dto.description !== undefined
+              ? { description: dto.description }
+              : {}),
+            ...(dto.logoFileId !== undefined
+              ? { logoFileId: dto.logoFileId }
+              : {}),
+          },
+        });
       });
     } catch (error: unknown) {
       if (
@@ -423,16 +511,149 @@ export class CompanyService {
   }
 
   /**
+   * FR-CVR-03 & SEC-CVR-05: Employer tải lên logo doanh nghiệp lên MinIO (bucket private)
+   * và cập nhật `companies.logo_file_id` kèm khóa FOR UPDATE + cơ chế dọn file cũ / bù trừ lỗi.
+   */
+  async uploadCompanyLogo(
+    context: EmployerActionContext,
+    file: Express.Multer.File,
+  ) {
+    const company = await this.resolveOwnedCompanyOrThrow(context.userId);
+
+    // Pre-check nhanh trước khi đẩy binary lên MinIO để tránh upload dư thừa
+    await this.ensureCompanyProfileEditable(this.prisma, company.id);
+
+    const bucket = process.env.MINIO_DEFAULT_BUCKET || 'agu-crm-storage';
+    const ext = LOGO_MIME_TO_EXT[file.mimetype as AllowedLogoMimeType];
+    const storageKey = `logos/${company.id}/${randomUUID()}.${ext}`;
+    const safeOriginalName = path.basename(file.originalname).slice(0, 255);
+
+    // Bước 1: Upload nhị phân lên MinIO Object Storage (ngoài DB transaction)
+    await this.storageService.uploadFile(
+      bucket,
+      storageKey,
+      file.buffer,
+      file.mimetype,
+    );
+
+    let oldStorageKey: string | null = null;
+
+    try {
+      // Bước 2: Khóa dòng Company (FOR UPDATE), kiểm tra lại điều kiện sửa và ghi metadata
+      const savedFile = await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM public.companies WHERE id = ${company.id}::uuid FOR UPDATE`;
+        await this.ensureCompanyProfileEditable(tx, company.id);
+
+        const currentCompany = await tx.company.findUniqueOrThrow({
+          where: { id: company.id },
+          include: { logoFile: true },
+        });
+
+        const oldFile = currentCompany.logoFile;
+        oldStorageKey = oldFile?.storageKey ?? null;
+
+        const createdFile = await tx.file.create({
+          data: {
+            ownerUserId: context.userId,
+            originalName: safeOriginalName,
+            storageKey,
+            mimeType: file.mimetype,
+            sizeBytes: BigInt(file.size),
+          },
+        });
+
+        await tx.company.update({
+          where: { id: company.id },
+          data: { logoFileId: createdFile.id },
+        });
+
+        if (oldFile) {
+          const remainingCompanyRefs = await tx.company.count({
+            where: { logoFileId: oldFile.id },
+          });
+          if (remainingCompanyRefs === 0) {
+            await tx.file.delete({ where: { id: oldFile.id } });
+          } else {
+            oldStorageKey = null;
+          }
+        }
+
+        await tx.activityLog.create({
+          data: {
+            actorUserId: context.userId,
+            action: 'UPDATE_COMPANY_LOGO',
+            resourceType: 'COMPANY',
+            resourceId: company.id,
+            oldValues: oldFile
+              ? { logoFileId: oldFile.id, originalName: oldFile.originalName }
+              : { logoFileId: null },
+            newValues: {
+              logoFileId: createdFile.id,
+              originalName: createdFile.originalName,
+              mimeType: createdFile.mimeType,
+              sizeBytes: Number(createdFile.sizeBytes),
+            },
+            ipAddress: context.ipAddress ? context.ipAddress.slice(0, 45) : null,
+          },
+        });
+
+        return createdFile;
+      });
+
+      // Bước 3: Dọn tệp logo cũ trên MinIO sau khi DB commit thành công
+      if (oldStorageKey) {
+        const cleaned = await this.storageService.deleteFile(
+          bucket,
+          oldStorageKey,
+        );
+        if (!cleaned) {
+          this.logger.warn(
+            `Không thể xóa tệp logo cũ trên MinIO [${bucket}] ${oldStorageKey}`,
+          );
+        }
+      }
+
+      const logoUrl = await this.resolveLogoUrl(savedFile.storageKey);
+
+      return {
+        logoFileId: savedFile.id,
+        logoUrl,
+        file: {
+          id: savedFile.id,
+          originalName: savedFile.originalName,
+          mimeType: savedFile.mimeType,
+          sizeBytes: Number(savedFile.sizeBytes),
+          createdAt: savedFile.createdAt,
+        },
+      };
+    } catch (error) {
+      // Cơ chế bù trừ (Compensating Cleanup) xóa tệp mồ côi trên MinIO nếu DB thất bại hoặc dính race condition
+      this.logger.warn(
+        `Giao dịch lưu logo thất bại, tiến hành cleanup tệp tạm trên MinIO [${storageKey}]`,
+      );
+      await this.storageService.deleteFile(bucket, storageKey);
+
+      if (error instanceof HttpException) {
+        throw error;
+      }
+
+      this.logger.error(
+        `Lỗi không mong đợi khi lưu metadata logo doanh nghiệp [${storageKey}]:`,
+        error,
+      );
+      throw new InternalServerErrorException(
+        'Không thể lưu logo doanh nghiệp vào cơ sở dữ liệu. Vui lòng thử lại.',
+      );
+    }
+  }
+
+  /**
    * FR-CVR-04 (Submit) & FR-CVR-08 (Resubmit):
    * Employer gửi yêu cầu xét duyệt hồ sơ doanh nghiệp tới Career Center.
-   * - Kiểm tra điều kiện hồ sơ tối thiểu (422 Unprocessable Entity).
-   * - Khóa dòng Company (SELECT ... FOR UPDATE) trong transaction để ngăn tạo trùng request PENDING.
-   * - Nếu đang REJECTED: tạo request mới PENDING (giữ nguyên lịch sử cũ) và chuyển Company về PENDING.
    */
   async submitOrResubmitVerificationRequest(context: EmployerActionContext) {
     const ownedCompany = await this.resolveOwnedCompanyOrThrow(context.userId);
 
-    // 1. Kiểm tra điều kiện trạng thái trước khi mở transaction
     if (
       ownedCompany.verificationStatus !== CompanyVerificationStatus.PENDING &&
       ownedCompany.verificationStatus !== CompanyVerificationStatus.REJECTED
@@ -442,7 +663,6 @@ export class CompanyService {
       );
     }
 
-    // 2. Kiểm tra điều kiện hồ sơ tối thiểu (SRS Mục 5.4.1)
     const hasValidName = Boolean(ownedCompany.name?.trim());
     const hasValidEmail = Boolean(ownedCompany.email?.trim());
 
@@ -452,9 +672,7 @@ export class CompanyService {
       );
     }
 
-    // 3. Thực thi Transaction với Row-level Lock trên `companies`
     const result = await this.prisma.$transaction(async (tx) => {
-      // Khóa bản ghi Company để chặn 2 request Submit đồng thời tạo trùng request PENDING
       await tx.$queryRaw`SELECT id FROM public.companies WHERE id = ${ownedCompany.id}::uuid FOR UPDATE`;
 
       const currentCompany = await tx.company.findUniqueOrThrow({
@@ -497,7 +715,6 @@ export class CompanyService {
         currentCompany.verificationStatus ===
         CompanyVerificationStatus.REJECTED;
 
-      // Tạo bản ghi Verification Request mới (bảo toàn mọi lịch sử cũ)
       const createdRequest = await tx.companyVerificationRequest.create({
         data: {
           companyId: currentCompany.id,
@@ -515,7 +732,6 @@ export class CompanyService {
         },
       });
 
-      // Nếu là Resubmit từ REJECTED -> chuyển Company về PENDING
       if (isResubmit) {
         await tx.company.update({
           where: { id: currentCompany.id },
@@ -525,7 +741,6 @@ export class CompanyService {
         });
       }
 
-      // Ghi Audit Event vào `activity_logs` (SRS Mục 5.4 & 5.8)
       await tx.activityLog.create({
         data: {
           actorUserId: context.userId,
@@ -564,15 +779,313 @@ export class CompanyService {
   }
 
   /**
+   * FR-CVR-05 (Review Queue):
+   * Career Center xem hàng đợi yêu cầu xét duyệt doanh nghiệp có phân trang, lọc & sắp xếp whitelist.
+   */
+  async getVerificationQueue(query: QueryCompanyVerificationsDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const statusFilter = query.status ?? 'PENDING';
+    const sortBy = query.sortBy ?? 'createdAt';
+    const sortOrder = query.sortOrder ?? 'asc';
+    const search = query.search?.trim();
+
+    const where: Prisma.CompanyVerificationRequestWhereInput = {
+      ...(statusFilter !== 'ALL'
+        ? { status: statusFilter as VerificationRequestStatus }
+        : {}),
+      ...(search
+        ? {
+          company: {
+            OR: [
+              { name: { contains: search, mode: 'insensitive' } },
+              { taxCode: { contains: search, mode: 'insensitive' } },
+              { email: { contains: search, mode: 'insensitive' } },
+            ],
+          },
+        }
+        : {}),
+    };
+
+    const orderBy: Prisma.CompanyVerificationRequestOrderByWithRelationInput =
+      sortBy === 'reviewedAt'
+        ? { reviewedAt: sortOrder }
+        : { createdAt: sortOrder };
+
+    const [total, records] = await this.prisma.$transaction([
+      this.prisma.companyVerificationRequest.count({ where }),
+      this.prisma.companyVerificationRequest.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          status: true,
+          reason: true,
+          createdAt: true,
+          reviewedAt: true,
+          submitter: {
+            select: {
+              id: true,
+              email: true,
+            },
+          },
+          reviewer: {
+            select: {
+              id: true,
+              email: true,
+            },
+          },
+          company: {
+            select: {
+              id: true,
+              name: true,
+              taxCode: true,
+              email: true,
+              phone: true,
+              industry: true,
+              companySize: true,
+              verificationStatus: true,
+              relationshipStatus: true,
+              logoFile: {
+                select: {
+                  storageKey: true,
+                },
+              },
+              contacts: {
+                where: { isActive: true },
+                orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+                take: 1,
+                select: {
+                  id: true,
+                  fullName: true,
+                  email: true,
+                  phone: true,
+                  position: true,
+                },
+              },
+              _count: {
+                select: {
+                  verificationRequests: true,
+                },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const items = await Promise.all(
+      records.map(async (item) => {
+        const logoUrl = await this.resolveLogoUrl(
+          item.company.logoFile?.storageKey,
+        );
+        const primaryContact = item.company.contacts[0] ?? null;
+
+        return {
+          requestId: item.id,
+          status: item.status,
+          reason: item.reason,
+          submittedAt: item.createdAt,
+          reviewedAt: item.reviewedAt,
+          submitter: item.submitter,
+          reviewer: item.reviewer,
+          submissionCount: item.company._count.verificationRequests,
+          company: {
+            id: item.company.id,
+            name: item.company.name,
+            taxCode: item.company.taxCode,
+            email: item.company.email,
+            phone: item.company.phone,
+            industry: item.company.industry,
+            companySize: item.company.companySize,
+            verificationStatus: item.company.verificationStatus,
+            relationshipStatus: item.company.relationshipStatus,
+            logoUrl,
+            primaryContact,
+          },
+        };
+      }),
+    );
+
+    return {
+      items,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  /**
+   * FR-CVR-05 (Chi tiết hồ sơ xét duyệt theo requestId):
+   */
+  async getVerificationDetailByRequestId(requestId: string) {
+    const request = await this.prisma.companyVerificationRequest.findUnique({
+      where: { id: requestId },
+      select: {
+        id: true,
+        companyId: true,
+      },
+    });
+
+    if (!request) {
+      throw new NotFoundException(
+        `Không tìm thấy yêu cầu xét duyệt với mã định danh ${requestId}.`,
+      );
+    }
+
+    return this.getVerificationDetailByCompanyId(request.companyId, request.id);
+  }
+
+  /**
+   * FR-CVR-05 (Chi tiết hồ sơ xét duyệt theo companyId):
+   */
+  async getVerificationDetailByCompanyId(
+    companyId: string,
+    targetRequestId?: string,
+  ) {
+    const company = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: {
+        id: true,
+        name: true,
+        taxCode: true,
+        email: true,
+        phone: true,
+        website: true,
+        address: true,
+        industry: true,
+        companySize: true,
+        description: true,
+        verificationStatus: true,
+        relationshipStatus: true,
+        createdAt: true,
+        updatedAt: true,
+        logoFile: {
+          select: {
+            storageKey: true,
+          },
+        },
+        contacts: {
+          where: { isActive: true },
+          orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+          select: {
+            id: true,
+            userId: true,
+            fullName: true,
+            email: true,
+            phone: true,
+            position: true,
+            isPrimary: true,
+          },
+        },
+        verificationRequests: {
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            status: true,
+            reason: true,
+            createdAt: true,
+            reviewedAt: true,
+            submitter: {
+              select: {
+                id: true,
+                email: true,
+              },
+            },
+            reviewer: {
+              select: {
+                id: true,
+                email: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!company) {
+      throw new NotFoundException(
+        `Không tìm thấy doanh nghiệp với mã định danh ${companyId}.`,
+      );
+    }
+
+    const logoUrl = await this.resolveLogoUrl(company.logoFile?.storageKey);
+    const primaryContact = company.contacts[0] ?? null;
+
+    const activeRequest = targetRequestId
+      ? (company.verificationRequests.find((r) => r.id === targetRequestId) ??
+        company.verificationRequests[0] ??
+        null)
+      : (company.verificationRequests[0] ?? null);
+
+    const hasPendingRequest = company.verificationRequests.some(
+      (r) => r.status === VerificationRequestStatus.PENDING,
+    );
+
+    const { displayVerificationState, displayVerificationLabel } =
+      this.computeDerivedDisplayState(
+        company.verificationStatus,
+        hasPendingRequest,
+      );
+
+    const rejectedCount = company.verificationRequests.filter(
+      (r) => r.status === VerificationRequestStatus.REJECTED,
+    ).length;
+
+    const {
+      logoFile: _ignoredLogoFile,
+      verificationRequests,
+      ...companyBase
+    } = company;
+
+    return {
+      request: activeRequest
+        ? {
+          requestId: activeRequest.id,
+          status: activeRequest.status,
+          reason: activeRequest.reason,
+          submittedAt: activeRequest.createdAt,
+          reviewedAt: activeRequest.reviewedAt,
+          submitter: activeRequest.submitter,
+          reviewer: activeRequest.reviewer,
+        }
+        : null,
+      company: {
+        ...companyBase,
+        logoUrl,
+        displayVerificationState,
+        displayVerificationLabel,
+      },
+      primaryContact,
+      contacts: company.contacts,
+      submissionStats: {
+        totalSubmissions: verificationRequests.length,
+        rejectedCount,
+      },
+      verificationHistory: verificationRequests.map((item) => ({
+        requestId: item.id,
+        status: item.status,
+        reason: item.reason,
+        submittedAt: item.createdAt,
+        reviewedAt: item.reviewedAt,
+        submitter: item.submitter,
+        reviewer: item.reviewer,
+      })),
+    };
+  }
+
+  /**
    * Public Contract (Module 04 - TASK-S2-13, FR-CVR-06 & FR-CVR-07):
    * Career Center phê duyệt (APPROVED) hoặc từ chối (REJECTED) hồ sơ doanh nghiệp.
-   * - BẮT BUỘC tồn tại bản ghi `company_verification_requests` ở trạng thái PENDING (từ bước Submit/Resubmit).
-   * - Đảm bảo atomic transaction giữa `companies`, `company_verification_requests` và `activity_logs`.
    */
   async verifyCompany(context: VerifyCompanyContext, dto: VerifyCompanyDto) {
     const { companyId, reviewerId, ipAddress } = context;
 
-    // 1. Phòng vệ lớp thứ hai: Bắt buộc có lý do khi từ chối
     const normalizedReason =
       dto.status === 'REJECTED' ? dto.rejection_reason?.trim() || '' : null;
 
@@ -582,7 +1095,6 @@ export class CompanyService {
       );
     }
 
-    // 2. Kiểm tra sự tồn tại, trạng thái Company và yêu cầu PENDING
     const company = await this.prisma.company.findUnique({
       where: { id: companyId },
       select: {
@@ -623,8 +1135,6 @@ export class CompanyService {
 
     const pendingRequest = company.verificationRequests[0] ?? null;
 
-    // Tuân thủ State Machine SRS Mục 4.5, 5.6 & 5.7:
-    // Bắt buộc phải có Verification Request ở trạng thái PENDING trước khi Approve/Reject
     if (!pendingRequest) {
       throw new ConflictException(
         'Doanh nghiệp chưa gửi yêu cầu xét duyệt (trạng thái: Chưa gửi xét duyệt). Chỉ có thể xét duyệt sau khi doanh nghiệp đã nộp yêu cầu.',
@@ -643,9 +1153,7 @@ export class CompanyService {
 
     const now = new Date();
 
-    // 3. Thực thi Database Transaction nguyên tử
     const result = await this.prisma.$transaction(async (tx) => {
-      // 3a. Cập nhật có điều kiện trên bảng `companies`
       const companyUpdateResult = await tx.company.updateMany({
         where: {
           id: company.id,
@@ -662,7 +1170,6 @@ export class CompanyService {
         );
       }
 
-      // 3b. Cập nhật có điều kiện bản ghi `company_verification_requests` đang PENDING
       const requestUpdateResult =
         await tx.companyVerificationRequest.updateMany({
           where: {
@@ -696,7 +1203,6 @@ export class CompanyService {
           },
         });
 
-      // 3c. Ghi nhận nhật ký kiểm toán vào `activity_logs` (Module 15)
       await tx.activityLog.create({
         data: {
           actorUserId: reviewerId,

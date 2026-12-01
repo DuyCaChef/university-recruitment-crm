@@ -7,9 +7,14 @@ import {
     Ip,
     Patch,
     Post,
+    UploadedFile,
+    UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
     ApiBearerAuth,
+    ApiBody,
+    ApiConsumes,
     ApiOperation,
     ApiResponse,
     ApiTags,
@@ -19,6 +24,10 @@ import { RequirePermissions } from '../../../common/decorators/permissions.decor
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { CompanyService } from '../services/company.service';
 import { UpdateCompanyProfileDto } from '../dto/update-company-profile.dto';
+import {
+    CompanyLogoValidationPipe,
+    MAX_COMPANY_LOGO_SIZE,
+} from '../pipes/company-logo-validation.pipe';
 
 @ApiTags('Employer - Company Profile & Verification')
 @ApiBearerAuth('JWT-auth')
@@ -27,9 +36,6 @@ import { UpdateCompanyProfileDto } from '../dto/update-company-profile.dto';
 export class EmployerCompanyController {
     constructor(private readonly companyService: CompanyService) { }
 
-    //================================================================================
-    // Các ENDPOINT DÀNH CHO ROLE EMPLOYER
-    //================================================================================
     @Get('me')
     @HttpCode(HttpStatus.OK)
     @ApiOperation({
@@ -38,11 +44,8 @@ export class EmployerCompanyController {
     })
     @ApiResponse({
         status: 200,
-        description: 'Lấy thông tin hồ sơ và trạng thái xác thực doanh nghiệp thành công.',
-    })
-    @ApiResponse({
-        status: 403,
-        description: 'Không phải vai trò EMPLOYER hoặc chưa liên kết doanh nghiệp.',
+        description:
+            'Lấy thông tin hồ sơ và trạng thái xác thực doanh nghiệp thành công.',
     })
     async getMyCompany(@CurrentUser('id') userId: string) {
         const data =
@@ -61,16 +64,24 @@ export class EmployerCompanyController {
     @ApiOperation({
         summary: 'Cập nhật thông tin hồ sơ ban đầu của doanh nghiệp (FR-CVR-03)',
         description:
-            'Cho phép cập nhật khi doanh nghiệp chưa gửi yêu cầu xét duyệt hoặc đang bị REJECTED. Khóa chỉnh sửa khi đang có yêu cầu PENDING.',
+            'Chỉ cho phép cập nhật khi doanh nghiệp chưa gửi yêu cầu xét duyệt (PENDING chưa submit) hoặc đang bị REJECTED. Khóa chỉnh sửa khi đang có yêu cầu PENDING, đã APPROVED hoặc SUSPENDED.',
     })
     @ApiResponse({
         status: 200,
         description: 'Cập nhật hồ sơ doanh nghiệp thành công.',
     })
     @ApiResponse({
+        status: 400,
+        description: 'Dữ liệu đầu vào hoặc logoFileId không hợp lệ.',
+    })
+    @ApiResponse({
+        status: 403,
+        description: 'Không có quyền cập nhật hoặc logoFileId không thuộc quyền sở hữu.',
+    })
+    @ApiResponse({
         status: 409,
         description:
-            'Hồ sơ đang chờ xét duyệt (không thể chỉnh sửa) hoặc trùng mã số thuế.',
+            'Hồ sơ không ở trạng thái cho phép chỉnh sửa (đang chờ duyệt/đã xác minh/tạm ngưng) hoặc trùng mã số thuế.',
     })
     async updateMyCompanyProfile(
         @CurrentUser('id') userId: string,
@@ -89,25 +100,75 @@ export class EmployerCompanyController {
         };
     }
 
+    @Post('me/logo')
+    @HttpCode(HttpStatus.OK)
+    @RequirePermissions('COMPANY_PROFILE_UPDATE')
+    @UseInterceptors(
+        FileInterceptor('file', {
+            // Cho phép luồng vượt nhẹ qua 5MB để CompanyLogoValidationPipe trả 400 nhất quán,
+            // đồng thời chặn stream quá lớn (> 10MB) bảo vệ bộ nhớ máy chủ (413).
+            limits: { fileSize: MAX_COMPANY_LOGO_SIZE * 2 },
+        }),
+    )
+    @ApiConsumes('multipart/form-data')
+    @ApiOperation({
+        summary: 'Tải lên logo doanh nghiệp (PNG, JPG, WEBP <= 5MB) (FR-CVR-03)',
+        description:
+            'Kiểm tra định dạng ảnh thực tế (Magic Bytes), lưu tệp vào MinIO bucket private agu-crm-storage/logos/ và trả về Presigned URL.',
+    })
+    @ApiBody({
+        schema: {
+            type: 'object',
+            required: ['file'],
+            properties: {
+                file: {
+                    type: 'string',
+                    format: 'binary',
+                    description: 'Tệp ảnh logo định dạng PNG, JPG hoặc WEBP (tối đa 5MB)',
+                },
+            },
+        },
+    })
+    @ApiResponse({
+        status: 200,
+        description: 'Cập nhật logo doanh nghiệp thành công.',
+    })
+    @ApiResponse({
+        status: 400,
+        description: 'Tệp không phải ảnh hợp lệ hoặc dung lượng vượt quá 5MB.',
+    })
+    @ApiResponse({
+        status: 409,
+        description:
+            'Hồ sơ không ở trạng thái cho phép chỉnh sửa (đang chờ duyệt, đã xác minh hoặc tạm ngưng).',
+    })
+    @ApiResponse({
+        status: 413,
+        description: 'Tệp tải lên vượt quá giới hạn truyền tải tối đa của máy chủ.',
+    })
+    async uploadCompanyLogo(
+        @CurrentUser('id') userId: string,
+        @UploadedFile(new CompanyLogoValidationPipe()) file: Express.Multer.File,
+        @Ip() ipAddress?: string,
+    ) {
+        const data = await this.companyService.uploadCompanyLogo(
+            { userId, ipAddress },
+            file,
+        );
+
+        return {
+            statusCode: HttpStatus.OK,
+            message: 'Cập nhật logo doanh nghiệp thành công.',
+            data,
+        };
+    }
+
     @Post('me/verification-requests')
     @HttpCode(HttpStatus.CREATED)
     @RequirePermissions('COMPANY_VERIFY_REQUEST')
     @ApiOperation({
         summary:
             'Gửi (Submit) hoặc gửi lại (Resubmit) yêu cầu xét duyệt doanh nghiệp (FR-CVR-04 & FR-CVR-08)',
-    })
-    @ApiResponse({
-        status: 201,
-        description: 'Gửi yêu cầu xét duyệt doanh nghiệp thành công.',
-    })
-    @ApiResponse({
-        status: 409,
-        description:
-            'Doanh nghiệp đã có yêu cầu đang chờ duyệt hoặc đang ở trạng thái APPROVED/SUSPENDED.',
-    })
-    @ApiResponse({
-        status: 422,
-        description: 'Hồ sơ doanh nghiệp chưa đủ thông tin tối thiểu để gửi xét duyệt.',
     })
     async submitVerificationRequest(
         @CurrentUser('id') userId: string,
