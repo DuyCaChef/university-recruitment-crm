@@ -22,6 +22,7 @@ const EmployerPipelinePage   = lazy(() => import("@/features/pipeline/pages/Empl
 const CareerCenterCrmPage    = lazy(() => import("@/features/crm/pages/CareerCenterCrmPage"));
 const CareerProfilesPage       = lazy(() => import("@/features/career-profiles/pages/CareerProfilesPage"));
 const CareerProfileDetailPage  = lazy(() => import("@/features/career-profiles/pages/CareerProfileDetailPage"));
+const CompanyVerificationStatusPage = lazy(() => import("@/features/companies/pages/CompanyVerificationStatusPage"));
 const NotFoundPage             = lazy(() => import("@/pages/NotFoundPage"));
 
 /* ── Page loading fallback ──────────────────────── */
@@ -55,23 +56,10 @@ export function AppRouter() {
           <Route path="/unauthorized"  element={<UnauthorizedPage />} />
           <Route path="/forbidden"     element={<ForbiddenPage />} />
 
-          {/* FocusLayout: Đổi mật khẩu bắt buộc & phiên bảo mật hạn chế (Restricted Session) */}
+          {/* FocusLayout: Chỉ dùng cho luồng bắt buộc đổi mật khẩu lần đầu */}
           <Route element={<FocusLayoutGuard />}>
             <Route element={<FocusLayout />}>
               <Route path="/change-password" element={<ChangePasswordPage />} />
-              <Route
-                path="/pending-approval"
-                element={
-                  <div className="flex flex-col items-center gap-3 text-center py-4">
-                    <span className="text-h3 font-bold text-ink">
-                      Tài khoản đang chờ duyệt
-                    </span>
-                    <p className="text-small text-ink-2">
-                      Hồ sơ của bạn đang được cán bộ Career Center thẩm định.
-                    </p>
-                  </div>
-                }
-              />
             </Route>
           </Route>
 
@@ -88,17 +76,21 @@ export function AppRouter() {
               <Route path="/student/notifications" element={<StudentJobsPage />} />
             </Route>
 
-            {/* Employer — AppLayout role=EMPLOYER */}
-            <Route element={<AppLayout role="EMPLOYER" userName="Nhà Tuyển Dụng" />}>
-              <Route path="/employer" element={<Navigate to="/employer/jobs" replace />} />
-              <Route path="/employer/dashboard"     element={<EmployerPipelinePage />} />
-              <Route path="/employer/jobs"          element={<EmployerPipelinePage />} />
-              <Route path="/employer/pipeline"      element={<EmployerPipelinePage />} />
-              <Route path="/employer/candidates"             element={<CareerProfilesPage />} />
-              <Route path="/employer/candidates/:studentId"  element={<CareerProfileDetailPage />} />
-              <Route path="/employer/interviews"    element={<EmployerPipelinePage />} />
-              <Route path="/employer/profile"       element={<EmployerPipelinePage />} />
-              <Route path="/employer/notifications" element={<EmployerPipelinePage />} />
+            {/* Employer — AppLayout role=EMPLOYER (chỉ cho phép vai trò EMPLOYER) */}
+            <Route element={<ProtectedWorkspaceGuard allowedRoles={["EMPLOYER"]} />}>
+              <Route element={<AppLayout role="EMPLOYER" userName="Nhà Tuyển Dụng" />}>
+                <Route path="/pending-approval"              element={<CompanyVerificationStatusPage />} />
+                <Route path="/employer"                      element={<Navigate to="/employer/jobs" replace />} />
+                <Route path="/employer/verification-status"  element={<CompanyVerificationStatusPage />} />
+                <Route path="/employer/dashboard"            element={<EmployerPipelinePage />} />
+                <Route path="/employer/jobs"                 element={<EmployerPipelinePage />} />
+                <Route path="/employer/pipeline"             element={<EmployerPipelinePage />} />
+                <Route path="/employer/candidates"             element={<CareerProfilesPage />} />
+                <Route path="/employer/candidates/:studentId"  element={<CareerProfileDetailPage />} />
+                <Route path="/employer/interviews"           element={<EmployerPipelinePage />} />
+                <Route path="/employer/profile"              element={<EmployerPipelinePage />} />
+                <Route path="/employer/notifications"        element={<EmployerPipelinePage />} />
+              </Route>
             </Route>
 
             {/* Career Center — AppLayout role=CAREER_CENTER */}

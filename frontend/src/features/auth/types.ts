@@ -59,6 +59,19 @@ export interface ApiErrorPayload {
 // 3. KIỂU DỮ LIỆU XÁC THỰC & PHIÊN LÀM VIỆC (MODULE 01)
 // ============================================================================
 
+/** Thông tin tóm tắt hồ sơ doanh nghiệp gắn với phiên làm việc của EMPLOYER */
+export interface AuthUserCompany {
+  id?: string;
+  name?: string;
+  email?: string;
+  taxCode?: string | null;
+  verificationStatus?: CompanyVerificationStatus;
+  verification_status?: CompanyVerificationStatus;
+  relationshipStatus?: CompanyRelationshipStatus;
+  rejectionReason?: string | null;
+  rejection_reason?: string | null;
+}
+
 /** Thông tin người dùng hiện tại gắn trong phiên đăng nhập */
 export interface AuthUser {
   id: string;
@@ -69,6 +82,11 @@ export interface AuthUser {
   mustChangePassword?: boolean;
   lastLoginAt?: string | null;
   createdAt?: string;
+  company?: AuthUserCompany | null;
+  verificationStatus?: CompanyVerificationStatus;
+  verification_status?: CompanyVerificationStatus;
+  rejectionReason?: string | null;
+  rejection_reason?: string | null;
 }
 
 /** Dữ liệu hồ sơ tài khoản trả về từ GET /auth/me */

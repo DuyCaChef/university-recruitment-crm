@@ -1,17 +1,72 @@
-import { Kanban } from "lucide-react";
+import { type ReactElement } from "react";
+import { Kanban, Lock, Plus } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/Button";
+import {
+  getEmployerVerificationInfo,
+  getStoredUser,
+} from "@/features/auth/utils/authSession";
 import { cn } from "@/shared/lib/cn";
 
 /**
  * EmployerPipelinePage — Bảng Kanban quản lý phễu ứng viên.
  */
-export default function EmployerPipelinePage() {
+export default function EmployerPipelinePage(): ReactElement {
+  const user = getStoredUser();
+  const { verificationStatus } = getEmployerVerificationInfo(user);
+  const isApproved = verificationStatus === "APPROVED";
+
+  const lockHint =
+    verificationStatus === "REJECTED"
+      ? "Hồ sơ doanh nghiệp chưa đạt yêu cầu xác thực (REJECTED). Vui lòng cập nhật hồ sơ để được mở khóa tính năng tạo tin tuyển dụng."
+      : verificationStatus === "SUSPENDED"
+        ? "Tài khoản doanh nghiệp đang tạm ngưng hoạt động (SUSPENDED). Không thể tạo hoặc đăng tin tuyển dụng mới."
+        : "Chỉ doanh nghiệp đã được Career Center AGU xác thực (APPROVED) mới có thể tạo và đăng tin tuyển dụng mới.";
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-h2 font-bold text-ink">Phễu ứng viên (Kanban Pipeline)</h1>
-        <p className="mt-1 text-sm text-ink-2">
-          Quản lý quy trình tuyển dụng theo từng bước xét duyệt
-        </p>
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h1 className="text-h2 font-bold text-ink">
+            Phễu ứng viên (Kanban Pipeline)
+          </h1>
+          <p className="mt-1 text-sm text-ink-2">
+            Quản lý quy trình tuyển dụng theo từng bước xét duyệt
+          </p>
+        </div>
+
+        <div className="flex flex-col items-start gap-1.5 md:items-end">
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            disabled={!isApproved}
+            title={!isApproved ? lockHint : "Tạo tin tuyển dụng mới"}
+            aria-describedby={!isApproved ? "employer-job-lock-note" : undefined}
+          >
+            {isApproved ? (
+              <Plus className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Lock className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span>Tạo tin tuyển dụng mới</span>
+          </Button>
+          {!isApproved && (
+            <p
+              id="employer-job-lock-note"
+              className="text-xs text-ink-2 md:text-right"
+            >
+              Tạm khóa cho đến khi doanh nghiệp đạt trạng thái{" "}
+              <strong className="text-ink">APPROVED</strong>.{" "}
+              <Link
+                to="/pending-approval"
+                className="font-semibold text-brand-text hover:underline"
+              >
+                Xem trạng thái xác thực
+              </Link>
+            </p>
+          )}
+        </div>
       </div>
 
       <div className="rounded-card border border-line bg-surface p-6 shadow-sm">

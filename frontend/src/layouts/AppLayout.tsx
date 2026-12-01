@@ -1,10 +1,14 @@
-import { useState } from "react";
-import { Bell, Menu } from "lucide-react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useState, type ReactElement } from "react";
+import { AlertCircle, AlertTriangle, ArrowRight, Bell, Menu } from "lucide-react";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AppSidebar } from "@/layouts/app-navigation/AppSidebar";
 import { MobileNavigation } from "@/layouts/app-navigation/MobileNavigation";
 import { logout } from "@/features/auth/api/authApi";
+import {
+  getEmployerVerificationInfo,
+  getStoredUser,
+} from "@/features/auth/utils/authSession";
 import { studentProfileApi } from "@/features/students/api/studentProfileApi";
 import { NAV_ITEMS, ROLE_LABEL } from "@/shared/constants/navigation";
 import { cn } from "@/shared/lib/cn";
@@ -65,7 +69,146 @@ export function AppLayout({
   };
 
   const matchedNavItem = navItems.find((item) => location.pathname.startsWith(item.to));
-  const pageTitle = matchedNavItem?.label ?? "Trang chủ";
+  const isVerificationPage =
+    location.pathname === "/pending-approval" ||
+    location.pathname === "/employer/verification-status";
+  const pageTitle = isVerificationPage
+    ? "Trạng thái xác thực doanh nghiệp"
+    : (matchedNavItem?.label ?? "Trang chủ");
+
+  const storedUser = role === "EMPLOYER" ? getStoredUser() : null;
+  const employerVerification =
+    role === "EMPLOYER" ? getEmployerVerificationInfo(storedUser) : null;
+  const verificationStatus = employerVerification?.verificationStatus ?? null;
+  const rejectionReason = employerVerification?.rejectionReason ?? null;
+
+  const renderEmployerVerificationBanner = (): ReactElement | null => {
+    if (
+      role !== "EMPLOYER" ||
+      verificationStatus === null ||
+      verificationStatus === "APPROVED"
+    ) {
+      return null;
+    }
+
+    if (verificationStatus === "PENDING") {
+      return (
+        <div
+          role="status"
+          className="mb-6 flex flex-col gap-3 rounded-card border border-warning-border bg-warning-bg px-4 py-3 text-small text-warning-ink md:flex-row md:items-center md:justify-between"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle
+              className="mt-0.5 h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
+            <div>
+              <p className="font-semibold">
+                Hồ sơ doanh nghiệp đang chờ Trung tâm Hướng nghiệp AGU xác thực
+                (PENDING).
+              </p>
+              <p className="mt-0.5 text-xs opacity-90">
+                Bạn vẫn có thể cập nhật hồ sơ doanh nghiệp; chức năng tạo và
+                đăng tin tuyển dụng tạm thời bị khóa cho đến khi được phê duyệt.
+              </p>
+            </div>
+          </div>
+          {!isVerificationPage && (
+            <Link
+              to="/pending-approval"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-button border border-warning-border bg-surface px-3 py-1.5 text-xs font-semibold text-warning-ink transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              <span>Xem trạng thái xác thực</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          )}
+        </div>
+      );
+    }
+
+    if (verificationStatus === "REJECTED") {
+      return (
+        <div
+          role="alert"
+          className="mb-6 flex flex-col gap-3 rounded-card border border-danger-border bg-danger-bg px-4 py-3 text-small text-danger-ink md:flex-row md:items-center md:justify-between"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle
+              className="mt-0.5 h-4 w-4 shrink-0"
+              aria-hidden="true"
+            />
+            <div>
+              <p className="font-semibold">
+                Hồ sơ doanh nghiệp chưa đạt yêu cầu xác thực (REJECTED).
+              </p>
+              {rejectionReason ? (
+                <p className="mt-0.5 text-xs opacity-95">
+                  <span className="font-semibold">Lý do từ chối:</span>{" "}
+                  {rejectionReason}
+                </p>
+              ) : (
+                <p className="mt-0.5 text-xs opacity-90">
+                  Vui lòng xem chi tiết và chỉnh sửa thông tin hồ sơ doanh
+                  nghiệp để gửi xét duyệt lại.
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {!isVerificationPage && (
+              <Link
+                to="/pending-approval"
+                className="inline-flex items-center gap-1 rounded-button border border-danger-border bg-surface px-3 py-1.5 text-xs font-semibold text-danger-ink transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                <span>Xem lý do</span>
+              </Link>
+            )}
+            <Link
+              to="/employer/profile"
+              className="inline-flex items-center gap-1 rounded-button bg-danger-ink px-3 py-1.5 text-xs font-semibold text-surface transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              <span>Chỉnh sửa hồ sơ</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      );
+    }
+
+    // Trạng thái SUSPENDED
+    return (
+      <div
+        role="alert"
+        className="mb-6 flex flex-col gap-3 rounded-card border border-danger-border bg-danger-bg px-4 py-3 text-small text-danger-ink md:flex-row md:items-center md:justify-between"
+      >
+        <div className="flex items-start gap-2.5">
+          <AlertCircle
+            className="mt-0.5 h-4 w-4 shrink-0"
+            aria-hidden="true"
+          />
+          <div>
+            <p className="font-semibold">
+              Tài khoản tuyển dụng của doanh nghiệp đang tạm ngưng hoạt động
+              (SUSPENDED).
+            </p>
+            <p className="mt-0.5 text-xs opacity-90">
+              Chức năng tạo và đăng tin tuyển dụng mới tạm thời bị khóa. Vui
+              lòng liên hệ Trung tâm Hướng nghiệp AGU để được hỗ trợ.
+            </p>
+          </div>
+        </div>
+        {!isVerificationPage && (
+          <Link
+            to="/pending-approval"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-button border border-danger-border bg-surface px-3 py-1.5 text-xs font-semibold text-danger-ink transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            <span>Xem chi tiết</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="flex min-h-dvh bg-canvas font-sans">
@@ -147,6 +290,7 @@ export function AppLayout({
         </header>
 
         <main className="flex-1 p-4 pb-20 md:p-6 md:pb-6 desktop:p-8">
+          {renderEmployerVerificationBanner()}
           <Outlet />
         </main>
       </div>

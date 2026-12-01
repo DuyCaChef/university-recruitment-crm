@@ -1,15 +1,29 @@
 // src/features/auth/components/AuthGuards.tsx
 import { type ReactElement } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
-import { getStoredUser, getDefaultRouteByRole } from "../utils/authSession";
+import type { UserRole } from "../types";
+import {
+  getDefaultRouteByRole,
+  getStoredUser,
+  hasAllowedRole,
+} from "../utils/authSession";
+
+export interface ProtectedWorkspaceGuardProps {
+  allowedRoles?: readonly UserRole[];
+  redirectTo?: string;
+}
 
 /**
  * Router Guard bảo vệ không gian làm việc chính (AppLayout)
  * 1. Chặn người dùng chưa đăng nhập -> Đẩy về /login.
  * 2. Khóa điều hướng người dùng có phiên hạn chế (must_change_password == true)
  *    -> Nếu cố tình sửa URL trên thanh địa chỉ sang trang khác, lập tức đẩy ngược về /change-password.
+ * 3. Nếu cấu hình allowedRoles -> chỉ cho phép vai trò hợp lệ truy cập, ngược lại đẩy về trang mặc định của vai trò.
  */
-export const ProtectedWorkspaceGuard = (): ReactElement => {
+export const ProtectedWorkspaceGuard = ({
+  allowedRoles,
+  redirectTo,
+}: ProtectedWorkspaceGuardProps = {}): ReactElement => {
   const location = useLocation();
   const token = localStorage.getItem("access_token");
   const user = getStoredUser();
@@ -28,11 +42,20 @@ export const ProtectedWorkspaceGuard = (): ReactElement => {
     return <Navigate to="/change-password" replace />;
   }
 
+  // 3. Kiểm tra vai trò được phép nếu route có cấu hình allowedRoles
+  if (allowedRoles && allowedRoles.length > 0) {
+    if (!hasAllowedRole(user?.roles, allowedRoles)) {
+      const targetRoute = redirectTo ?? getDefaultRouteByRole(user?.roles);
+      return <Navigate to={targetRoute} replace />;
+    }
+  }
+
   return <Outlet />;
 };
 
 /**
  * Router Guard bảo vệ trang Đổi mật khẩu bắt buộc (FocusLayout)
+ * Chỉ dùng cho luồng bắt buộc đổi mật khẩu lần đầu (/change-password).
  * 1. Chưa đăng nhập -> Đẩy về /login.
  * 2. Sinh viên (STUDENT) không bao giờ hiển thị FocusLayout -> Đẩy về /student/jobs.
  * 3. Nếu tài khoản đã hoàn tất đổi mật khẩu (must_change_password == false)
