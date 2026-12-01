@@ -1,4 +1,4 @@
-import { type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -10,97 +10,98 @@ import {
   FileEdit,
   Hash,
   Mail,
+  RefreshCw,
+  Send,
   ShieldCheck,
 } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
-import { Badge, type BadgeProps } from "@/components/ui/Badge";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import type { CompanyVerificationStatus } from "@/features/auth/types";
-import {
-  getEmployerVerificationInfo,
-  getStoredUser,
-} from "@/features/auth/utils/authSession";
+import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import { cn } from "@/shared/lib/cn";
+import { formatDateTime } from "@/shared/lib/formatDate";
+import {
+  useMyCompany,
+  useSubmitCompanyVerification,
+} from "../hooks/useCompanyQueries";
+import type { DerivedVerificationDisplayState } from "../types";
+import {
+  DERIVED_VERIFICATION_UI,
+  REQUEST_STATUS_META,
+} from "../utils/verificationDisplay";
 
-interface VerificationViewConfig {
-  badgeLabel: string;
-  badgeVariant: NonNullable<BadgeProps["variant"]>;
-  title: string;
-  description: string;
-  iconBgClass: string;
-  iconColorClass: string;
-  canRecruit: boolean;
-}
-
-const VERIFICATION_VIEW_CONFIG: Record<
-  CompanyVerificationStatus,
-  VerificationViewConfig
-> = {
-  PENDING: {
-    badgeLabel: "Chờ xác thực (PENDING)",
-    badgeVariant: "warning",
-    title: "Hồ sơ doanh nghiệp đang chờ xác thực",
-    description:
-      "Hồ sơ pháp nhân của bạn đã được ghi nhận và đang chờ Trung tâm Hướng nghiệp & Hỗ trợ Sinh viên AGU (Career Center) thẩm định. Bạn vẫn có thể xem và cập nhật hồ sơ doanh nghiệp, nhưng chức năng tạo và đăng tin tuyển dụng tạm thời bị khóa.",
-    iconBgClass: "bg-warning-bg border border-warning-border",
-    iconColorClass: "text-warning-ink",
-    canRecruit: false,
-  },
-  REJECTED: {
-    badgeLabel: "Chưa đạt yêu cầu (REJECTED)",
-    badgeVariant: "danger",
-    title: "Hồ sơ chưa đạt yêu cầu xác thực",
-    description:
-      "Career Center đã xem xét và từ chối yêu cầu xác thực doanh nghiệp hiện tại. Vui lòng kiểm tra lý do từ chối bên dưới, cập nhật lại thông tin hồ sơ doanh nghiệp và gửi xét duyệt lại.",
-    iconBgClass: "bg-danger-bg border border-danger-border",
-    iconColorClass: "text-danger-ink",
-    canRecruit: false,
-  },
-  SUSPENDED: {
-    badgeLabel: "Tạm ngưng (SUSPENDED)",
-    badgeVariant: "danger",
-    title: "Tài khoản tuyển dụng đang tạm ngưng hoạt động",
-    description:
-      "Hoạt động tuyển dụng của doanh nghiệp hiện đang bị tạm ngưng theo quy định của Nhà trường. Các dữ liệu và lịch sử tuyển dụng trước đây vẫn được bảo toàn. Vui lòng liên hệ Career Center AGU để được hỗ trợ kiểm tra.",
-    iconBgClass: "bg-danger-bg border border-danger-border",
-    iconColorClass: "text-danger-ink",
-    canRecruit: false,
-  },
-  APPROVED: {
-    badgeLabel: "Đã xác thực (APPROVED)",
-    badgeVariant: "success",
-    title: "Doanh nghiệp đã được xác thực",
-    description:
-      "Hồ sơ pháp nhân của doanh nghiệp đã được Career Center AGU phê duyệt chính thức. Toàn bộ chức năng tạo, gửi duyệt tin tuyển dụng và điều phối ứng viên đã được mở khóa.",
-    iconBgClass: "bg-success-bg border border-success-border",
-    iconColorClass: "text-success-ink",
-    canRecruit: true,
-  },
-};
-
-function renderStatusIcon(status: CompanyVerificationStatus): ReactElement {
-  switch (status) {
+function renderStatusIcon(state: DerivedVerificationDisplayState): ReactElement {
+  switch (state) {
     case "APPROVED":
       return <CheckCircle2 className="h-7 w-7" aria-hidden="true" />;
     case "REJECTED":
       return <AlertCircle className="h-7 w-7" aria-hidden="true" />;
     case "SUSPENDED":
       return <Ban className="h-7 w-7" aria-hidden="true" />;
-    case "PENDING":
+    case "NOT_SUBMITTED":
+    case "PENDING_REVIEW":
     default:
       return <Clock className="h-7 w-7" aria-hidden="true" />;
   }
 }
 
 export default function CompanyVerificationStatusPage(): ReactElement {
-  const user = getStoredUser();
-  const { verificationStatus, rejectionReason, companyName, taxCode } =
-    getEmployerVerificationInfo(user);
+  const { data: company, isPending, isError, error, refetch } = useMyCompany();
+  const submitMutation = useSubmitCompanyVerification();
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const effectiveStatus: CompanyVerificationStatus =
-    verificationStatus ?? "PENDING";
-  const isFallbackStatus = verificationStatus === null;
-  const config = VERIFICATION_VIEW_CONFIG[effectiveStatus];
+  if (isPending) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-4">
+        <div className="h-24 animate-pulse rounded-panel border border-line bg-surface" />
+        <div className="h-64 animate-pulse rounded-panel border border-line bg-surface" />
+      </div>
+    );
+  }
+
+  if (isError || !company) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4">
+        <Alert variant="danger" title="Không thể tải trạng thái xác thực">
+          {extractApiErrorMessage(
+            error,
+            "Không thể đồng bộ trạng thái xác thực doanh nghiệp từ máy chủ.",
+          )}
+        </Alert>
+        <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
+          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          <span>Thử lại</span>
+        </Button>
+      </div>
+    );
+  }
+
+  const state = company.displayVerificationState;
+  const config = DERIVED_VERIFICATION_UI[state];
+  const isResubmit = state === "REJECTED";
+
+  const handleQuickSubmit = (): void => {
+    setActionNotice(null);
+    setActionError(null);
+    submitMutation.mutate(undefined, {
+      onSuccess: (res) => {
+        setActionNotice(
+          res.isResubmit
+            ? "Đã nộp lại hồ sơ xét duyệt thành công."
+            : "Đã gửi yêu cầu xét duyệt tới Career Center AGU.",
+        );
+      },
+      onError: (err) => {
+        setActionError(
+          extractApiErrorMessage(
+            err,
+            "Không thể gửi yêu cầu xét duyệt. Vui lòng thử lại.",
+          ),
+        );
+      },
+    });
+  };
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -114,10 +115,21 @@ export default function CompanyVerificationStatusPage(): ReactElement {
             dụng tại AGU
           </p>
         </div>
-        <Badge variant={config.badgeVariant} className="w-fit py-1 px-3">
-          {config.badgeLabel}
+        <Badge variant={config.badgeVariant} className="w-fit px-3 py-1">
+          {company.displayVerificationLabel || config.badgeLabel}
         </Badge>
       </div>
+
+      {actionNotice && (
+        <Alert variant="success" title="Thành công">
+          {actionNotice}
+        </Alert>
+      )}
+      {actionError && (
+        <Alert variant="danger" title="Thao tác thất bại">
+          {actionError}
+        </Alert>
+      )}
 
       {/* Thẻ trạng thái chính */}
       <section
@@ -127,12 +139,16 @@ export default function CompanyVerificationStatusPage(): ReactElement {
         <div className="flex flex-col gap-5 md:flex-row md:items-start">
           <div
             className={cn(
-              "flex h-14 w-14 shrink-0 items-center justify-center rounded-card",
-              config.iconBgClass,
-              config.iconColorClass,
+              "flex h-14 w-14 shrink-0 items-center justify-center rounded-card border",
+              state === "APPROVED" &&
+                "border-success-border bg-success-bg text-success-ink",
+              (state === "NOT_SUBMITTED" || state === "PENDING_REVIEW") &&
+                "border-warning-border bg-warning-bg text-warning-ink",
+              (state === "REJECTED" || state === "SUSPENDED") &&
+                "border-danger-border bg-danger-bg text-danger-ink",
             )}
           >
-            {renderStatusIcon(effectiveStatus)}
+            {renderStatusIcon(state)}
           </div>
 
           <div className="flex-1 space-y-3">
@@ -143,47 +159,34 @@ export default function CompanyVerificationStatusPage(): ReactElement {
               </p>
             </div>
 
-            {isFallbackStatus && (
-              <Alert variant="info" title="Thông tin đồng bộ từ phiên đăng nhập">
-                Phiên đăng nhập hiện tại chưa đính kèm dữ liệu hồ sơ công ty chi
-                tiết. Hệ thống tạm hiển thị trạng thái mặc định là{" "}
-                <strong>Chờ xác thực (PENDING)</strong> và giữ khóa thao tác tạo
-                tin tuyển dụng cho đến khi trạng thái được xác nhận là{" "}
-                <strong>APPROVED</strong>.
+            {state === "REJECTED" && (
+              <Alert variant="danger" title="Lý do từ chối từ Career Center">
+                <p className="text-small font-medium leading-relaxed text-danger-ink">
+                  {company.latestRejectionReason ??
+                    "Chưa có ghi chú lý do chi tiết. Vui lòng rà soát lại thông tin pháp nhân và nộp lại hồ sơ."}
+                </p>
               </Alert>
             )}
 
-            {effectiveStatus === "REJECTED" && (
-              <Alert
-                variant="danger"
-                title="Lý do từ chối từ Career Center"
-              >
-                {rejectionReason ? (
-                  <p className="text-small font-medium leading-relaxed text-danger-ink">
-                    {rejectionReason}
-                  </p>
-                ) : (
-                  <p className="text-small leading-relaxed text-danger-ink">
-                    Chưa có ghi chú lý do chi tiết trong phiên hiện tại. Vui
-                    lòng kiểm tra lại thông tin pháp nhân, mã số thuế, email liên
-                    hệ hoặc liên hệ trực tiếp Career Center AGU để được hướng
-                    dẫn.
-                  </p>
-                )}
-              </Alert>
-            )}
-
-            {/* Tóm tắt thông tin doanh nghiệp trong session */}
+            {/* Tóm tắt thông tin doanh nghiệp đồng bộ từ CSDL */}
             <div className="grid grid-cols-1 gap-3 pt-2 md:grid-cols-3">
               <div className="flex items-start gap-2.5 rounded-card border border-line bg-subtle p-3.5">
-                <Building2
-                  className="mt-0.5 h-4 w-4 shrink-0 text-brand-600"
-                  aria-hidden="true"
-                />
+                {company.logoUrl ? (
+                  <img
+                    src={company.logoUrl}
+                    alt={`Logo ${company.name}`}
+                    className="h-8 w-8 shrink-0 rounded-xs object-cover"
+                  />
+                ) : (
+                  <Building2
+                    className="mt-0.5 h-4 w-4 shrink-0 text-brand-600"
+                    aria-hidden="true"
+                  />
+                )}
                 <div className="min-w-0">
                   <p className="text-caption text-ink-3">Doanh nghiệp</p>
                   <p className="truncate text-small font-semibold text-ink">
-                    {companyName ?? "Hồ sơ doanh nghiệp đối tác"}
+                    {company.name}
                   </p>
                 </div>
               </div>
@@ -194,9 +197,9 @@ export default function CompanyVerificationStatusPage(): ReactElement {
                   aria-hidden="true"
                 />
                 <div className="min-w-0">
-                  <p className="text-caption text-ink-3">Tài khoản đăng nhập</p>
+                  <p className="text-caption text-ink-3">Email doanh nghiệp</p>
                   <p className="truncate text-small font-semibold text-ink">
-                    {user?.email ?? "—"}
+                    {company.email}
                   </p>
                 </div>
               </div>
@@ -209,7 +212,7 @@ export default function CompanyVerificationStatusPage(): ReactElement {
                 <div className="min-w-0">
                   <p className="text-caption text-ink-3">Mã số thuế</p>
                   <p className="truncate font-mono text-small font-semibold text-ink">
-                    {taxCode ?? "Chưa cập nhật"}
+                    {company.taxCode ?? "Chưa cập nhật"}
                   </p>
                 </div>
               </div>
@@ -217,10 +220,33 @@ export default function CompanyVerificationStatusPage(): ReactElement {
 
             {/* Nhóm nút hành động */}
             <div className="flex flex-wrap items-center gap-3 pt-3">
+              {company.canSubmit && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  isLoading={submitMutation.isPending}
+                  onClick={handleQuickSubmit}
+                >
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {isResubmit ? "Nộp lại hồ sơ" : "Gửi yêu cầu xét duyệt"}
+                  </span>
+                </Button>
+              )}
+
               <Link to="/employer/profile">
-                <Button type="button" variant="primary" size="md">
+                <Button
+                  type="button"
+                  variant={company.canSubmit ? "outline" : "primary"}
+                  size="md"
+                >
                   <FileEdit className="h-4 w-4" aria-hidden="true" />
-                  <span>Cập nhật hồ sơ doanh nghiệp</span>
+                  <span>
+                    {company.canEditProfile
+                      ? "Cập nhật hồ sơ doanh nghiệp"
+                      : "Xem hồ sơ doanh nghiệp"}
+                  </span>
                 </Button>
               </Link>
 
@@ -238,6 +264,53 @@ export default function CompanyVerificationStatusPage(): ReactElement {
           </div>
         </div>
       </section>
+
+      {/* Lịch sử xét duyệt tóm tắt */}
+      {company.verificationRequests.length > 0 && (
+        <section
+          aria-label="Lịch sử gửi xét duyệt"
+          className="rounded-card border border-line bg-surface p-6 shadow-sm"
+        >
+          <h3 className="mb-3 text-body font-bold text-ink">
+            Lịch sử yêu cầu xét duyệt ({company.verificationRequests.length})
+          </h3>
+          <div className="space-y-2.5">
+            {company.verificationRequests.map((req, index) => {
+              const attemptNumber = company.verificationRequests.length - index;
+              const meta = REQUEST_STATUS_META[req.status];
+
+              return (
+                <div
+                  key={req.id}
+                  className="flex flex-col gap-2 rounded-card border border-line bg-subtle/60 p-3.5 md:flex-row md:items-center md:justify-between"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-ink">
+                        Lần #{attemptNumber}
+                      </span>
+                      <Badge variant={meta.variant}>{meta.label}</Badge>
+                      <span className="text-xs text-ink-3 tabular-nums">
+                        Gửi lúc {formatDateTime(req.createdAt)}
+                      </span>
+                    </div>
+                    {req.reason && (
+                      <p className="text-xs font-medium text-danger-ink">
+                        Lý do: {req.reason}
+                      </p>
+                    )}
+                  </div>
+                  <div className="text-xs text-ink-3 tabular-nums">
+                    {req.reviewedAt
+                      ? `Duyệt lúc ${formatDateTime(req.reviewedAt)}`
+                      : "Đang chờ xử lý"}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Quy trình thẩm định pháp nhân */}
       <section
@@ -257,11 +330,11 @@ export default function CompanyVerificationStatusPage(): ReactElement {
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <div className="rounded-card border border-line bg-subtle p-4">
             <span className="text-caption font-bold uppercase text-brand-600">
-              Bước 1 • Hoàn thiện hồ sơ
+              Bước 1 • Hoàn thiện &amp; Gửi hồ sơ
             </span>
             <p className="mt-1 text-small text-ink-2">
-              Doanh nghiệp khai báo đầy đủ tên pháp nhân, email liên hệ, mã số
-              thuế (nếu có) và thông tin người đại diện.
+              Doanh nghiệp cập nhật tên pháp nhân, email, mã số thuế, logo và
+              bấm &ldquo;Gửi yêu cầu xét duyệt&rdquo;.
             </p>
           </div>
 
@@ -270,7 +343,7 @@ export default function CompanyVerificationStatusPage(): ReactElement {
               Bước 2 • Career Center thẩm định
             </span>
             <p className="mt-1 text-small text-ink-2">
-              Cán bộ Trung tâm Hướng nghiệp AGU kiểm tra thông tin và quyết định
+              Cán bộ Trung tâm Hướng nghiệp AGU kiểm tra hồ sơ và quyết định
               Phê duyệt (APPROVED) hoặc Từ chối kèm lý do (REJECTED).
             </p>
           </div>

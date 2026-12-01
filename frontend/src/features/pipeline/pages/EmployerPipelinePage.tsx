@@ -2,26 +2,28 @@ import { type ReactElement } from "react";
 import { Kanban, Lock, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
-import {
-  getEmployerVerificationInfo,
-  getStoredUser,
-} from "@/features/auth/utils/authSession";
+import { useMyCompany } from "@/features/companies/hooks/useCompanyQueries";
 import { cn } from "@/shared/lib/cn";
 
 /**
  * EmployerPipelinePage — Bảng Kanban quản lý phễu ứng viên.
  */
 export default function EmployerPipelinePage(): ReactElement {
-  const user = getStoredUser();
-  const { verificationStatus } = getEmployerVerificationInfo(user);
-  const isApproved = verificationStatus === "APPROVED";
+  const { data: company, isPending } = useMyCompany();
+  const isApproved = company?.verificationStatus === "APPROVED";
+  const displayState = company?.displayVerificationState;
 
-  const lockHint =
-    verificationStatus === "REJECTED"
-      ? "Hồ sơ doanh nghiệp chưa đạt yêu cầu xác thực (REJECTED). Vui lòng cập nhật hồ sơ để được mở khóa tính năng tạo tin tuyển dụng."
-      : verificationStatus === "SUSPENDED"
-        ? "Tài khoản doanh nghiệp đang tạm ngưng hoạt động (SUSPENDED). Không thể tạo hoặc đăng tin tuyển dụng mới."
-        : "Chỉ doanh nghiệp đã được Career Center AGU xác thực (APPROVED) mới có thể tạo và đăng tin tuyển dụng mới.";
+  const lockHint = isPending
+    ? "Đang kiểm tra trạng thái xác thực doanh nghiệp..."
+    : displayState === "NOT_SUBMITTED"
+      ? "Doanh nghiệp chưa gửi yêu cầu xét duyệt. Vui lòng hoàn thiện hồ sơ và gửi xét duyệt tại trang Hồ sơ công ty."
+      : displayState === "PENDING_REVIEW"
+        ? "Hồ sơ doanh nghiệp đang chờ Career Center AGU thẩm định. Thao tác tạo tin tuyển dụng tạm thời bị khóa."
+        : displayState === "REJECTED"
+          ? "Hồ sơ doanh nghiệp chưa đạt yêu cầu xác thực (REJECTED). Vui lòng chỉnh sửa hồ sơ và nộp lại."
+          : displayState === "SUSPENDED"
+            ? "Tài khoản doanh nghiệp đang tạm ngưng hoạt động (SUSPENDED). Không thể tạo hoặc đăng tin tuyển dụng mới."
+            : "Chỉ doanh nghiệp đã được Career Center AGU xác thực (APPROVED) mới có thể tạo và đăng tin tuyển dụng mới.";
 
   return (
     <div className="space-y-6">
@@ -56,14 +58,28 @@ export default function EmployerPipelinePage(): ReactElement {
               id="employer-job-lock-note"
               className="text-xs text-ink-2 md:text-right"
             >
-              Tạm khóa cho đến khi doanh nghiệp đạt trạng thái{" "}
-              <strong className="text-ink">APPROVED</strong>.{" "}
-              <Link
-                to="/pending-approval"
-                className="font-semibold text-brand-text hover:underline"
-              >
-                Xem trạng thái xác thực
-              </Link>
+              {isPending
+                ? "Đang đồng bộ trạng thái xác thực doanh nghiệp..."
+                : (
+                  <>
+                    Tạm khóa cho đến khi doanh nghiệp đạt trạng thái{" "}
+                    <strong className="text-ink">APPROVED</strong>.{" "}
+                    <Link
+                      to={
+                        displayState === "NOT_SUBMITTED" ||
+                        displayState === "REJECTED"
+                          ? "/employer/profile"
+                          : "/pending-approval"
+                      }
+                      className="font-semibold text-brand-text hover:underline"
+                    >
+                      {displayState === "NOT_SUBMITTED" ||
+                      displayState === "REJECTED"
+                        ? "Đi tới Hồ sơ công ty"
+                        : "Xem trạng thái xác thực"}
+                    </Link>
+                  </>
+                )}
             </p>
           )}
         </div>

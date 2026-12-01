@@ -1,14 +1,11 @@
 import { useState, type ReactElement } from "react";
 import { AlertCircle, AlertTriangle, ArrowRight, Bell, Menu } from "lucide-react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AppSidebar } from "@/layouts/app-navigation/AppSidebar";
 import { MobileNavigation } from "@/layouts/app-navigation/MobileNavigation";
 import { logout } from "@/features/auth/api/authApi";
-import {
-  getEmployerVerificationInfo,
-  getStoredUser,
-} from "@/features/auth/utils/authSession";
+import { useMyCompany } from "@/features/companies/hooks/useCompanyQueries";
 import { studentProfileApi } from "@/features/students/api/studentProfileApi";
 import { NAV_ITEMS, ROLE_LABEL } from "@/shared/constants/navigation";
 import { cn } from "@/shared/lib/cn";
@@ -29,6 +26,7 @@ export function AppLayout({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const navItems = NAV_ITEMS[role];
   const primaryItems = navItems.filter((item) => item.primary);
@@ -45,17 +43,27 @@ export function AppLayout({
     retry: false,
   });
 
+  const employerCompanyQuery = useMyCompany({
+    enabled: role === "EMPLOYER",
+  });
+
   const studentProfile = studentProfileQuery.data;
+  const employerCompany = employerCompanyQuery.data;
+
   const effectiveUserName =
     role === "STUDENT"
       ? studentProfile?.displayName?.trim() ||
         studentProfile?.fullName ||
         userName
-      : userName;
+      : role === "EMPLOYER"
+        ? employerCompany?.name?.trim() || userName
+        : userName;
   const effectiveUserAvatar =
     role === "STUDENT"
       ? (studentProfile?.avatarUrl ?? userAvatar)
-      : userAvatar;
+      : role === "EMPLOYER"
+        ? (employerCompany?.logoUrl ?? userAvatar)
+        : userAvatar;
   const userInitial = (effectiveUserName.trim() || "U").charAt(0).toUpperCase();
 
   const handleLogout = async (): Promise<void> => {
@@ -64,6 +72,7 @@ export function AppLayout({
     } finally {
       localStorage.removeItem("access_token");
       localStorage.removeItem("user_info");
+      queryClient.clear();
       navigate("/login", { replace: true });
     }
   };
@@ -76,15 +85,14 @@ export function AppLayout({
     ? "Trạng thái xác thực doanh nghiệp"
     : (matchedNavItem?.label ?? "Trang chủ");
 
-  const storedUser = role === "EMPLOYER" ? getStoredUser() : null;
-  const employerVerification =
-    role === "EMPLOYER" ? getEmployerVerificationInfo(storedUser) : null;
-  const verificationStatus = employerVerification?.verificationStatus ?? null;
-  const rejectionReason = employerVerification?.rejectionReason ?? null;
+  const displayVerificationState = employerCompany?.displayVerificationState ?? null;
+  const verificationStatus = employerCompany?.verificationStatus ?? null;
+  const rejectionReason = employerCompany?.latestRejectionReason ?? null;
 
   const renderEmployerVerificationBanner = (): ReactElement | null => {
     if (
       role !== "EMPLOYER" ||
+      !employerCompany ||
       verificationStatus === null ||
       verificationStatus === "APPROVED"
     ) {
@@ -92,6 +100,7 @@ export function AppLayout({
     }
 
     if (verificationStatus === "PENDING") {
+      const isNotSubmitted = displayVerificationState === "NOT_SUBMITTED";
       return (
         <div
           role="status"
@@ -104,24 +113,37 @@ export function AppLayout({
             />
             <div>
               <p className="font-semibold">
-                Hồ sơ doanh nghiệp đang chờ Trung tâm Hướng nghiệp AGU xác thực
-                (PENDING).
+                {isNotSubmitted
+                  ? "Hồ sơ doanh nghiệp chưa gửi yêu cầu xét duyệt."
+                  : "Hồ sơ doanh nghiệp đang chờ Trung tâm Hướng nghiệp AGU xác thực."}
               </p>
               <p className="mt-0.5 text-xs opacity-90">
-                Bạn vẫn có thể cập nhật hồ sơ doanh nghiệp; chức năng tạo và
-                đăng tin tuyển dụng tạm thời bị khóa cho đến khi được phê duyệt.
+                {isNotSubmitted
+                  ? "Vui lòng hoàn thiện thông tin doanh nghiệp và gửi yêu cầu xét duyệt để mở khóa chức năng tạo và đăng tin tuyển dụng."
+                  : "Bạn có thể theo dõi tiến độ xét duyệt; chức năng tạo và đăng tin tuyển dụng tạm thời bị khóa cho đến khi được phê duyệt."}
               </p>
             </div>
           </div>
-          {!isVerificationPage && (
-            <Link
-              to="/pending-approval"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-button border border-warning-border bg-surface px-3 py-1.5 text-xs font-semibold text-warning-ink transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            >
-              <span>Xem trạng thái xác thực</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          )}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {isNotSubmitted && location.pathname !== "/employer/profile" && (
+              <Link
+                to="/employer/profile"
+                className="inline-flex items-center gap-1 rounded-button bg-warning-ink px-3 py-1.5 text-xs font-semibold text-surface transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                <span>Gửi xét duyệt ngay</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            )}
+            {!isVerificationPage && (
+              <Link
+                to="/pending-approval"
+                className="inline-flex items-center gap-1.5 rounded-button border border-warning-border bg-surface px-3 py-1.5 text-xs font-semibold text-warning-ink transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                <span>Xem trạng thái xác thực</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            )}
+          </div>
         </div>
       );
     }
@@ -163,13 +185,15 @@ export function AppLayout({
                 <span>Xem lý do</span>
               </Link>
             )}
-            <Link
-              to="/employer/profile"
-              className="inline-flex items-center gap-1 rounded-button bg-danger-ink px-3 py-1.5 text-xs font-semibold text-surface transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            >
-              <span>Chỉnh sửa hồ sơ</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+            {location.pathname !== "/employer/profile" && (
+              <Link
+                to="/employer/profile"
+                className="inline-flex items-center gap-1 rounded-button bg-danger-ink px-3 py-1.5 text-xs font-semibold text-surface transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                <span>Chỉnh sửa &amp; nộp lại</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            )}
           </div>
         </div>
       );

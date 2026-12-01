@@ -23,6 +23,8 @@ const CareerCenterCrmPage    = lazy(() => import("@/features/crm/pages/CareerCen
 const CareerProfilesPage       = lazy(() => import("@/features/career-profiles/pages/CareerProfilesPage"));
 const CareerProfileDetailPage  = lazy(() => import("@/features/career-profiles/pages/CareerProfileDetailPage"));
 const CompanyVerificationStatusPage = lazy(() => import("@/features/companies/pages/CompanyVerificationStatusPage"));
+const EmployerProfilePage      = lazy(() => import("@/features/companies/pages/EmployerProfilePage"));
+const CompanyApprovalsPage     = lazy(() => import("@/features/companies/pages/CompanyApprovalsPage"));
 const NotFoundPage             = lazy(() => import("@/pages/NotFoundPage"));
 
 /* ── Page loading fallback ──────────────────────── */
@@ -88,22 +90,24 @@ export function AppRouter() {
                 <Route path="/employer/candidates"             element={<CareerProfilesPage />} />
                 <Route path="/employer/candidates/:studentId"  element={<CareerProfileDetailPage />} />
                 <Route path="/employer/interviews"           element={<EmployerPipelinePage />} />
-                <Route path="/employer/profile"              element={<EmployerPipelinePage />} />
+                <Route path="/employer/profile"              element={<EmployerProfilePage />} />
                 <Route path="/employer/notifications"        element={<EmployerPipelinePage />} />
               </Route>
             </Route>
 
             {/* Career Center — AppLayout role=CAREER_CENTER */}
-            <Route element={<AppLayout role="CAREER_CENTER" userName="Cán bộ Hướng nghiệp" />}>
-              <Route path="/career-center" element={<Navigate to="/career-center/approvals/companies" replace />} />
-              <Route path="/career-center/dashboard"           element={<CareerCenterCrmPage />} />
-              <Route path="/career-center/approvals/companies" element={<CareerCenterCrmPage />} />
-              <Route path="/career-center/approvals/jobs"      element={<CareerCenterCrmPage />} />
-              <Route path="/career-center/crm/*"               element={<CareerCenterCrmPage />} />
-              <Route path="/career-center/students"            element={<CareerProfilesPage />} />
-              <Route path="/career-center/students/:studentId" element={<CareerProfileDetailPage />} />
-              <Route path="/career-center/events"              element={<CareerCenterCrmPage />} />
-              <Route path="/career-center/reports"             element={<CareerCenterCrmPage />} />
+            <Route element={<ProtectedWorkspaceGuard allowedRoles={["CAREER_CENTER"]} />}>
+              <Route element={<AppLayout role="CAREER_CENTER" userName="Cán bộ Hướng nghiệp" />}>
+                <Route path="/career-center" element={<Navigate to="/career-center/approvals/companies" replace />} />
+                <Route path="/career-center/dashboard"           element={<CareerCenterCrmPage />} />
+                <Route path="/career-center/approvals/companies" element={<CompanyApprovalsPage />} />
+                <Route path="/career-center/approvals/jobs"      element={<CareerCenterCrmPage />} />
+                <Route path="/career-center/crm/*"               element={<CareerCenterCrmPage />} />
+                <Route path="/career-center/students"            element={<CareerProfilesPage />} />
+                <Route path="/career-center/students/:studentId" element={<CareerProfileDetailPage />} />
+                <Route path="/career-center/events"              element={<CareerCenterCrmPage />} />
+                <Route path="/career-center/reports"             element={<CareerCenterCrmPage />} />
+              </Route>
             </Route>
 
             {/* System Admin — AppLayout role=SYSTEM_ADMIN */}
