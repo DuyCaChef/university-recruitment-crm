@@ -100,13 +100,13 @@ export default function AuthCallbackPage(): ReactElement {
       >
         <BrandLogo variant="mark" size="xl" animated className="scale-150" />
 
-        <h1 className="mt-4 text-xl font-bold text-brand-text">
+        <h1 className="mt-4 text-h1 text-brand-text">
           Đang xác thực tài khoản <span className="text-sand-ink">AGU</span>
         </h1>
-        <p className="mt-2 text-sm leading-5 text-ink-2">
+        <p className="mt-2 text-body text-ink-2">
           Đang nạp thông tin người dùng và chuẩn bị không gian làm việc của bạn.
         </p>
-        <p className="mt-4 text-xs text-ink-3">
+        <p className="mt-4 text-caption text-ink-3">
           Vui lòng không đóng cửa sổ này
         </p>
       </main>

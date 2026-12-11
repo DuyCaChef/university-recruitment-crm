@@ -50,7 +50,7 @@ export function CareerProfileCard({
       <div className="space-y-4">
         {/* Header: Avatar + Identity */}
         <div className="flex items-start gap-3.5">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-pill border-2 border-surface bg-brand-100 text-base font-bold text-brand-700 shadow-sm ring-1 ring-brand-200">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-pill border-2 border-surface bg-brand-100 text-body-lg font-bold text-brand-700 shadow-sm ring-1 ring-brand-200">
             {profile.avatarUrl && !avatarFailed ? (
               <img
                 src={profile.avatarUrl}
@@ -67,7 +67,7 @@ export function CareerProfileCard({
 
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="min-w-0 truncate text-base font-bold text-ink">
+              <h2 className="min-w-0 truncate text-h3 text-ink">
                 {profile.fullName}
               </h2>
               {profile.academicYear != null && (
@@ -86,7 +86,7 @@ export function CareerProfileCard({
             </p>
 
             {profile.faculty && (
-              <p className="flex items-center gap-1.5 text-xs text-ink-2">
+              <p className="flex items-center gap-1.5 text-caption text-ink-2">
                 <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">{profile.faculty}</span>
               </p>
@@ -100,7 +100,7 @@ export function CareerProfileCard({
             {profile.bio.trim()}
           </p>
         ) : (
-          <p className="line-clamp-2 min-h-[2.5rem] text-xs italic leading-relaxed text-ink-3">
+          <p className="line-clamp-2 min-h-[2.5rem] text-small italic text-ink-3">
             Ứng viên chưa cập nhật giới thiệu mục tiêu nghề nghiệp.
           </p>
         )}
@@ -116,7 +116,7 @@ export function CareerProfileCard({
                 <span
                   key={`${skill.skillName}-${skill.proficiency ?? ""}`}
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-pill border px-2.5 py-1 text-xs font-semibold",
+                    "inline-flex items-center gap-1 rounded-pill border px-2.5 py-1 text-caption font-semibold",
                     SKILL_TONES[index % SKILL_TONES.length],
                   )}
                 >
@@ -138,12 +138,12 @@ export function CareerProfileCard({
               )}
             </div>
           ) : (
-            <p className="text-xs text-ink-3">Chưa cập nhật kỹ năng</p>
+            <p className="text-small text-ink-3">Chưa cập nhật kỹ năng</p>
           )}
         </div>
 
         {/* Experience & Projects summary */}
-        <div className="space-y-2 rounded-input border border-brand-100 bg-gradient-to-br from-brand-50/80 to-surface p-3 text-xs">
+        <div className="space-y-2 rounded-input border border-brand-100 bg-gradient-to-br from-brand-50/80 to-surface p-3 text-small">
           <div className="flex items-start gap-2">
             <Briefcase
               className={cn(

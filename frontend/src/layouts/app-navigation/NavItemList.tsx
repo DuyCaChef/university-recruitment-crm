@@ -24,7 +24,7 @@ export const NavItemList = ({
           {startsSection &&
             (showLabel ? (
               <p
-                className={`mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-ink-3 ${
+                className={`mb-2 px-3 text-caption font-semibold uppercase tracking-wider text-ink-3 ${
                   index === 0 ? "mt-0" : "mt-4"
                 }`}
               >

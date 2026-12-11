@@ -50,7 +50,7 @@ export function DeleteConfirmDialog({
       }
     >
       {target && (
-        <div className="flex items-start gap-3 rounded-card border border-danger-border bg-danger-bg/60 p-3.5 text-xs text-danger-ink">
+        <div className="flex items-start gap-3 rounded-card border border-danger-border bg-danger-bg/60 p-3.5 text-small text-danger-ink">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
           <div className="space-y-1">
             <p className="font-semibold">

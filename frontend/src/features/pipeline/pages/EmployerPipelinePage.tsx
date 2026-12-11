@@ -29,10 +29,10 @@ export default function EmployerPipelinePage(): ReactElement {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-h2 font-bold text-ink">
+          <h1 className="text-h1 text-ink">
             Phễu ứng viên (Kanban Pipeline)
           </h1>
-          <p className="mt-1 text-sm text-ink-2">
+          <p className="mt-1 text-body text-ink-2">
             Quản lý quy trình tuyển dụng theo từng bước xét duyệt
           </p>
         </div>
@@ -56,7 +56,7 @@ export default function EmployerPipelinePage(): ReactElement {
           {!isApproved && (
             <p
               id="employer-job-lock-note"
-              className="text-xs text-ink-2 md:text-right"
+              className="text-small text-ink-2 md:text-right"
             >
               {isPending
                 ? "Đang đồng bộ trạng thái xác thực doanh nghiệp..."
@@ -90,8 +90,8 @@ export default function EmployerPipelinePage(): ReactElement {
           <div className="flex h-14 w-14 items-center justify-center rounded-pill bg-brand-50">
             <Kanban className="h-7 w-7 text-brand-600" aria-hidden="true" />
           </div>
-          <h3 className="font-bold text-ink">Bảng Kanban Pipeline</h3>
-          <p className="max-w-sm text-sm text-ink-2">
+          <h3 className="text-h3 text-ink">Bảng Kanban Pipeline</h3>
+          <p className="max-w-sm text-small text-ink-2">
             Khung giao diện EmployerPipelinePage với AppLayout (role=EMPLOYER).
             Kanban 6 cột sẽ được tích hợp khi kết nối API.
           </p>
@@ -113,8 +113,8 @@ export default function EmployerPipelinePage(): ReactElement {
                   i === 5 && "border-l-4 border-l-sage",
                 )}
               >
-                <p className="text-xs font-semibold text-ink">{stage}</p>
-                <p className="mt-1 text-lg font-bold text-ink-2 tabular-nums">0</p>
+                <p className="text-caption font-semibold text-ink">{stage}</p>
+                <p className="mt-1 text-h3 text-ink-2 tabular-nums">0</p>
               </div>
             ),
           )}

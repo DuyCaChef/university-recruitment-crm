@@ -54,7 +54,7 @@ export function FormDialog({
               {title}
             </h3>
             {description && (
-              <p className="mt-1 text-xs leading-5 text-ink-2">{description}</p>
+              <p className="mt-1 text-small text-ink-2">{description}</p>
             )}
           </div>
           <button

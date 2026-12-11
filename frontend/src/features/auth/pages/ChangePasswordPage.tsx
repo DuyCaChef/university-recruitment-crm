@@ -204,7 +204,7 @@ export default function ChangePasswordPage(): ReactElement {
           <Badge variant="success" className="mx-auto">
             Mở khóa thành công
           </Badge>
-          <h1 id="success-heading" className="text-h2 font-bold text-ink">
+          <h1 id="success-heading" className="text-h1 text-ink">
             Đã cập nhật mật khẩu mới!
           </h1>
           <p className="text-body text-ink-2 max-w-sm mx-auto">
@@ -214,7 +214,7 @@ export default function ChangePasswordPage(): ReactElement {
           </p>
         </div>
 
-        <div className="w-full rounded-card bg-subtle p-4 text-left border border-line flex flex-col gap-2 text-xs text-ink-2">
+        <div className="w-full rounded-card bg-subtle p-4 text-left border border-line flex flex-col gap-2 text-small text-ink-2">
           <div className="flex items-center gap-2 text-ink font-semibold">
             <Check className="h-4 w-4 text-success-ink shrink-0" aria-hidden="true" />
             <span>Đã gỡ trạng thái yêu cầu đổi mật khẩu lần đầu</span>
@@ -240,7 +240,7 @@ export default function ChangePasswordPage(): ReactElement {
           <button
             type="button"
             onClick={() => void handleLogout()}
-            className="inline-flex items-center justify-center gap-1.5 text-xs text-ink-3 hover:text-ink py-1 rounded-xs transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 text-small text-ink-3 hover:text-ink py-1 rounded-xs transition-colors"
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Hoặc đăng xuất để đăng nhập lại với mật khẩu mới</span>
@@ -269,7 +269,7 @@ export default function ChangePasswordPage(): ReactElement {
         <div className="flex flex-col gap-1.5">
           <h1
             id="change-password-heading"
-            className="text-2xl md:text-[26px] font-bold text-ink leading-tight tracking-tight"
+            className="text-h1 text-ink"
           >
             Đổi mật khẩu tài khoản
           </h1>
@@ -304,7 +304,6 @@ export default function ChangePasswordPage(): ReactElement {
       <Alert
         variant="info"
         title="Thông báo phiên làm việc hạn chế"
-        className="text-xs"
       >
         Các tính năng nghiệp vụ (tuyển dụng, CRM, hồ sơ) tạm thời bị khóa cho đến
         khi bạn cập nhật mật khẩu mới. Sau khi cập nhật, toàn bộ phiên cũ trên các
@@ -330,7 +329,7 @@ export default function ChangePasswordPage(): ReactElement {
                 ? "Xung đột cập nhật phiên"
                 : "Không thể hoàn tất đổi mật khẩu"}
             </span>
-            <span className="text-xs leading-relaxed">{serverError.message}</span>
+            <span className="text-small">{serverError.message}</span>
           </div>
         </div>
       )}
@@ -413,7 +412,7 @@ export default function ChangePasswordPage(): ReactElement {
           {/* Thanh đo độ mạnh mật khẩu 4 mức */}
           {newPasswordVal.length > 0 && (
             <div className="flex flex-col gap-1.5 pt-1">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex items-center justify-between text-small">
                 <span className="text-ink-3">Độ mạnh mật khẩu:</span>
                 <span className={`font-semibold ${criteria.strengthColor}`}>
                   {criteria.strengthLabel}
@@ -445,7 +444,7 @@ export default function ChangePasswordPage(): ReactElement {
             <span className="block text-caption font-bold text-ink-2 uppercase tracking-wider mb-2">
               Yêu cầu mật khẩu an toàn:
             </span>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-small">
               <div className="flex items-center gap-1.5">
                 {criteria.hasMinLength ? (
                   <Check className="h-4 w-4 text-success-ink shrink-0" aria-hidden="true" />
@@ -564,7 +563,7 @@ export default function ChangePasswordPage(): ReactElement {
 
           {confirmPasswordVal.length > 0 && (
             <p
-              className={`flex items-center gap-1.5 text-xs ${criteria.isMatchConfirm ? "text-success-ink" : "text-ink-3"
+              className={`flex items-center gap-1.5 text-small ${criteria.isMatchConfirm ? "text-success-ink" : "text-ink-3"
                 }`}
             >
               {criteria.isMatchConfirm ? (

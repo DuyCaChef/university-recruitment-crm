@@ -31,7 +31,7 @@ export const FIELD_CONTAINER_CLASS = "flex flex-col gap-1.5";
 
 /** Thông báo lỗi bên dưới ô nhập */
 export const FIELD_ERROR_MESSAGE_CLASS =
-  "flex items-start gap-1.5 text-xs text-danger-ink";
+  "flex items-start gap-1.5 text-small text-danger-ink";
 
 /** Văn bản gợi ý / hướng dẫn bên dưới ô nhập */
-export const FIELD_HELPER_TEXT_CLASS = "text-xs text-ink-3";
+export const FIELD_HELPER_TEXT_CLASS = "text-small text-ink-3";

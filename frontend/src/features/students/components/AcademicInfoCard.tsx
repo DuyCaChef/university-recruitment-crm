@@ -103,7 +103,7 @@ export function AcademicInfoCard({
             </span>
           </button>
 
-          <div className="flex items-center gap-2 text-[11px]">
+          <div className="flex items-center gap-2 text-small">
             <button
               type="button"
               disabled={isSuspended || isUploadingAvatar}
@@ -135,7 +135,7 @@ export function AcademicInfoCard({
             </h2>
             <span
               title="Thông tin Khoa, Ngành, Khóa và MSSV do Nhà trường quản lý"
-              className="inline-flex items-center gap-1 rounded-pill bg-subtle px-2 py-0.5 text-[11px] font-medium text-ink-3"
+              className="inline-flex items-center gap-1 rounded-pill bg-subtle px-2 py-0.5 text-caption font-medium text-ink-3"
             >
               <LockKeyhole className="h-3 w-3" aria-hidden="true" />
               Dữ liệu gốc AGU
@@ -145,12 +145,12 @@ export function AcademicInfoCard({
           {profile.originalFullName &&
             profile.displayName &&
             profile.displayName !== profile.originalFullName && (
-              <p className="mt-0.5 text-xs text-ink-3">
+              <p className="mt-0.5 text-caption text-ink-3">
                 Tên theo hồ sơ gốc AGU: {profile.originalFullName}
               </p>
             )}
 
-          <p className="mt-1 font-mono text-small font-semibold text-brand-600">
+          <p className="mt-1 text-mono font-mono font-semibold text-brand-600">
             {profile.studentCode}
           </p>
           <p className="mt-1 flex items-center gap-2 truncate text-small text-ink-2">

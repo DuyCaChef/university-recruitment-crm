@@ -57,7 +57,7 @@ export function CareerProfileBioSection({
       </div>
 
       {trimmedBio ? (
-        <p className="whitespace-pre-line text-body leading-relaxed text-ink-2">
+        <p className="whitespace-pre-line text-small leading-relaxed text-ink-2">
           {trimmedBio}
         </p>
       ) : (
@@ -89,7 +89,7 @@ export function CareerProfileSkillsSection({
             Kỹ năng chuyên môn
           </h2>
         </div>
-        <span className="rounded-pill border border-sage-100 bg-sage-100 px-2.5 py-1 text-xs font-semibold text-sage-ink tabular-nums">
+        <span className="rounded-pill border border-sage-100 bg-sage-100 px-2.5 py-1 text-caption font-semibold text-sage-ink tabular-nums">
           {skills.length} kỹ năng
         </span>
       </div>
@@ -112,7 +112,7 @@ export function CareerProfileSkillsSection({
               {skill.proficiency && (
                 <Badge
                   variant="neutral"
-                  className="border-transparent bg-surface/75 px-2 py-0 text-[11px] normal-case tracking-normal text-ink-2"
+                  className="border-transparent bg-surface/75 px-2 py-0 text-caption normal-case tracking-normal text-ink-2"
                 >
                   {skill.proficiency}
                 </Badge>
@@ -145,7 +145,7 @@ export function CareerProfileExperiencesSection({
             Kinh nghiệm làm việc &amp; Thực tập
           </h2>
         </div>
-        <span className="rounded-pill border border-mist-100 bg-mist-100 px-2.5 py-1 text-xs font-semibold text-mist-ink tabular-nums">
+        <span className="rounded-pill border border-mist-100 bg-mist-100 px-2.5 py-1 text-caption font-semibold text-mist-ink tabular-nums">
           {experiences.length} mục
         </span>
       </div>
@@ -167,10 +167,10 @@ export function CareerProfileExperiencesSection({
 
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
-                  <h3 className="text-base font-bold text-ink">
+                  <h3 className="text-body-lg text-ink">
                     {exp.position}
                   </h3>
-                  <span className="inline-flex items-center gap-1.5 rounded-pill bg-sand-100 px-2.5 py-1 text-xs font-semibold text-sand-ink tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 rounded-pill bg-sand-100 px-2.5 py-1 text-caption font-semibold text-sand-ink tabular-nums">
                     <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
                     {formatMonthYear(exp.startDate)} —{" "}
                     {formatMonthYear(exp.endDate)}
@@ -215,7 +215,7 @@ export function CareerProfileProjectsSection({
             Dự án, Đề tài &amp; Nghiên cứu
           </h2>
         </div>
-        <span className="rounded-pill border border-mauve-100 bg-mauve-100 px-2.5 py-1 text-xs font-semibold text-mauve-ink tabular-nums">
+        <span className="rounded-pill border border-mauve-100 bg-mauve-100 px-2.5 py-1 text-caption font-semibold text-mauve-ink tabular-nums">
           {projects.length} dự án
         </span>
       </div>
@@ -238,7 +238,7 @@ export function CareerProfileProjectsSection({
               >
                 <div className="space-y-2.5">
                   <div className="space-y-1">
-                    <h3 className="text-base font-bold text-ink">
+                    <h3 className="text-body-lg text-ink">
                       {project.name}
                     </h3>
 
@@ -249,7 +249,7 @@ export function CareerProfileProjectsSection({
                     )}
 
                     {hasTimeline && (
-                      <p className="flex w-fit items-center gap-1.5 rounded-pill bg-sand-100 px-2.5 py-1 text-xs font-semibold text-sand-ink tabular-nums">
+                      <p className="flex w-fit items-center gap-1.5 rounded-pill bg-sand-100 px-2.5 py-1 text-caption font-semibold text-sand-ink tabular-nums">
                         <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
                         {project.startDate
                           ? `${formatMonthYear(project.startDate)} — ${formatMonthYear(project.endDate)}`
@@ -290,7 +290,7 @@ export function CareerProfileProjectsSection({
                       href={safeProjectUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 transition-colors hover:text-brand-700 hover:underline"
+                      className="inline-flex items-center gap-1.5 text-small font-semibold text-brand-600 transition-colors hover:text-brand-700 hover:underline"
                     >
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Xem liên kết dự án / minh chứng</span>

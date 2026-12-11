@@ -19,7 +19,7 @@ const buttonVariants = cva(
       size: {
         sm: "h-9 px-3 text-small",
         md: "h-11 px-4 text-body",
-        lg: "h-[52px] px-6 text-body font-semibold",
+        lg: "h-[52px] px-6 text-body-lg font-semibold",
       },
       fullWidth: {
         true: "w-full",

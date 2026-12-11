@@ -12,9 +12,9 @@ export const buttonVariants = cva(
         danger: "bg-danger-ink text-white shadow-sm hover:opacity-90 active:opacity-100",
       },
       size: {
-        sm: "h-9 px-3 text-xs rounded-button",
-        md: "h-11 px-4 text-sm rounded-button",
-        lg: "h-13 px-6 text-base rounded-button",
+        sm: "h-9 px-3 text-small rounded-button",
+        md: "h-11 px-4 text-body rounded-button",
+        lg: "h-13 px-6 text-body-lg rounded-button",
       },
     },
     defaultVariants: {
@@ -25,7 +25,7 @@ export const buttonVariants = cva(
 );
 
 export const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 rounded-pill px-2.5 py-0.5 text-xs font-semibold tracking-wide uppercase tabular-nums transition-colors",
+  "inline-flex items-center gap-1.5 rounded-pill px-2.5 py-0.5 text-caption font-semibold tracking-wide uppercase tabular-nums transition-colors",
   {
     variants: {
       variant: {
@@ -45,7 +45,7 @@ export const badgeVariants = cva(
 );
 
 export const alertVariants = cva(
-  "relative w-full rounded-card border p-4 text-sm transition-colors flex items-start gap-3",
+  "relative w-full rounded-card border p-4 text-body transition-colors flex items-start gap-3",
   {
     variants: {
       variant: {
@@ -62,7 +62,7 @@ export const alertVariants = cva(
 );
 
 export const bannerVariants = cva(
-  "w-full px-4 py-3 text-xs font-medium flex items-center justify-between gap-3 border-b transition-colors",
+  "w-full px-4 py-3 text-small font-medium flex items-center justify-between gap-3 border-b transition-colors",
   {
     variants: {
       variant: {

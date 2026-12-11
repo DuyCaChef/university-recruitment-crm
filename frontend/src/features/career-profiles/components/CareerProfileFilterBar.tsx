@@ -60,10 +60,10 @@ export function CareerProfileFilterBar({
           <Search className="h-5 w-5" aria-hidden="true" />
         </div>
         <div>
-          <h2 className="text-base font-bold text-ink">
+          <h2 className="text-h2 text-ink">
             Tìm kiếm theo tiêu chí
           </h2>
-          <p className="mt-0.5 text-xs text-ink-2">
+          <p className="mt-0.5 text-small text-ink-2">
             Kết hợp ngành đào tạo và kỹ năng để tìm hồ sơ phù hợp
           </p>
         </div>
@@ -130,7 +130,7 @@ export function CareerProfileFilterBar({
 
       {/* Quick Filter Suggestion Chips */}
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line/70 pt-4">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-2">
+        <span className="inline-flex items-center gap-1.5 text-small font-semibold text-ink-2">
           <Tags className="h-3.5 w-3.5 text-sand-ink" aria-hidden="true" />
           Gợi ý nhanh:
         </span>
@@ -146,7 +146,7 @@ export function CareerProfileFilterBar({
                 isSelected ? onRemoveMajor() : onQuickSelectMajor(major)
               }
               className={cn(
-                "min-h-9 rounded-pill border px-3 py-1.5 text-xs font-medium transition-colors",
+                "min-h-9 rounded-pill border px-3 py-1.5 text-small font-medium transition-colors",
                 isSelected
                   ? "border-brand-600 bg-brand-600 text-white"
                   : "border-line bg-subtle text-ink-2 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700",
@@ -172,7 +172,7 @@ export function CareerProfileFilterBar({
                 isSelected ? onRemoveSkill() : onQuickSelectSkill(skill)
               }
               className={cn(
-                "min-h-9 rounded-pill border px-3 py-1.5 text-xs font-medium transition-colors",
+                "min-h-9 rounded-pill border px-3 py-1.5 text-small font-medium transition-colors",
                 isSelected
                   ? "border-info-border bg-info-bg font-semibold text-info-ink"
                   : "border-line bg-surface text-ink-2 hover:border-info-border hover:bg-info-bg hover:text-info-ink",
@@ -187,7 +187,7 @@ export function CareerProfileFilterBar({
       {hasActiveFilters && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-ink-3">
+            <span className="text-caption font-semibold text-ink-3">
               Đang lọc theo:
             </span>
 
@@ -196,7 +196,7 @@ export function CareerProfileFilterBar({
                 type="button"
                 onClick={onRemoveMajor}
                 aria-label={`Xóa bộ lọc ngành ${activeMajor}`}
-                className="inline-flex items-center gap-1.5 rounded-pill border border-brand-200 bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100"
+                className="inline-flex items-center gap-1.5 rounded-pill border border-brand-200 bg-brand-50 px-3 py-1 text-caption font-semibold text-brand-700 transition-colors hover:bg-brand-100"
               >
                 <span>Ngành: {activeMajor}</span>
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -208,7 +208,7 @@ export function CareerProfileFilterBar({
                 type="button"
                 onClick={onRemoveSkill}
                 aria-label={`Xóa bộ lọc kỹ năng ${activeSkill}`}
-                className="inline-flex items-center gap-1.5 rounded-pill border border-info-border bg-info-bg px-3 py-1 text-xs font-semibold text-info-ink transition-colors hover:opacity-85"
+                className="inline-flex items-center gap-1.5 rounded-pill border border-info-border bg-info-bg px-3 py-1 text-caption font-semibold text-info-ink transition-colors hover:opacity-85"
               >
                 <span>Kỹ năng: {activeSkill}</span>
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -221,7 +221,7 @@ export function CareerProfileFilterBar({
             variant="ghost"
             size="sm"
             onClick={onResetAll}
-            className="h-8 px-2.5 text-xs"
+            className="h-8 px-2.5 text-small"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Đặt lại bộ lọc</span>

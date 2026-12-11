@@ -300,7 +300,7 @@ export const CompanyRegisterPage = (): ReactElement => {
     <div className="flex flex-col gap-6">
       {/* Tiêu đề & Giới thiệu trang */}
       <div className="flex flex-col items-center text-center gap-1.5">
-        <h1 className="text-xl font-bold text-ink">
+        <h1 className="text-h1 text-ink">
           Đăng ký tài khoản Doanh nghiệp
         </h1>
         <p className="text-small text-ink-2 max-w-lg">
@@ -333,7 +333,7 @@ export const CompanyRegisterPage = (): ReactElement => {
           />
           <div className="flex flex-col gap-0.5">
             <span className="font-bold">Đăng ký chưa thành công</span>
-            <span className="text-xs">{serverError.message}</span>
+            <span className="text-small">{serverError.message}</span>
           </div>
         </div>
       )}
@@ -350,13 +350,13 @@ export const CompanyRegisterPage = (): ReactElement => {
         {currentStep === 1 && (
           <div className="flex flex-col gap-4 animate-fadeIn">
             <div className="border-b border-line pb-2.5">
-              <h2 className="text-body font-bold text-ink flex items-center gap-2">
-                <span className="flex h-5 w-5 items-center justify-center rounded-pill bg-brand-600 text-[11px] text-white">
+              <h2 className="text-h2 text-ink flex items-center gap-2">
+                <span className="flex h-5 w-5 items-center justify-center rounded-pill bg-brand-600 text-caption text-white">
                   1
                 </span>
                 Thiết lập tài khoản đăng nhập
               </h2>
-              <p className="text-xs text-ink-3 mt-1 leading-relaxed">
+              <p className="text-small text-ink-3 mt-1">
                 Tạo thông tin đăng nhập dành cho người phụ trách tuyển dụng. Tài
                 khoản này giúp bạn quản lý hồ sơ công ty, theo dõi tiến độ xét
                 duyệt và đăng tin tuyển dụng sau này.
@@ -405,7 +405,7 @@ export const CompanyRegisterPage = (): ReactElement => {
 
             {/* Checklist tiêu chí độ mạnh mật khẩu (Live criteria) */}
             {passwordValue.length > 0 && (
-              <div className="rounded-input border border-line bg-subtle/50 p-3 flex flex-col gap-2 text-xs">
+              <div className="rounded-input border border-line bg-subtle/50 p-3 flex flex-col gap-2 text-small">
                 <div className="flex items-center justify-between">
                   <span className="font-medium text-ink-2">
                     Độ mạnh mật khẩu:
@@ -417,7 +417,7 @@ export const CompanyRegisterPage = (): ReactElement => {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-1.5 text-[11px] text-ink-2">
+                <div className="grid grid-cols-2 gap-1.5 text-caption text-ink-2">
                   <div className="flex items-center gap-1.5">
                     {passwordStrength.hasMinLength ? (
                       <CheckCircle2 className="h-3.5 w-3.5 text-success-ink shrink-0" />
@@ -507,13 +507,13 @@ export const CompanyRegisterPage = (): ReactElement => {
         {currentStep === 2 && (
           <div className="flex flex-col gap-4 animate-fadeIn">
             <div className="border-b border-line pb-2.5">
-              <h2 className="text-body font-bold text-ink flex items-center gap-2">
-                <span className="flex h-5 w-5 items-center justify-center rounded-pill bg-brand-600 text-[11px] text-white">
+              <h2 className="text-h2 text-ink flex items-center gap-2">
+                <span className="flex h-5 w-5 items-center justify-center rounded-pill bg-brand-600 text-caption text-white">
                   2
                 </span>
                 Thông tin pháp nhân doanh nghiệp
               </h2>
-              <p className="text-xs text-ink-3 mt-1 leading-relaxed">
+              <p className="text-small text-ink-3 mt-1">
                 Khai báo thông tin cơ bản của công ty để Trung tâm Hướng nghiệp
                 &amp; Hỗ trợ Sinh viên AGU xác minh tính chính danh và hiển thị
                 hồ sơ doanh nghiệp uy tín đến sinh viên.
@@ -550,7 +550,7 @@ export const CompanyRegisterPage = (): ReactElement => {
                 onChange={handleCompanyEmailChange}
               />
 
-              <label className="inline-flex items-center gap-2 text-xs text-ink-2 cursor-pointer select-none w-fit">
+              <label className="inline-flex items-center gap-2 text-small text-ink-2 cursor-pointer select-none w-fit">
                 <input
                   type="checkbox"
                   checked={useSameEmail}
@@ -570,7 +570,7 @@ export const CompanyRegisterPage = (): ReactElement => {
             {/* Đường phân tách sang nhóm thông tin bổ sung (Tùy chọn) */}
             <div className="flex items-center gap-3 pt-1">
               <div className="h-px flex-1 bg-line" aria-hidden="true" />
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+              <span className="text-caption font-semibold uppercase tracking-wide text-ink-3">
                 Thông tin bổ sung (Có thể cập nhật sau)
               </span>
               <div className="h-px flex-1 bg-line" aria-hidden="true" />
@@ -579,7 +579,7 @@ export const CompanyRegisterPage = (): ReactElement => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Input
                 id="register-tax-code"
-                className="font-mono"
+                className="text-mono font-mono"
                 label="Mã số thuế"
                 placeholder="VD: 1600123456 hoặc 1600123456-001"
                 helperText="Gồm 10 hoặc 13 chữ số. Giúp hồ sơ được xét duyệt nhanh hơn."
@@ -676,13 +676,13 @@ export const CompanyRegisterPage = (): ReactElement => {
         {currentStep === 3 && (
           <div className="flex flex-col gap-4 animate-fadeIn">
             <div className="border-b border-line pb-2.5">
-              <h2 className="text-body font-bold text-ink flex items-center gap-2">
-                <span className="flex h-5 w-5 items-center justify-center rounded-pill bg-brand-600 text-[11px] text-white">
+              <h2 className="text-h2 text-ink flex items-center gap-2">
+                <span className="flex h-5 w-5 items-center justify-center rounded-pill bg-brand-600 text-caption text-white">
                   3
                 </span>
                 Người đại diện liên hệ &amp; Hoàn tất
               </h2>
-              <p className="text-xs text-ink-3 mt-1 leading-relaxed">
+              <p className="text-small text-ink-3 mt-1">
                 Cung cấp thông tin người trực tiếp phụ trách tuyển dụng để Nhà
                 trường liên hệ nhanh khi cần xác minh hồ sơ hoặc phối hợp các
                 hoạt động tuyển dụng, ngày hội việc làm.
@@ -735,8 +735,8 @@ export const CompanyRegisterPage = (): ReactElement => {
             </div>
 
             {/* Thẻ cam kết & tóm tắt quy trình xét duyệt */}
-            <div className="rounded-card border border-brand-200 bg-brand-50/70 p-4 space-y-2 text-xs text-ink-2">
-              <div className="flex text-base items-center gap-2 text-brand-700 font-bold">
+            <div className="rounded-card border border-brand-200 bg-brand-50/70 p-4 space-y-2 text-small text-ink-2">
+              <div className="flex text-body-lg items-center gap-2 text-brand-700 font-bold">
                 <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Quy định xác thực hồ sơ &amp; Cam kết tuyển dụng</span>
               </div>
@@ -797,7 +797,7 @@ export const CompanyRegisterPage = (): ReactElement => {
           </Link>
         </p>
 
-        <p className="text-xs text-ink-3">
+        <p className="text-small text-ink-3">
           Sinh viên AGU đăng nhập bằng email trường qua{" "}
           <Link
             to="/login"

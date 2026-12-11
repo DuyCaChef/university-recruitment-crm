@@ -83,13 +83,13 @@ export function VisibilityToggleCard({
         </div>
 
         <div className="mt-4 flex items-center gap-2">
-          <h3 className="text-small font-bold text-ink">Hồ sơ công khai</h3>
+          <h3 className="text-h3 text-ink">Hồ sơ công khai</h3>
           <Badge variant={visibility ? "success" : "danger"}>
             {visibility ? "Đang bật" : "Riêng tư"}
           </Badge>
         </div>
 
-        <p className="mt-1.5 text-xs leading-5 text-ink-2">
+        <p className="mt-1.5 text-small text-ink-2">
           {visibility
             ? "Doanh nghiệp đã xác thực có thể tìm thấy thông tin nghề nghiệp (Ngành, Kỹ năng, Kinh nghiệm, Dự án) của bạn."
             : "Hồ sơ nghề nghiệp đang ẩn khỏi kết quả tìm kiếm của Nhà tuyển dụng."}

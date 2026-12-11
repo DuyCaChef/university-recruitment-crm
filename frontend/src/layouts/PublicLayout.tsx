@@ -11,18 +11,18 @@ export function PublicLayout() {
             <div className="flex h-9 w-9 items-center justify-center rounded-input bg-brand-600 text-white">
               <GraduationCap className="h-5 w-5" aria-hidden="true" />
             </div>
-            <span className="text-sm font-bold text-ink">AGU CAREER</span>
+            <span className="text-body font-bold text-ink">AGU CAREER</span>
           </Link>
           <div className="flex items-center gap-3">
             <Link
               to="/login"
-              className="rounded-button px-4 py-2 text-sm font-semibold text-brand-600 hover:bg-brand-50 transition-colors"
+              className="rounded-button px-4 py-2 text-body font-semibold text-brand-600 hover:bg-brand-50 transition-colors"
             >
               Đăng nhập
             </Link>
             <Link
               to="/register"
-              className="rounded-button bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 transition-colors"
+              className="rounded-button bg-brand-600 px-4 py-2 text-body font-semibold text-white hover:bg-brand-700 transition-colors"
             >
               Đăng ký doanh nghiệp
             </Link>
@@ -42,11 +42,11 @@ export function PublicLayout() {
                 <GraduationCap className="h-4 w-4" aria-hidden="true" />
               </div>
               <div>
-                <span className="block text-sm font-bold text-ink">AGU CAREER</span>
-                <span className="text-xs text-ink-3">Cổng Việc làm &amp; Hướng nghiệp</span>
+                <span className="block text-body font-bold text-ink">AGU CAREER</span>
+                <span className="text-caption text-ink-3">Cổng Việc làm &amp; Hướng nghiệp</span>
               </div>
             </div>
-            <p className="text-xs text-ink-3">
+            <p className="text-caption text-ink-3">
               © 2026 Trường Đại học An Giang – ĐHQG-HCM
             </p>
           </div>

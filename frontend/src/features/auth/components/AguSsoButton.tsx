@@ -51,12 +51,12 @@ export const AguSsoButton = ({
             aria-hidden="true"
           />
         </span>
-        <span className="text-white text-base">
+        <span className="text-body-lg text-white">
           {UI_LABELS.SSO_BUTTON_TEXT}
         </span>
       </Button>
 
-      <p className="text-center text-sm text-caption text-ink-2">
+      <p className="text-center text-small text-ink-2">
         {UI_LABELS.SSO_HELPER_TEXT}
       </p>
     </section>

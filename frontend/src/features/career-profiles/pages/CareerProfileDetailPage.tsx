@@ -112,7 +112,7 @@ export function CareerProfileDetailPage(): ReactElement {
               <UserX className="h-7 w-7" aria-hidden="true" />
             </div>
 
-            <h1 className="text-h3 text-ink">
+            <h1 className="text-h2 text-ink">
               Không tìm thấy hồ sơ nghề nghiệp công khai
             </h1>
 

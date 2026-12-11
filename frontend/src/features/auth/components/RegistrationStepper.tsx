@@ -113,7 +113,7 @@ export const RegistrationStepper = ({
                 <div className="flex flex-col items-center text-center">
                   <span
                     className={cn(
-                      "text-[11px] md:text-xs font-semibold whitespace-nowrap transition-colors",
+                      "text-caption font-semibold whitespace-nowrap transition-colors",
                       isCurrent && "text-brand-600",
                       isCompleted && "text-ink",
                       !isCurrent && !isCompleted && "text-ink-3",
@@ -122,7 +122,7 @@ export const RegistrationStepper = ({
                     <span className="inline md:hidden">{step.shortTitle}</span>
                     <span className="hidden md:inline">{step.title}</span>
                   </span>
-                  <span className="hidden md:inline text-[11px] text-ink-3">
+                  <span className="hidden md:inline text-caption text-ink-3">
                     {step.subtitle}
                   </span>
                 </div>

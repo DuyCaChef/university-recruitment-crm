@@ -11,15 +11,15 @@ export default function StudentJobsPage() {
       {/* Page header */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-h2 font-bold text-ink">Việc làm tuyển dụng</h1>
-          <p className="mt-1 text-sm text-ink-2">
+          <h1 className="text-h1 text-ink">Việc làm tuyển dụng</h1>
+          <p className="mt-1 text-body text-ink-2">
             Khám phá các cơ hội việc làm từ doanh nghiệp đối tác AGU
           </p>
         </div>
         <button
           className={cn(
             "flex items-center gap-2 rounded-button px-4 py-2.5",
-            "bg-brand-600 text-sm font-semibold text-white shadow-sm",
+            "bg-brand-600 text-body font-semibold text-white shadow-sm",
             "hover:bg-brand-700 transition-colors duration-150",
           )}
         >
@@ -39,7 +39,7 @@ export default function StudentJobsPage() {
           placeholder="Tìm theo tên công việc, doanh nghiệp..."
           className={cn(
             "h-11 w-full rounded-input border border-line-strong bg-surface pl-10 pr-4",
-            "text-sm text-ink placeholder:text-ink-3",
+            "text-body text-ink placeholder:text-ink-3",
             "hover:border-brand-400 focus:border-brand-600 focus:outline-none",
             "focus-visible:ring-4 focus-visible:ring-brand-100 transition-colors",
           )}
@@ -52,8 +52,8 @@ export default function StudentJobsPage() {
           <div className="flex h-14 w-14 items-center justify-center rounded-pill bg-brand-50">
             <Briefcase className="h-7 w-7 text-brand-600" aria-hidden="true" />
           </div>
-          <h3 className="font-bold text-ink">Danh sách Việc làm AGU</h3>
-          <p className="max-w-sm text-sm text-ink-2">
+          <h3 className="text-h3 text-ink">Danh sách Việc làm AGU</h3>
+          <p className="max-w-sm text-small text-ink-2">
             Khung giao diện StudentJobsPage với AppLayout (role=STUDENT) đang hiển thị
             chuẩn xác. Dữ liệu thực sẽ được tải qua TanStack Query.
           </p>

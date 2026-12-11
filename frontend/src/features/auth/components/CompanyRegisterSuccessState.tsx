@@ -45,7 +45,7 @@ export const CompanyRegisterSuccessState = ({
         </div>
 
         <div className="space-y-1">
-          <h1 className="text-h2 font-bold text-ink">
+          <h1 className="text-h1 text-ink">
             Đăng ký thành công!
           </h1>
           <p className="text-small text-ink-2 max-w-md mx-auto">
@@ -81,7 +81,7 @@ export const CompanyRegisterSuccessState = ({
           <span className="font-bold text-sand-ink">
             Quy định chốt chặn thẩm định (Onboarding Gate)
           </span>
-          <p className="text-xs leading-relaxed text-ink-2">
+          <p className="text-small text-ink-2">
             Tài khoản hiện tại ở trạng thái{" "}
             <strong className="text-sand-ink font-semibold">PENDING</strong>.
             Doanh nghiệp có thể đăng nhập để hoàn thiện hồ sơ, nhưng{" "}
@@ -95,7 +95,7 @@ export const CompanyRegisterSuccessState = ({
 
       {/* Bảng tóm tắt thông tin đã khởi tạo thành công */}
       <div className="rounded-card border border-line bg-subtle/50 p-4 space-y-3">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-ink-2 flex items-center gap-1.5">
+        <h2 className="text-h3 font-bold uppercase tracking-wider text-ink-2 flex items-center gap-1.5">
           <Info className="h-4 w-4 text-brand-600" aria-hidden="true" />
           Thông tin tài khoản & Pháp nhân khởi tạo
         </h2>
@@ -104,7 +104,7 @@ export const CompanyRegisterSuccessState = ({
           <div className="flex items-start gap-2 bg-surface p-2.5 rounded-input border border-line">
             <Building2 className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <span className="block text-xs text-ink-3">Doanh nghiệp:</span>
+              <span className="block text-caption text-ink-3">Doanh nghiệp:</span>
               <span className="font-semibold text-ink truncate block">
                 {companyName}
               </span>
@@ -114,7 +114,7 @@ export const CompanyRegisterSuccessState = ({
           <div className="flex items-start gap-2 bg-surface p-2.5 rounded-input border border-line">
             <Mail className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <span className="block text-xs text-ink-3">Email đăng nhập:</span>
+              <span className="block text-caption text-ink-3">Email đăng nhập:</span>
               <span className="font-medium text-ink truncate block">
                 {accountEmail}
               </span>
@@ -124,8 +124,8 @@ export const CompanyRegisterSuccessState = ({
           <div className="flex items-start gap-2 bg-surface p-2.5 rounded-input border border-line">
             <Hash className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <span className="block text-xs text-ink-3">Mã số thuế:</span>
-              <span className="font-mono text-ink">
+              <span className="block text-caption text-ink-3">Mã số thuế:</span>
+              <span className="text-mono font-mono text-ink">
                 {taxCode || "Chưa cung cấp (Bổ sung sau)"}
               </span>
             </div>
@@ -134,7 +134,7 @@ export const CompanyRegisterSuccessState = ({
           <div className="flex items-start gap-2 bg-surface p-2.5 rounded-input border border-line">
             <UserCheck className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <span className="block text-xs text-ink-3">Đại diện chính:</span>
+              <span className="block text-caption text-ink-3">Đại diện chính:</span>
               <span className="font-medium text-ink truncate block">
                 {representativeName}{" "}
                 {position ? `(${position})` : ""}
@@ -144,7 +144,7 @@ export const CompanyRegisterSuccessState = ({
         </div>
 
         {companyEmail && companyEmail !== accountEmail && (
-          <p className="text-xs text-ink-3">
+          <p className="text-caption text-ink-3">
             Email liên hệ chính thức:{" "}
             <span className="font-medium text-ink-2">{companyEmail}</span>
           </p>

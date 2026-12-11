@@ -159,7 +159,7 @@ export function CompanyVerificationDetailDrawer({
             <>
               {/* Thông tin pháp nhân */}
               <section className="space-y-3 rounded-card border border-line bg-subtle/40 p-4">
-                <h3 className="text-small font-bold uppercase tracking-wide text-ink-2">
+                <h3 className="text-h3 uppercase tracking-wide text-ink-2">
                   Thông tin pháp nhân
                 </h3>
 
@@ -170,8 +170,8 @@ export function CompanyVerificationDetailDrawer({
                       aria-hidden="true"
                     />
                     <div>
-                      <p className="text-xs text-ink-3">Mã số thuế</p>
-                      <p className="font-mono font-semibold text-ink">
+                      <p className="text-caption text-ink-3">Mã số thuế</p>
+                      <p className="text-mono font-mono font-semibold text-ink">
                         {detail.company.taxCode ?? "Chưa cung cấp"}
                       </p>
                     </div>
@@ -183,7 +183,7 @@ export function CompanyVerificationDetailDrawer({
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
-                      <p className="text-xs text-ink-3">Email doanh nghiệp</p>
+                      <p className="text-caption text-ink-3">Email doanh nghiệp</p>
                       <p className="break-all font-medium text-ink">
                         {detail.company.email}
                       </p>
@@ -196,7 +196,7 @@ export function CompanyVerificationDetailDrawer({
                       aria-hidden="true"
                     />
                     <div>
-                      <p className="text-xs text-ink-3">Số điện thoại</p>
+                      <p className="text-caption text-ink-3">Số điện thoại</p>
                       <p className="font-medium text-ink">
                         {detail.company.phone ?? "Chưa cập nhật"}
                       </p>
@@ -209,7 +209,7 @@ export function CompanyVerificationDetailDrawer({
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
-                      <p className="text-xs text-ink-3">Website</p>
+                      <p className="text-caption text-ink-3">Website</p>
                       {detail.company.website ? (
                         <a
                           href={detail.company.website}
@@ -230,14 +230,14 @@ export function CompanyVerificationDetailDrawer({
                   </div>
 
                   <div>
-                    <p className="text-xs text-ink-3">Lĩnh vực hoạt động</p>
+                    <p className="text-caption text-ink-3">Lĩnh vực hoạt động</p>
                     <p className="font-medium text-ink">
                       {detail.company.industry ?? "Chưa cập nhật"}
                     </p>
                   </div>
 
                   <div>
-                    <p className="text-xs text-ink-3">Quy mô nhân sự</p>
+                    <p className="text-caption text-ink-3">Quy mô nhân sự</p>
                     <p className="font-medium text-ink">
                       {detail.company.companySize ?? "Chưa cập nhật"}
                     </p>
@@ -250,7 +250,7 @@ export function CompanyVerificationDetailDrawer({
                     aria-hidden="true"
                   />
                   <div>
-                    <p className="text-xs text-ink-3">Địa chỉ trụ sở</p>
+                    <p className="text-caption text-ink-3">Địa chỉ trụ sở</p>
                     <p className="text-ink">
                       {detail.company.address ?? "Chưa cập nhật"}
                     </p>
@@ -259,8 +259,8 @@ export function CompanyVerificationDetailDrawer({
 
                 {detail.company.description && (
                   <div className="border-t border-line pt-3 text-small">
-                    <p className="text-xs text-ink-3">Giới thiệu doanh nghiệp</p>
-                    <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-ink-2">
+                    <p className="text-caption text-ink-3">Giới thiệu doanh nghiệp</p>
+                    <p className="mt-1 whitespace-pre-line text-small text-ink-2">
                       {detail.company.description}
                     </p>
                   </div>
@@ -274,7 +274,7 @@ export function CompanyVerificationDetailDrawer({
                     className="h-4 w-4 text-brand-600"
                     aria-hidden="true"
                   />
-                  <h3 className="text-small font-bold uppercase tracking-wide text-ink-2">
+                  <h3 className="text-h3 uppercase tracking-wide text-ink-2">
                     Người đại diện liên hệ chính
                   </h3>
                 </div>
@@ -282,32 +282,32 @@ export function CompanyVerificationDetailDrawer({
                 {detail.primaryContact ? (
                   <div className="grid grid-cols-1 gap-2 text-small md:grid-cols-2">
                     <div>
-                      <p className="text-xs text-ink-3">Họ và tên</p>
+                      <p className="text-caption text-ink-3">Họ và tên</p>
                       <p className="font-semibold text-ink">
                         {detail.primaryContact.fullName}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-ink-3">Chức vụ</p>
+                      <p className="text-caption text-ink-3">Chức vụ</p>
                       <p className="font-medium text-ink">
                         {detail.primaryContact.position ?? "Chưa cập nhật"}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-ink-3">Email liên hệ</p>
+                      <p className="text-caption text-ink-3">Email liên hệ</p>
                       <p className="break-all font-medium text-ink">
                         {detail.primaryContact.email}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-ink-3">Số điện thoại</p>
+                      <p className="text-caption text-ink-3">Số điện thoại</p>
                       <p className="font-medium text-ink">
                         {detail.primaryContact.phone ?? "Chưa cập nhật"}
                       </p>
                     </div>
                   </div>
                 ) : (
-                  <p className="text-xs text-ink-2">
+                  <p className="text-small text-ink-2">
                     Chưa có thông tin người liên hệ chính.
                   </p>
                 )}
@@ -321,11 +321,11 @@ export function CompanyVerificationDetailDrawer({
                       className="h-4 w-4 text-brand-600"
                       aria-hidden="true"
                     />
-                    <h3 className="text-small font-bold uppercase tracking-wide text-ink-2">
+                    <h3 className="text-h3 uppercase tracking-wide text-ink-2">
                       Lịch sử gửi xét duyệt &amp; Từ chối trước đó
                     </h3>
                   </div>
-                  <div className="flex items-center gap-2 text-xs tabular-nums">
+                  <div className="flex items-center gap-2 text-caption tabular-nums">
                     <Badge variant="neutral">
                       Tổng gửi: {detail.submissionStats.totalSubmissions}
                     </Badge>
@@ -338,7 +338,7 @@ export function CompanyVerificationDetailDrawer({
                 </div>
 
                 {detail.verificationHistory.length === 0 ? (
-                  <p className="rounded-card border border-line bg-subtle/40 p-4 text-xs text-ink-2">
+                  <p className="rounded-card border border-line bg-subtle/40 p-4 text-small text-ink-2">
                     Doanh nghiệp chưa có lịch sử gửi yêu cầu xét duyệt nào.
                   </p>
                 ) : (
@@ -352,7 +352,7 @@ export function CompanyVerificationDetailDrawer({
                         <div
                           key={item.requestId}
                           className={cn(
-                            "rounded-card border p-3.5 text-xs",
+                            "rounded-card border p-3.5 text-small",
                             item.status === "REJECTED"
                               ? "border-danger-border bg-danger-bg/40"
                               : item.status === "PENDING"
@@ -362,12 +362,12 @@ export function CompanyVerificationDetailDrawer({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <span className="font-mono font-bold text-ink">
+                              <span className="font-bold text-ink">
                                 Lần #{attemptNumber}
                               </span>
                               <Badge variant={meta.variant}>{meta.label}</Badge>
                             </div>
-                            <span className="text-ink-3 tabular-nums">
+                            <span className="text-caption text-ink-3 tabular-nums">
                               Gửi lúc {formatDateTime(item.submittedAt)}
                             </span>
                           </div>

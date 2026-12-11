@@ -174,7 +174,7 @@ export function ExperiencesSection({
                 <BriefcaseBusiness className="h-5 w-5 text-brand-600" />
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-small font-bold text-ink">
+                <h3 className="text-h3 text-ink">
                   {item.position}
                 </h3>
                 <p className="mt-0.5 text-small text-ink-2">
@@ -186,7 +186,7 @@ export function ExperiencesSection({
                   {formatMonthYear(item.endDate)}
                 </p>
                 {item.description && (
-                  <p className="mt-2 whitespace-pre-line text-xs leading-5 text-ink-2">
+                  <p className="mt-2 whitespace-pre-line text-small text-ink-2">
                     {item.description}
                   </p>
                 )}
@@ -235,7 +235,7 @@ export function ExperiencesSection({
         onClose={() => setModalState({ open: false, editing: null })}
         footer={
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] text-ink-3">* Trường bắt buộc</span>
+            <span className="text-caption text-ink-3">* Trường bắt buộc</span>
             <div className="flex items-center gap-2">
               <Button
                 type="button"
@@ -313,7 +313,7 @@ export function ExperiencesSection({
             />
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-ink-2 cursor-pointer select-none">
+          <label className="flex items-center gap-2 text-small text-ink-2 cursor-pointer select-none">
             <input
               type="checkbox"
               disabled={isSuspended || isSaving}

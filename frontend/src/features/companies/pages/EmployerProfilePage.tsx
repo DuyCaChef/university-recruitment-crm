@@ -236,7 +236,7 @@ function EmployerProfileContent({
       {/* Header trang & Huy hiệu trạng thái dẫn xuất */}
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
-          <h1 className="text-h2 font-bold text-ink">
+          <h1 className="text-h1 text-ink">
             Hồ sơ Doanh nghiệp &amp; Xác thực
           </h1>
           <p className="mt-1 text-small text-ink-2">
@@ -314,7 +314,7 @@ function EmployerProfileContent({
                 </span>
               </Button>
               {isDirty && (
-                <span className="text-xs font-medium text-warning-ink">
+                <span className="text-small font-medium text-warning-ink">
                   Hãy lưu thay đổi hồ sơ trước khi gửi xét duyệt
                 </span>
               )}
@@ -338,7 +338,7 @@ function EmployerProfileContent({
 
         {/* Thông báo khóa chỉnh sửa khi canEditProfile === false */}
         {!isEditable && (
-          <div className="mt-4 flex items-center gap-2.5 rounded-card border border-line bg-subtle px-4 py-3 text-xs text-ink-2">
+          <div className="mt-4 flex items-center gap-2.5 rounded-card border border-line bg-subtle px-4 py-3 text-small text-ink-2">
             <Lock className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
             <span>
               {company.displayVerificationState === "PENDING_REVIEW"
@@ -359,7 +359,7 @@ function EmployerProfileContent({
           className="rounded-panel border border-line bg-surface p-5 shadow-sm md:p-6"
         >
           <h2 className="text-h3 font-bold text-ink">Logo doanh nghiệp</h2>
-          <p className="mt-1 text-xs leading-relaxed text-ink-2">
+          <p className="mt-1 text-small text-ink-2">
             Hiển thị trên hồ sơ đối tác và các tin tuyển dụng tại Cổng Việc làm
             AGU. Hỗ trợ PNG, JPG, WEBP tối đa 5MB.
           </p>
@@ -392,7 +392,7 @@ function EmployerProfileContent({
               <p className="text-small font-semibold text-ink">
                 {company.logoUrl ? "Logo hiện tại" : "Chưa có logo đại diện"}
               </p>
-              <p className="text-xs text-ink-3">
+              <p className="text-small text-ink-3">
                 Ảnh tỉ lệ vuông (VD: 512×512px) sẽ hiển thị sắc nét nhất
               </p>
             </div>
@@ -424,7 +424,7 @@ function EmployerProfileContent({
               <h2 className="text-h3 font-bold text-ink">
                 Thông tin pháp nhân &amp; Liên hệ
               </h2>
-              <p className="text-xs text-ink-2">
+              <p className="text-small text-ink-2">
                 Các trường có dấu (*) là thông tin bắt buộc để gửi xét duyệt
               </p>
             </div>
@@ -457,7 +457,7 @@ function EmployerProfileContent({
 
               <Input
                 id="company-tax-code"
-                className="font-mono"
+                className="text-mono font-mono"
                 label="Mã số thuế"
                 placeholder="VD: 1601234567 hoặc 1601234567-001"
                 helperText="Không bắt buộc; nếu nhập gồm 10 hoặc 13 chữ số và duy nhất."
@@ -536,7 +536,7 @@ function EmployerProfileContent({
                 error={errors.description?.message}
                 {...register("description")}
               />
-              <div className="flex justify-end text-xs text-ink-3 tabular-nums">
+              <div className="flex justify-end text-caption text-ink-3 tabular-nums">
                 {watchedDescription.length}/1000 ký tự
               </div>
             </div>
@@ -569,7 +569,7 @@ function EmployerProfileContent({
               Lịch sử gửi yêu cầu xét duyệt
             </h2>
           </div>
-          <span className="text-xs font-medium text-ink-3 tabular-nums">
+          <span className="text-caption font-medium text-ink-3 tabular-nums">
             Tổng số lần gửi: {company.verificationRequests.length}
           </span>
         </div>
@@ -583,7 +583,7 @@ function EmployerProfileContent({
             <p className="mt-2 text-small font-semibold text-ink">
               Chưa có yêu cầu xét duyệt nào được gửi
             </p>
-            <p className="mt-1 text-xs text-ink-2">
+            <p className="mt-1 text-small text-ink-2">
               Hãy kiểm tra kỹ thông tin pháp nhân phía trên và bấm &ldquo;Gửi
               yêu cầu xét duyệt&rdquo; để Career Center tiếp nhận hồ sơ.
             </p>
@@ -592,7 +592,7 @@ function EmployerProfileContent({
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-small">
               <thead>
-                <tr className="border-b border-line text-xs uppercase text-ink-3">
+                <tr className="border-b border-line text-caption uppercase text-ink-3">
                   <th className="py-2.5 pr-4 font-semibold">Lần gửi</th>
                   <th className="py-2.5 pr-4 font-semibold">Thời điểm gửi</th>
                   <th className="py-2.5 pr-4 font-semibold">Trạng thái</th>
@@ -609,22 +609,22 @@ function EmployerProfileContent({
 
                   return (
                     <tr key={req.id} className="align-top">
-                      <td className="py-3 pr-4 font-mono text-xs font-semibold text-ink tabular-nums">
+                      <td className="py-3 pr-4 text-small font-semibold text-ink tabular-nums">
                         #{attemptNumber}
                       </td>
-                      <td className="py-3 pr-4 text-xs text-ink-2 tabular-nums">
+                      <td className="py-3 pr-4 text-small text-ink-2 tabular-nums">
                         {formatDateTime(req.createdAt)}
                       </td>
                       <td className="py-3 pr-4">
                         <Badge variant={meta.variant}>{meta.label}</Badge>
                       </td>
-                      <td className="py-3 pr-4 text-xs text-ink-2">
+                      <td className="py-3 pr-4 text-small text-ink-2">
                         {req.reviewedBy ?? "—"}
                       </td>
-                      <td className="py-3 pr-4 text-xs text-ink-2 tabular-nums">
+                      <td className="py-3 pr-4 text-small text-ink-2 tabular-nums">
                         {req.reviewedAt ? formatDateTime(req.reviewedAt) : "—"}
                       </td>
-                      <td className="py-3 text-xs leading-relaxed text-ink">
+                      <td className="py-3 text-small text-ink">
                         {req.reason ? (
                           <span className="text-danger-ink font-medium">
                             {req.reason}

@@ -99,7 +99,7 @@ export function TagInput({
           {label}
         </label>
         {tags.length > 0 && (
-          <span className="text-[11px] font-medium text-ink-3">
+          <span className="text-caption font-medium text-ink-3">
             Đã thêm {tags.length} mục
           </span>
         )}
@@ -120,7 +120,7 @@ export function TagInput({
         {tags.map((tag) => (
           <span
             key={tag}
-            className="inline-flex items-center gap-1 rounded-pill border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700"
+            className="inline-flex items-center gap-1 rounded-pill border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-caption font-semibold text-brand-700"
           >
             <span>{tag}</span>
             {!disabled && (
@@ -164,7 +164,7 @@ export function TagInput({
       {/* Chip gợi ý nhanh theo lĩnh vực */}
       {suggestions.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-          <span className="text-[11px] text-ink-3">Gợi ý nhanh:</span>
+          <span className="text-caption text-ink-3">Gợi ý nhanh:</span>
           {suggestions.map((chip) => {
             const isSelected = tags.some(
               (item) => item.toLowerCase() === chip.toLowerCase(),
@@ -176,7 +176,7 @@ export function TagInput({
                 disabled={disabled}
                 onClick={() => toggleSuggestion(chip)}
                 className={cn(
-                  "rounded-pill border px-2.5 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-50",
+                  "rounded-pill border px-2.5 py-0.5 text-caption font-medium transition-colors disabled:opacity-50",
                   isSelected
                     ? "border-brand-300 bg-brand-50 text-brand-700"
                     : "border-line bg-subtle text-ink-2 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700",
@@ -190,11 +190,11 @@ export function TagInput({
       )}
 
       {error ? (
-        <p role="alert" className="text-xs text-danger-ink">
+        <p role="alert" className="text-small text-danger-ink">
           {error}
         </p>
       ) : (
-        helperText && <p className="text-xs text-ink-3">{helperText}</p>
+        helperText && <p className="text-small text-ink-3">{helperText}</p>
       )}
     </div>
   );

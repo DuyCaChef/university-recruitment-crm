@@ -79,17 +79,17 @@ const TONE_PALETTES: Record<BrandLogoTone, TonePalette> = {
 };
 
 const TITLE_SIZE_MAP = {
-  sm: "text-xs tracking-wide",
-  md: "text-sm tracking-wide",
-  lg: "text-lg tracking-normal",
-  xl: "text-2xl tracking-tight",
+  sm: "text-caption tracking-wide",
+  md: "text-body tracking-wide",
+  lg: "text-h3 tracking-normal",
+  xl: "text-h1 tracking-tight",
 } as const;
 
 const SUBTITLE_SIZE_MAP = {
-  sm: "text-[10px]",
-  md: "text-[11px]",
-  lg: "text-xs",
-  xl: "text-sm",
+  sm: "text-caption",
+  md: "text-caption",
+  lg: "text-caption",
+  xl: "text-body",
 } as const;
 
 export const BrandLogo = ({

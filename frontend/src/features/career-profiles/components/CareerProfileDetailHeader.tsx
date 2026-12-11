@@ -35,7 +35,7 @@ export function CareerProfileDetailHeader({
 
       <div className="relative z-10 flex flex-col gap-6 desktop:flex-row desktop:items-center desktop:justify-between">
         <div className="min-w-0 flex-1">
-          <p className="mb-3 inline-flex items-center gap-2 rounded-pill border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold tracking-[0.14em] text-white">
+          <p className="mb-3 inline-flex items-center gap-2 rounded-pill border border-white/20 bg-white/10 px-3 py-1 text-caption font-semibold tracking-[0.14em] text-white">
             <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
             AGU CAREER <span aria-hidden="true">/</span> HỒ SƠ SINH VIÊN
           </p>
@@ -58,7 +58,7 @@ export function CareerProfileDetailHeader({
 
             <div className="min-w-0 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-h2 font-bold text-white md:text-h1">
+                <h1 className="text-h2 text-white">
                   {profile.fullName}
                 </h1>
                 {profile.academicYear !== null && (
@@ -132,7 +132,7 @@ export function CareerProfileDetailHeader({
       </div>
 
       {/* Privacy Notice (BR-STU-13 / FR-SCD-02) */}
-      <div className="relative z-10 mt-6 flex items-start gap-3 rounded-input border border-white/20 bg-white/[0.08] px-3.5 py-3 text-xs leading-relaxed text-white">
+      <div className="relative z-10 mt-6 flex items-start gap-3 rounded-input border border-white/20 bg-white/[0.08] px-3.5 py-3 text-small text-white">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sand-100 text-sand-ink">
           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
         </span>

@@ -116,7 +116,7 @@ export function AppRouter() {
               <Route
                 path="/admin/users"
                 element={
-                  <div className="rounded-card bg-surface p-6 text-ink shadow-sm border border-line">
+                  <div className="rounded-card bg-surface p-6 text-h3 font-semibold text-ink shadow-sm border border-line">
                     Quản lý người dùng
                   </div>
                 }
@@ -124,7 +124,7 @@ export function AppRouter() {
               <Route
                 path="/admin/roles"
                 element={
-                  <div className="rounded-card bg-surface p-6 text-ink shadow-sm border border-line">
+                  <div className="rounded-card bg-surface p-6 text-h3 font-semibold text-ink shadow-sm border border-line">
                     Phân quyền
                   </div>
                 }
@@ -132,7 +132,7 @@ export function AppRouter() {
               <Route
                 path="/admin/audit"
                 element={
-                  <div className="rounded-card bg-surface p-6 text-ink shadow-sm border border-line">
+                  <div className="rounded-card bg-surface p-6 text-h3 font-semibold text-ink shadow-sm border border-line">
                     Nhật ký kiểm toán
                   </div>
                 }

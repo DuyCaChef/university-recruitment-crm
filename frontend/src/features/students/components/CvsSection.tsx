@@ -212,7 +212,7 @@ export function CvsSection({
               <p className="mt-3 text-small font-semibold text-ink">
                 Chưa có CV trong kho cá nhân
               </p>
-              <p className="mt-1 text-xs text-ink-2">
+              <p className="mt-1 text-small text-ink-2">
                 Tải lên bản PDF đầu tiên để sẵn sàng nộp đơn ứng tuyển.
               </p>
             </div>
@@ -356,7 +356,7 @@ export function CvsSection({
 
         {/* Form tải lên CV mới */}
         <div className="rounded-card border border-line bg-canvas p-4">
-          <h3 className="text-small font-bold text-ink">Tải CV mới</h3>
+          <h3 className="text-h3 text-ink">Tải CV mới</h3>
           <input
             ref={fileInputRef}
             type="file"
@@ -372,7 +372,7 @@ export function CvsSection({
             className="mt-3 flex w-full flex-col items-center rounded-card border border-dashed border-line-strong bg-surface px-3 py-5 text-center transition-colors hover:border-brand-400 disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Upload className="h-5 w-5 text-brand-600" />
-            <span className="mt-2 line-clamp-1 text-xs font-semibold text-ink">
+            <span className="mt-2 line-clamp-1 text-small font-semibold text-ink">
               {selectedFile ? selectedFile.name : "Chọn tệp PDF"}
             </span>
             <span className="mt-1 text-caption text-ink-3">
@@ -381,7 +381,7 @@ export function CvsSection({
           </button>
 
           {cvUploadError && (
-            <p role="alert" className="mt-2 text-xs text-danger-ink">
+            <p role="alert" className="mt-2 text-small text-danger-ink">
               {cvUploadError}
             </p>
           )}
@@ -397,7 +397,7 @@ export function CvsSection({
             placeholder="VD: CV Thực tập sinh / CV Ứng tuyển"
           />
 
-          <label className="mt-3 flex items-center gap-2 text-xs text-ink-2 cursor-pointer select-none">
+          <label className="mt-3 flex items-center gap-2 text-small text-ink-2 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={cvDefault}

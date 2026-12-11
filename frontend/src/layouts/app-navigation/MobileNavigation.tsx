@@ -60,7 +60,7 @@ export function MobileNavigation({
         </div>
         <nav className="flex-1 space-y-1 overflow-y-auto p-3 py-5" aria-label="Điều hướng chính">
           {!navItems.some((item) => item.section) && (
-            <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-ink-3">
+            <p className="mb-3 px-3 text-caption font-bold uppercase tracking-[0.16em] text-ink-3">
               Không gian làm việc
             </p>
           )}
@@ -98,7 +98,7 @@ export function MobileNavigation({
                 title={item.label}
                 className={({ isActive }) =>
                   cn(
-                    "group flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-button py-1 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none",
+                    "group flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-button py-1 text-caption font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none",
                     isActive ? "text-brand-600" : "text-ink-3",
                   )
                 }
@@ -126,7 +126,7 @@ export function MobileNavigation({
               type="button"
               onClick={() => onDrawerOpenChange(true)}
               aria-label="Mở thêm mục điều hướng"
-              className="group flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-button py-1 text-[10px] font-semibold text-ink-3 transition-colors hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none"
+              className="group flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-button py-1 text-caption font-semibold text-ink-3 transition-colors hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none"
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-pill transition-colors group-hover:bg-brand-50">
                 <MoreHorizontal className="h-4 w-4" aria-hidden="true" />

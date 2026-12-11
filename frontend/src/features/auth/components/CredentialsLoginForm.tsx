@@ -101,7 +101,7 @@ export const CredentialsLoginForm = ({
         >
           {UI_LABELS.CREDENTIALS_SECTION_LABEL}
         </h2>
-        <p className="text-sm text-ink-2">
+        <p className="text-small text-ink-2">
           {UI_LABELS.CREDENTIALS_HELPER_TEXT}
         </p>
       </div>

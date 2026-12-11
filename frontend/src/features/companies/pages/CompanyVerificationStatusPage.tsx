@@ -107,7 +107,7 @@ export default function CompanyVerificationStatusPage(): ReactElement {
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-h2 font-bold text-ink">
+          <h1 className="text-h1 text-ink">
             Trạng thái xác thực doanh nghiệp
           </h1>
           <p className="mt-1 text-small text-ink-2">
@@ -211,7 +211,7 @@ export default function CompanyVerificationStatusPage(): ReactElement {
                 />
                 <div className="min-w-0">
                   <p className="text-caption text-ink-3">Mã số thuế</p>
-                  <p className="truncate font-mono text-small font-semibold text-ink">
+                  <p className="truncate text-mono font-mono font-semibold text-ink">
                     {company.taxCode ?? "Chưa cập nhật"}
                   </p>
                 </div>
@@ -271,7 +271,7 @@ export default function CompanyVerificationStatusPage(): ReactElement {
           aria-label="Lịch sử gửi xét duyệt"
           className="rounded-card border border-line bg-surface p-6 shadow-sm"
         >
-          <h3 className="mb-3 text-body font-bold text-ink">
+          <h3 className="mb-3 text-h3 text-ink">
             Lịch sử yêu cầu xét duyệt ({company.verificationRequests.length})
           </h3>
           <div className="space-y-2.5">
@@ -286,21 +286,21 @@ export default function CompanyVerificationStatusPage(): ReactElement {
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-ink">
+                      <span className="text-caption font-bold text-ink">
                         Lần #{attemptNumber}
                       </span>
                       <Badge variant={meta.variant}>{meta.label}</Badge>
-                      <span className="text-xs text-ink-3 tabular-nums">
+                      <span className="text-caption text-ink-3 tabular-nums">
                         Gửi lúc {formatDateTime(req.createdAt)}
                       </span>
                     </div>
                     {req.reason && (
-                      <p className="text-xs font-medium text-danger-ink">
+                      <p className="text-small font-medium text-danger-ink">
                         Lý do: {req.reason}
                       </p>
                     )}
                   </div>
-                  <div className="text-xs text-ink-3 tabular-nums">
+                  <div className="text-caption text-ink-3 tabular-nums">
                     {req.reviewedAt
                       ? `Duyệt lúc ${formatDateTime(req.reviewedAt)}`
                       : "Đang chờ xử lý"}
@@ -322,7 +322,7 @@ export default function CompanyVerificationStatusPage(): ReactElement {
             className="h-5 w-5 text-brand-600"
             aria-hidden="true"
           />
-          <h3 className="text-body font-bold text-ink">
+          <h3 className="text-h3 text-ink">
             Quy trình thẩm định &amp; Mở khóa tuyển dụng
           </h3>
         </div>

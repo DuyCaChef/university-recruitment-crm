@@ -153,7 +153,7 @@ function RejectCompanyFormBody({
           error={errors.rejectionReason?.message}
           {...register("rejectionReason")}
         />
-        <div className="flex justify-end text-xs text-ink-3 tabular-nums">
+        <div className="flex justify-end text-caption text-ink-3 tabular-nums">
           {reasonVal.length}/2000 ký tự
         </div>
       </div>

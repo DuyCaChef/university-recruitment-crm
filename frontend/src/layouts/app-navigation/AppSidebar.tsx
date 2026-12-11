@@ -67,7 +67,7 @@ export function AppSidebar({
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Điều hướng chính">
           {!collapsed && !navItems.some((item) => item.section) && (
-            <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-ink-3">
+            <p className="mb-3 px-3 text-caption font-bold uppercase tracking-[0.16em] text-ink-3">
               Không gian làm việc
             </p>
           )}
@@ -84,13 +84,13 @@ export function AppSidebar({
                   className="h-10 w-10 shrink-0 rounded-pill object-cover ring-2 ring-surface"
                 />
               ) : (
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill bg-gradient-to-br from-brand-100 to-mist-100 text-sm font-bold text-brand-700 ring-2 ring-surface">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill bg-gradient-to-br from-brand-100 to-mist-100 text-body font-bold text-brand-700 ring-2 ring-surface">
                   {userInitial}
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-bold text-ink">{userName}</p>
-                <p className="mt-0.5 truncate text-[11px] text-ink-3">{roleLabel}</p>
+                <p className="truncate text-small font-bold text-ink">{userName}</p>
+                <p className="mt-0.5 truncate text-caption text-ink-3">{roleLabel}</p>
               </div>
             </div>
           )}

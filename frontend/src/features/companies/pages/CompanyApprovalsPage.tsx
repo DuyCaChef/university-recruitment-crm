@@ -164,7 +164,7 @@ export default function CompanyApprovalsPage(): ReactElement {
       {/* Header trang */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-h2 font-bold text-ink">
+          <h1 className="text-h1 text-ink">
             Thẩm định Doanh nghiệp
           </h1>
           <p className="mt-1 text-small text-ink-2">
@@ -213,7 +213,7 @@ export default function CompanyApprovalsPage(): ReactElement {
                   aria-selected={isActive}
                   onClick={() => handleStatusTabChange(tab.value)}
                   className={cn(
-                    "rounded-pill border px-3.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                    "rounded-pill border px-3.5 py-1.5 text-small font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
                     isActive
                       ? "border-brand-600 bg-brand-600 text-white"
                       : "border-line bg-subtle text-ink-2 hover:bg-surface hover:text-ink",
@@ -257,7 +257,7 @@ export default function CompanyApprovalsPage(): ReactElement {
                     setSortBy(e.target.value as VerificationQueueSortField);
                     setPage(1);
                   }}
-                  className="h-11 rounded-input border border-line-strong bg-surface px-3 text-xs font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="h-11 rounded-input border border-line-strong bg-surface px-3 text-body font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   <option value="createdAt">Ngày gửi yêu cầu</option>
                   <option value="reviewedAt">Ngày xét duyệt</option>
@@ -317,7 +317,7 @@ export default function CompanyApprovalsPage(): ReactElement {
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
             <Building2 className="h-10 w-10 text-ink-3" aria-hidden="true" />
-            <h2 className="text-body font-bold text-ink">
+            <h2 className="text-h3 text-ink">
               Không có yêu cầu xét duyệt phù hợp
             </h2>
             <p className="max-w-md text-small text-ink-2">
@@ -331,7 +331,7 @@ export default function CompanyApprovalsPage(): ReactElement {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[780px] border-collapse text-left text-small">
                 <thead>
-                  <tr className="border-b border-line bg-subtle/70 text-xs uppercase text-ink-3">
+                  <tr className="border-b border-line bg-subtle/70 text-caption uppercase text-ink-3">
                     <th className="px-5 py-3 font-semibold">Doanh nghiệp</th>
                     <th className="px-4 py-3 font-semibold">
                       Người liên hệ chính
@@ -363,7 +363,7 @@ export default function CompanyApprovalsPage(): ReactElement {
                                 className="h-10 w-10 shrink-0 rounded-input border border-line object-cover"
                               />
                             ) : (
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-input border border-line bg-brand-50 text-xs font-bold text-brand-700">
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-input border border-line bg-brand-50 text-body font-bold text-brand-700">
                                 {(item.company.name.trim() || "DN")
                                   .charAt(0)
                                   .toUpperCase()}
@@ -380,10 +380,10 @@ export default function CompanyApprovalsPage(): ReactElement {
                               >
                                 {item.company.name}
                               </button>
-                              <p className="text-xs text-ink-2">
+                              <p className="text-small text-ink-2">
                                 {item.company.email}
                               </p>
-                              <p className="mt-0.5 font-mono text-xs text-ink-3">
+                              <p className="mt-0.5 text-mono font-mono text-ink-3">
                                 MST: {item.company.taxCode ?? "Chưa cập nhật"}
                               </p>
                             </div>
@@ -391,7 +391,7 @@ export default function CompanyApprovalsPage(): ReactElement {
                         </td>
 
                         {/* Primary Contact */}
-                        <td className="px-4 py-3.5 align-top text-xs">
+                        <td className="px-4 py-3.5 align-top text-small">
                           {item.company.primaryContact ? (
                             <div className="space-y-0.5">
                               <p className="font-semibold text-ink">
@@ -415,8 +415,8 @@ export default function CompanyApprovalsPage(): ReactElement {
                         </td>
 
                         {/* Lần gửi & ngày gửi */}
-                        <td className="px-4 py-3.5 align-top text-xs">
-                          <p className="font-mono font-semibold text-ink tabular-nums">
+                        <td className="px-4 py-3.5 align-top text-small">
+                          <p className="font-semibold text-ink tabular-nums">
                             Lần gửi #{item.submissionCount}
                           </p>
                           <p className="mt-0.5 text-ink-2 tabular-nums">
@@ -435,7 +435,7 @@ export default function CompanyApprovalsPage(): ReactElement {
                             {statusMeta.label}
                           </Badge>
                           {item.reason && (
-                            <p className="mt-1.5 max-w-xs line-clamp-2 text-xs text-danger-ink">
+                            <p className="mt-1.5 max-w-xs line-clamp-2 text-small text-danger-ink">
                               {item.reason}
                             </p>
                           )}
@@ -505,7 +505,7 @@ export default function CompanyApprovalsPage(): ReactElement {
             </div>
 
             {/* Phân trang */}
-            <div className="flex flex-col gap-3 border-t border-line bg-subtle/40 px-5 py-3.5 text-xs text-ink-2 md:flex-row md:items-center md:justify-between">
+            <div className="flex flex-col gap-3 border-t border-line bg-subtle/40 px-5 py-3.5 text-small text-ink-2 md:flex-row md:items-center md:justify-between">
               <p className="tabular-nums">
                 Hiển thị trang <strong className="text-ink">{meta.page}</strong>{" "}
                 / <strong className="text-ink">{safeTotalPages}</strong> • Tổng{" "}

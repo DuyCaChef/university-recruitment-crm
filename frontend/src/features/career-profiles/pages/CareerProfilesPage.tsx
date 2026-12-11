@@ -166,14 +166,14 @@ export function CareerProfilesPage(): ReactElement {
         />
         <div className="relative z-10 flex flex-col gap-6 desktop:flex-row desktop:items-center desktop:justify-between">
           <div className="max-w-2xl">
-            <p className="mb-3 inline-flex items-center gap-2 rounded-pill border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide text-white">
+            <p className="mb-3 inline-flex items-center gap-2 rounded-pill border border-white/20 bg-white/10 px-3 py-1 text-caption font-semibold tracking-wide text-white">
               <Handshake className="h-3.5 w-3.5" aria-hidden="true" />
               KẾT NỐI NHÂN TÀI AGU
             </p>
-            <h1 className="text-h2 font-bold text-white md:text-h1">
+            <h1 className="text-h1 text-white">
               {pageHeading}
             </h1>
-            <p className="mt-2 max-w-xl text-small leading-relaxed text-white/85 md:text-body">
+            <p className="mt-2 max-w-xl text-small text-white/85">
               {pageSubtitle}
             </p>
           </div>
@@ -183,10 +183,10 @@ export function CareerProfilesPage(): ReactElement {
               <UsersRound className="h-5 w-5" aria-hidden="true" />
             </div>
             <div aria-live="polite">
-              <p className="text-xs font-medium text-white/75">
+              <p className="text-caption font-medium text-white/75">
                 Hồ sơ công khai
               </p>
-              <p className="mt-0.5 text-lg font-bold leading-tight text-white">
+              <p className="mt-0.5 text-h3 text-white">
                 {isPending
                   ? "Đang tải..."
                   : isError
@@ -194,7 +194,7 @@ export function CareerProfilesPage(): ReactElement {
                     : `${total} ứng viên`}
               </p>
               {isFetching && !isPending && (
-                <p className="mt-0.5 text-xs text-white">Đang cập nhật...</p>
+                <p className="mt-0.5 text-caption text-white">Đang cập nhật...</p>
               )}
             </div>
           </div>
@@ -306,11 +306,11 @@ export function CareerProfilesPage(): ReactElement {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-h3 font-bold text-ink">Hồ sơ ứng viên</h2>
-              <p className="mt-0.5 text-xs text-ink-2">
+              <p className="mt-0.5 text-small text-ink-2">
                 Khám phá năng lực và kinh nghiệm của sinh viên
               </p>
             </div>
-            <span className="rounded-pill border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700">
+            <span className="rounded-pill border border-brand-200 bg-brand-50 px-3 py-1.5 text-caption font-semibold text-brand-700">
               {total} hồ sơ được tìm thấy
             </span>
           </div>

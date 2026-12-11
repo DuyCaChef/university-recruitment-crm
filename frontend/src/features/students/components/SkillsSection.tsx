@@ -181,7 +181,7 @@ export function SkillsSection({
         onClose={() => setModalState({ open: false, editing: null })}
         footer={
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] text-ink-3">* Trường bắt buộc</span>
+            <span className="text-caption text-ink-3">* Trường bắt buộc</span>
             <div className="flex items-center gap-2">
               <Button
                 type="button"

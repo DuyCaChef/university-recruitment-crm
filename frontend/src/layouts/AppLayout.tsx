@@ -117,7 +117,7 @@ export function AppLayout({
                   ? "Hồ sơ doanh nghiệp chưa gửi yêu cầu xét duyệt."
                   : "Hồ sơ doanh nghiệp đang chờ Trung tâm Hướng nghiệp AGU xác thực."}
               </p>
-              <p className="mt-0.5 text-xs opacity-90">
+              <p className="mt-0.5 text-small opacity-90">
                 {isNotSubmitted
                   ? "Vui lòng hoàn thiện thông tin doanh nghiệp và gửi yêu cầu xét duyệt để mở khóa chức năng tạo và đăng tin tuyển dụng."
                   : "Bạn có thể theo dõi tiến độ xét duyệt; chức năng tạo và đăng tin tuyển dụng tạm thời bị khóa cho đến khi được phê duyệt."}
@@ -128,7 +128,7 @@ export function AppLayout({
             {isNotSubmitted && location.pathname !== "/employer/profile" && (
               <Link
                 to="/employer/profile"
-                className="inline-flex items-center gap-1 rounded-button bg-warning-ink px-3 py-1.5 text-xs font-semibold text-surface transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="inline-flex items-center gap-1 rounded-button bg-warning-ink px-3 py-1.5 text-small font-semibold text-surface transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 <span>Gửi xét duyệt ngay</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -137,7 +137,7 @@ export function AppLayout({
             {!isVerificationPage && (
               <Link
                 to="/pending-approval"
-                className="inline-flex items-center gap-1.5 rounded-button border border-warning-border bg-surface px-3 py-1.5 text-xs font-semibold text-warning-ink transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="inline-flex items-center gap-1.5 rounded-button border border-warning-border bg-surface px-3 py-1.5 text-small font-semibold text-warning-ink transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 <span>Xem trạng thái xác thực</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -164,12 +164,12 @@ export function AppLayout({
                 Hồ sơ doanh nghiệp chưa đạt yêu cầu xác thực (REJECTED).
               </p>
               {rejectionReason ? (
-                <p className="mt-0.5 text-xs opacity-95">
+                <p className="mt-0.5 text-small opacity-95">
                   <span className="font-semibold">Lý do từ chối:</span>{" "}
                   {rejectionReason}
                 </p>
               ) : (
-                <p className="mt-0.5 text-xs opacity-90">
+                <p className="mt-0.5 text-small opacity-90">
                   Vui lòng xem chi tiết và chỉnh sửa thông tin hồ sơ doanh
                   nghiệp để gửi xét duyệt lại.
                 </p>
@@ -180,7 +180,7 @@ export function AppLayout({
             {!isVerificationPage && (
               <Link
                 to="/pending-approval"
-                className="inline-flex items-center gap-1 rounded-button border border-danger-border bg-surface px-3 py-1.5 text-xs font-semibold text-danger-ink transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="inline-flex items-center gap-1 rounded-button border border-danger-border bg-surface px-3 py-1.5 text-small font-semibold text-danger-ink transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 <span>Xem lý do</span>
               </Link>
@@ -188,7 +188,7 @@ export function AppLayout({
             {location.pathname !== "/employer/profile" && (
               <Link
                 to="/employer/profile"
-                className="inline-flex items-center gap-1 rounded-button bg-danger-ink px-3 py-1.5 text-xs font-semibold text-surface transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="inline-flex items-center gap-1 rounded-button bg-danger-ink px-3 py-1.5 text-small font-semibold text-surface transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 <span>Chỉnh sửa &amp; nộp lại</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -215,7 +215,7 @@ export function AppLayout({
               Tài khoản tuyển dụng của doanh nghiệp đang tạm ngưng hoạt động
               (SUSPENDED).
             </p>
-            <p className="mt-0.5 text-xs opacity-90">
+            <p className="mt-0.5 text-small opacity-90">
               Chức năng tạo và đăng tin tuyển dụng mới tạm thời bị khóa. Vui
               lòng liên hệ Trung tâm Hướng nghiệp AGU để được hỗ trợ.
             </p>
@@ -224,7 +224,7 @@ export function AppLayout({
         {!isVerificationPage && (
           <Link
             to="/pending-approval"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-button border border-danger-border bg-surface px-3 py-1.5 text-xs font-semibold text-danger-ink transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-button border border-danger-border bg-surface px-3 py-1.5 text-small font-semibold text-danger-ink transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             <span>Xem chi tiết</span>
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -276,7 +276,7 @@ export function AppLayout({
           >
             <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
-          <h1 className="text-sm font-bold text-ink">{pageTitle}</h1>
+          <h1 className="text-h2 font-bold text-ink md:text-h1">{pageTitle}</h1>
           <button
             type="button"
             aria-label="Thông báo"
@@ -288,7 +288,7 @@ export function AppLayout({
         </header>
 
         <header className="sticky top-0 z-20 hidden h-16 items-center justify-between border-b border-line bg-surface px-6 md:flex">
-          <h1 className="text-base font-bold text-ink">{pageTitle}</h1>
+          <h1 className="text-h1 text-ink">{pageTitle}</h1>
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -306,7 +306,7 @@ export function AppLayout({
                 className="h-8 w-8 shrink-0 rounded-pill object-cover"
               />
             ) : (
-              <div className="flex h-8 w-8 items-center justify-center rounded-pill bg-brand-100 text-sm font-bold text-brand-700">
+              <div className="flex h-8 w-8 items-center justify-center rounded-pill bg-brand-100 text-body font-bold text-brand-700">
                 {userInitial}
               </div>
             )}

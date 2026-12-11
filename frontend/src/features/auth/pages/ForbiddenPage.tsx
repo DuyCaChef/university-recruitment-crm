@@ -50,11 +50,11 @@ export default function ForbiddenPage(): ReactElement {
               </p>
               <h1
                 id="forbidden-title"
-                className="mt-3 text-2xl font-extrabold leading-tight text-ink md:text-[26px] md:leading-[34px]"
+                className="mt-3 text-h1 text-ink"
               >
                 Tài khoản sinh viên đang bị đình chỉ
               </h1>
-              <p className="mt-3 max-w-prose text-base leading-6 text-ink-2">
+              <p className="mt-3 max-w-prose text-body-lg text-ink-2">
                 Tài khoản SSO của bạn vẫn được nhận diện, nhưng hiện không có
                 quyền truy cập Cổng Việc làm do đang ở trạng thái đình chỉ.
               </p>
@@ -62,15 +62,15 @@ export default function ForbiddenPage(): ReactElement {
 
             <div className="mt-8 grid gap-3 md:grid-cols-2">
               <div className="rounded-card border border-warning-border bg-warning-bg p-4">
-                <p className="text-sm font-bold text-warning-ink">Điều này có nghĩa gì?</p>
-                <p className="mt-1.5 text-sm leading-5 text-warning-ink">
+                <p className="text-body font-bold text-warning-ink">Điều này có nghĩa gì?</p>
+                <p className="mt-1.5 text-body text-warning-ink">
                   Bạn sẽ không thể xem việc làm, nộp hồ sơ hoặc sử dụng các
                   chức năng sinh viên trong thời gian bị đình chỉ.
                 </p>
               </div>
               <div className="rounded-card border border-line bg-subtle p-4">
-                <p className="text-sm font-bold text-ink">Bạn cần làm gì?</p>
-                <p className="mt-1.5 text-sm leading-5 text-ink-2">
+                <p className="text-body font-bold text-ink">Bạn cần làm gì?</p>
+                <p className="mt-1.5 text-body text-ink-2">
                   Liên hệ Career Center để biết lý do và hướng dẫn khôi phục
                   quyền truy cập.
                 </p>
@@ -80,14 +80,14 @@ export default function ForbiddenPage(): ReactElement {
             <div className="mt-8 flex flex-col gap-3 md:flex-row md:justify-center">
               <a
                 href="mailto:career@agu.edu.vn"
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-button bg-brand-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-brand-700"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-button bg-brand-600 px-5 py-3 text-body font-bold text-white shadow-sm transition-colors hover:bg-brand-700"
               >
                 <Mail className="h-4 w-4" aria-hidden="true" />
                 Liên hệ hỗ trợ
               </a>
               <Link
                 to="/login"
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-button border border-line-strong bg-surface px-5 py-3 text-sm font-bold text-brand-text transition-colors hover:border-brand-400 hover:bg-brand-50"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-button border border-line-strong bg-surface px-5 py-3 text-body font-bold text-brand-text transition-colors hover:border-brand-400 hover:bg-brand-50"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Về trang đăng nhập
@@ -96,7 +96,7 @@ export default function ForbiddenPage(): ReactElement {
           </div>
         </section>
 
-        <p className="mt-6 text-center text-xs text-ink-3">
+        <p className="mt-6 text-center text-caption text-ink-3">
           Cần hỗ trợ? career@agu.edu.vn · Cổng Việc làm &amp; Kết nối Doanh nghiệp AGU
         </p>
       </main>

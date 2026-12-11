@@ -186,7 +186,7 @@ export function StudentProfilePage(): ReactElement {
           <p className="text-caption uppercase tracking-[0.08em] text-brand-600">
             Hồ sơ năng lực
           </p>
-          <h1 className="mt-1 text-h2 text-ink">Hồ sơ sinh viên</h1>
+          <h1 className="mt-1 text-h1 text-ink">Hồ sơ sinh viên</h1>
           <p className="mt-1 text-small text-ink-2">
             Quản lý thông tin cá nhân, năng lực chuyên môn và các bản CV ứng
             tuyển.

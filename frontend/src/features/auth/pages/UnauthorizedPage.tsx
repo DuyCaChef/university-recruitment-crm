@@ -51,11 +51,11 @@ export default function UnauthorizedPage(): ReactElement {
               </p>
               <h1
                 id="unauthorized-title"
-                className="mt-3 text-2xl font-extrabold leading-tight text-ink md:text-[26px] md:leading-[34px]"
+                className="mt-3 text-h1 text-ink"
               >
                 Tài khoản chưa có trong dữ liệu nhà trường
               </h1>
-              <p className="mt-3 max-w-prose text-base leading-6 text-ink-2">
+              <p className="mt-3 max-w-prose text-body-lg text-ink-2">
                 Email Google bạn vừa sử dụng chưa được ghi nhận trong dữ liệu
                 sinh viên của Trường Đại học An Giang nên chưa thể truy cập
                 Cổng Việc làm.
@@ -64,15 +64,15 @@ export default function UnauthorizedPage(): ReactElement {
 
             <div className="mt-8 grid gap-3 md:grid-cols-2">
               <div className="rounded-card border border-line bg-subtle p-4">
-                <p className="text-sm font-bold text-ink">Nếu bạn là sinh viên AGU</p>
-                <p className="mt-1.5 text-sm leading-5 text-ink-2">
+                <p className="text-body font-bold text-ink">Nếu bạn là sinh viên AGU</p>
+                <p className="mt-1.5 text-body text-ink-2">
                   Hãy thử lại bằng email có đuôi{" "}
-                  <span className="font-mono font-medium text-ink">@student.agu.edu.vn</span>.
+                  <span className="text-mono font-mono font-medium text-ink">@student.agu.edu.vn</span>.
                 </p>
               </div>
               <div className="rounded-card border border-line bg-subtle p-4">
-                <p className="text-sm font-bold text-ink">Nếu thông tin chưa được cập nhật</p>
-                <p className="mt-1.5 text-sm leading-5 text-ink-2">
+                <p className="text-body font-bold text-ink">Nếu thông tin chưa được cập nhật</p>
+                <p className="mt-1.5 text-body text-ink-2">
                   Liên hệ Career Center để được kiểm tra và đồng bộ dữ liệu.
                 </p>
               </div>
@@ -81,14 +81,14 @@ export default function UnauthorizedPage(): ReactElement {
             <div className="mt-8 flex flex-col gap-3 md:flex-row md:justify-center">
               <Link
                 to="/login"
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-button bg-brand-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-brand-700"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-button bg-brand-600 px-5 py-3 text-body font-bold text-white shadow-sm transition-colors hover:bg-brand-700"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Quay lại đăng nhập
               </Link>
               <a
                 href="mailto:career@agu.edu.vn"
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-button border border-line-strong bg-surface px-5 py-3 text-sm font-bold text-brand-text transition-colors hover:border-brand-400 hover:bg-brand-50"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-button border border-line-strong bg-surface px-5 py-3 text-body font-bold text-brand-text transition-colors hover:border-brand-400 hover:bg-brand-50"
               >
                 <Mail className="h-4 w-4" aria-hidden="true" />
                 Liên hệ hỗ trợ
@@ -97,7 +97,7 @@ export default function UnauthorizedPage(): ReactElement {
           </div>
         </section>
 
-        <p className="mt-6 text-center text-xs text-ink-3">
+        <p className="mt-6 text-center text-caption text-ink-3">
           Cần hỗ trợ? career@agu.edu.vn · Cổng Việc làm &amp; Kết nối Doanh nghiệp AGU
         </p>
       </main>

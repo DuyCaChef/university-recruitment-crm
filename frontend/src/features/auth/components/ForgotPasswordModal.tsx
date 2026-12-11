@@ -68,7 +68,7 @@ export const ForgotPasswordModal = ({
             </span>
             <p>
               Sinh viên sử dụng tài khoản Google Workspace của trường (
-              <span className="font-mono text-ink">@student.agu.edu.vn</span>).
+              <span className="text-mono font-mono text-ink">@student.agu.edu.vn</span>).
               Nếu quên mật khẩu email trường, vui lòng liên hệ Trung tâm Tin học
               AGU để đặt lại.
             </p>
@@ -89,7 +89,7 @@ export const ForgotPasswordModal = ({
               </span>
               <span className="inline-flex items-center gap-2">
                 <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="font-mono">(0296) 625 6565</span>
+                <span>(0296) 625 6565</span>
               </span>
             </div>
           </div>

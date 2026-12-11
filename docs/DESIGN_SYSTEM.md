@@ -47,20 +47,26 @@ Quy ước thiết kế và frontend cho hệ thống Web CRM Kết nối Sinh v
 
 ### 2.1 Thang cỡ chữ
 
-| Token | Cỡ / line-height | Trọng số | Dùng cho |
-| :-- | :-- | :-- | :-- |
-| `display` | 40 / 48 | 800 | Hero trang chủ |
-| `h1` | 32 / 40 | 800 | Tiêu đề trang |
-| `h2` | 26 / 34 | 700 | Tiêu đề khu vực |
-| `h3` | 20 / 28 | 700 | Tiêu đề thẻ, panel |
-| `body-lg` | 17 / 26 | 400 | Đoạn giới thiệu |
-| `body` | 16 / 24 | 400 | Nội dung mặc định |
-| `small` | 14 / 20 | 500 | Nhãn form, mô tả phụ |
-| `caption` | 12 / 16 | 600 | Nhãn trạng thái, chú thích, uppercase có letter-spacing 0.04em |
-| `mono` | 14 / 20 | 500 | MSSV, mã hash, số đếm trong bảng |
+Thang semantic được định nghĩa trong `frontend/tailwind.config.js`. Dùng các utility `text-*` này theo vai trò nội dung, không tạo thang cỡ chữ song song.
+Nền tảng hiện hành: `html` 16px; `body` 14px với line-height 1.5; font giao diện Be Vietnam Pro, font monospace JetBrains Mono.
 
-- Chỉ dùng đúng các cỡ trên. Không tự thêm cỡ mới.
-- Số liệu trong bảng và KPI dùng `font-variant-numeric: tabular-nums`.
+| Utility | Cỡ | Line-height | Trọng số mặc định | Dùng cho |
+| :-- | --: | --: | --: | :-- |
+| `text-display` | 32px | 1.25 | 700 | Điểm nhấn thị giác hoặc KPI nổi bật; dùng có chọn lọc |
+| `text-h1` | 24px | 1.333 | 700 | Tiêu đề chính của trang |
+| `text-h2` | 20px | 1.4 | 600 | Tiêu đề khu vực nội dung chính |
+| `text-h3` | 18px | 1.333 | 600 | Tiêu đề thẻ, hộp thoại và tiểu mục |
+| `text-body-lg` | 16px | 1.5 | 400 | Nội dung cần dễ đọc hơn hoặc cần nhấn mạnh |
+| `text-body` | 14px | 1.5 | 400 | Nội dung CRM thông thường |
+| `text-small` | 13px | 1.429 | 400 | Mô tả phụ, nhãn và nội dung hỗ trợ |
+| `text-caption` | 12px | 1.333 | 500 | Metadata ngắn, dấu thời gian và chú thích phụ |
+| `text-mono` | 13px | 1.429 | 500 | Cỡ chữ cho định danh và giá trị dạng mã |
+
+- Chọn cấp heading theo vai trò và thứ bậc giao diện, không chỉ dựa vào thẻ HTML: tiêu đề trang dùng `text-h1`, tiêu đề khu vực dùng `text-h2`, tiêu đề thẻ/hộp thoại/tiểu mục dùng `text-h3`.
+- `text-small` phù hợp với mô tả và thông tin hỗ trợ; `text-caption` chỉ dành cho metadata ngắn, thứ yếu. Không dùng caption cho đoạn dài, hướng dẫn quan trọng hoặc nội dung thiết yếu.
+- `text-mono` chỉ đặt cỡ chữ, không đổi họ font. Kết hợp `font-mono` khi nội dung thực sự là mã hoặc định danh kỹ thuật; không dùng monospace cho văn xuôi hay số liệu thông thường.
+- `text-body-lg` dành cho nội dung cần tăng khả năng đọc; nội dung CRM mặc định dùng `text-body`.
+- Dùng `text-display` tiết chế cho KPI hoặc điểm nhấn nổi bật, không áp dụng cho mọi số liệu. Số liệu cần căn cột có thể dùng `tabular-nums`.
 - Độ dài dòng đọc: khoảng 65 ký tự, dùng `max-w-prose` cho đoạn văn.
 - Tiêu đề dùng `text-wrap: balance`.
 
