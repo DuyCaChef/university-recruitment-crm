@@ -2,6 +2,9 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath, URL } from "node:url";
 
+// Ưu tiên mở bằng Google Chrome khi chạy lệnh npm run dev
+process.env.BROWSER = "chrome";
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
@@ -13,5 +16,6 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true,
+    open: true,
   },
 });
