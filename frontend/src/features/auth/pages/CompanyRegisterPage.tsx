@@ -33,17 +33,15 @@ import {
 import { useCompanyRegisterMutation } from "../hooks/useCompanyRegisterMutation";
 import { RegistrationStepper } from "../components/RegistrationStepper";
 import { CompanyRegisterSuccessState } from "../components/CompanyRegisterSuccessState";
-import type {
-  ApiErrorPayload,
-  CompanyRegisterResponseData,
-} from "../types";
+import type { ApiErrorPayload, CompanyRegisterResponseData } from "../types";
 
 export const CompanyRegisterPage = (): ReactElement => {
   const navigate = useNavigate();
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
   const [maxAccessibleStep, setMaxAccessibleStep] = useState<1 | 2 | 3>(1);
   const [showPassword, setShowPassword] = useState<boolean>(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
+  const [showConfirmPassword, setShowConfirmPassword] =
+    useState<boolean>(false);
   const [useSameEmail, setUseSameEmail] = useState<boolean>(false);
   const [registrationSuccessData, setRegistrationSuccessData] =
     useState<CompanyRegisterResponseData | null>(null);
@@ -92,7 +90,9 @@ export const CompanyRegisterPage = (): ReactElement => {
   });
 
   // Đồng bộ email công ty với email đăng nhập khi bật checkbox
-  const handleToggleSameEmail = (event: ChangeEvent<HTMLInputElement>): void => {
+  const handleToggleSameEmail = (
+    event: ChangeEvent<HTMLInputElement>,
+  ): void => {
     const checked = event.target.checked;
     setUseSameEmail(checked);
     if (checked) {
@@ -112,7 +112,7 @@ export const CompanyRegisterPage = (): ReactElement => {
     if (
       useSameEmail &&
       event.target.value.trim().toLowerCase() !==
-      accountEmailValue.trim().toLowerCase()
+        accountEmailValue.trim().toLowerCase()
     ) {
       setUseSameEmail(false);
     }
@@ -205,8 +205,7 @@ export const CompanyRegisterPage = (): ReactElement => {
       ) {
         return {
           code: "E03",
-          message:
-            rawMessage || ERROR_MESSAGES.E03 || ERROR_MESSAGES.DEFAULT,
+          message: rawMessage || ERROR_MESSAGES.E03 || ERROR_MESSAGES.DEFAULT,
         };
       }
 
@@ -300,9 +299,7 @@ export const CompanyRegisterPage = (): ReactElement => {
     <div className="flex flex-col gap-6">
       {/* Tiêu đề & Giới thiệu trang */}
       <div className="flex flex-col items-center text-center gap-1.5">
-        <h1 className="text-h1 text-ink">
-          Đăng ký tài khoản Doanh nghiệp
-        </h1>
+        <h1 className="text-h1 text-ink">Đăng ký tài khoản Doanh nghiệp</h1>
         <p className="text-small text-ink-2 max-w-lg">
           Hoàn tất 3 bước ngắn gọn để mở tài khoản tuyển dụng và kết nối sinh
           viên Trường Đại học An Giang. Các trường có dấu{" "}
@@ -494,8 +491,8 @@ export const CompanyRegisterPage = (): ReactElement => {
                 onClick={() => void handleProceedToStep2()}
                 className="gap-2 font-semibold"
               >
-                <span>Tiếp tục</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                <span className="text-white">Tiếp tục</span>
+                <ArrowRight className="h-4 w-4 text-white" aria-hidden="true" />
               </Button>
             </div>
           </div>
@@ -663,8 +660,8 @@ export const CompanyRegisterPage = (): ReactElement => {
                 onClick={() => void handleProceedToStep3()}
                 className="gap-2 font-semibold"
               >
-                <span>Tiếp tục</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                <span className="text-white">Tiếp tục</span>
+                <ArrowRight className="h-4 w-4 text-white" aria-hidden="true" />
               </Button>
             </div>
           </div>
@@ -777,8 +774,11 @@ export const CompanyRegisterPage = (): ReactElement => {
                 disabled={isFormPending}
                 className="gap-2 font-semibold shadow-md px-6 flex-1 md:flex-initial"
               >
-                <span>Đăng ký</span>
-                <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                <span className="text-white">Đăng ký</span>
+                <CheckCircle2
+                  className="h-5 w-5 text-white"
+                  aria-hidden="true"
+                />
               </Button>
             </div>
           </div>
