@@ -1,4 +1,10 @@
-import { useRef, useState, type ChangeEvent, type ReactElement } from "react";
+import {
+  useRef,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type ReactElement,
+} from "react";
 import {
   Check,
   Download,
@@ -7,6 +13,7 @@ import {
   Pencil,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { Badge, Button, Input } from "@/components/ui";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
@@ -64,7 +71,9 @@ export function CvsSection({
 
   const [cvTitle, setCvTitle] = useState<string>("");
   const [cvDefault, setCvDefault] = useState<boolean>(false);
+  const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+
   const [cvUploadError, setCvUploadError] = useState<string | null>(null);
   const [renamingCvId, setRenamingCvId] = useState<string | null>(null);
   const [renamingTitle, setRenamingTitle] = useState<string>("");
@@ -99,6 +108,57 @@ export function CvsSection({
       const baseName = file.name.replace(/\.pdf$/i, "").slice(0, 150);
       setCvTitle(baseName);
     }
+  };
+
+  const handleDroppedFile = (file: File | undefined): void => {
+    if (!file) return;
+    setCvUploadError(null);
+
+    const isPdf =
+      file.type === "application/pdf" ||
+      file.name.toLowerCase().endsWith(".pdf");
+    if (!isPdf) {
+      setSelectedFile(null);
+      setCvUploadError("Chỉ chấp nhận tệp CV định dạng PDF (.pdf).");
+      return;
+    }
+
+    if (file.size > MAX_CV_BYTES) {
+      setSelectedFile(null);
+      setCvUploadError("Dung lượng tệp CV không được vượt quá 5 MB.");
+      return;
+    }
+
+    setSelectedFile(file);
+    if (!cvTitle.trim()) {
+      setCvTitle(file.name.replace(/\.pdf$/i, "").slice(0, 150));
+    }
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLButtonElement>): void => {
+    event.preventDefault();
+    if (!isSuspended && !isUploading) setIsDraggingFile(true);
+  };
+
+  const handleDragLeave = (event: DragEvent<HTMLButtonElement>): void => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setIsDraggingFile(false);
+    }
+  };
+
+  const handleDrop = (event: DragEvent<HTMLButtonElement>): void => {
+    event.preventDefault();
+    setIsDraggingFile(false);
+    if (isSuspended || isUploading) return;
+    handleDroppedFile(event.dataTransfer.files[0]);
+  };
+
+  const handleRemoveSelectedFile = (): void => {
+    setSelectedFile(null);
+    setCvTitle("");
+    setCvDefault(false);
+    setCvUploadError(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const handleUploadSubmit = (): void => {
@@ -203,7 +263,7 @@ export function CvsSection({
         <FileText className="h-5 w-5 text-brand-600" aria-hidden="true" />
       </div>
 
-      <div className="mt-5 grid gap-4 md:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="mt-5 grid gap-4 md:grid-cols-[minmax(0,1fr)_340px]">
         {/* Danh sách CV hiện có */}
         <div className="space-y-3">
           {cvs.length === 0 ? (
@@ -365,20 +425,40 @@ export function CvsSection({
             onChange={handleFileChange}
             className="sr-only"
           />
-          <button
-            type="button"
-            disabled={isSuspended || isUploading}
-            onClick={() => fileInputRef.current?.click()}
-            className="mt-3 flex w-full flex-col items-center rounded-card border border-dashed border-line-strong bg-surface px-3 py-5 text-center transition-colors hover:border-brand-400 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <Upload className="h-5 w-5 text-brand-600" />
-            <span className="mt-2 line-clamp-1 text-small font-semibold text-ink">
-              {selectedFile ? selectedFile.name : "Chọn tệp PDF"}
-            </span>
-            <span className="mt-1 text-caption text-ink-3">
-              Định dạng .pdf · Tối đa 5 MB
-            </span>
-          </button>
+          <div className="relative mt-3">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isSuspended || isUploading}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              className={`flex w-full flex-col items-center rounded-card border border-dashed px-3 py-5 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${isDraggingFile ? "border-brand-600 bg-brand-50" : "border-line-strong bg-surface hover:border-brand-400"}`}
+            >
+              <Upload
+                className={`h-5 w-5 ${isDraggingFile ? "text-brand-700" : "text-brand-600"}`}
+                aria-hidden="true"
+              />
+              <span className="mt-2 line-clamp-1 text-small font-semibold text-ink">
+                {selectedFile ? selectedFile.name : "Kéo thả hoặc Chọn tệp PDF"}
+              </span>
+              <span className="mt-1 text-caption text-ink-3">
+                Định dạng .pdf · Tối đa 5 MB
+              </span>
+            </button>
+            {selectedFile && (
+              <button
+                type="button"
+                onClick={handleRemoveSelectedFile}
+                disabled={isSuspended || isUploading}
+                aria-label="Bỏ tệp CV đã chọn"
+                title="Bỏ tệp đã chọn"
+                className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-ink-2 shadow-sm transition-colors hover:bg-danger-bg hover:text-danger-ink disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
 
           {cvUploadError && (
             <p role="alert" className="mt-2 text-small text-danger-ink">
