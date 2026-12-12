@@ -45,7 +45,7 @@ export function ApproveCompanyDialog({
           </Button>
           <Button
             type="button"
-            variant="primary"
+            variant="success"
             size="sm"
             isLoading={isPending}
             onClick={onConfirm}

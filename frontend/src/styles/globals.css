@@ -360,7 +360,41 @@
 }
 
 /* ============================================================
-   6. ACCESSIBILITY — REDUCED MOTION
+   6. DRAWER & OVERLAY ANIMATIONS
+   ============================================================ */
+
+@keyframes agu-backdrop-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes agu-drawer-slide-in {
+  from {
+    opacity: 0.92;
+    transform: translate3d(24px, 0, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-agu-backdrop-in {
+  animation: agu-backdrop-in 180ms ease-out both;
+}
+
+.animate-agu-drawer-in {
+  animation: agu-drawer-slide-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ============================================================
+   7. ACCESSIBILITY — REDUCED MOTION
    Đặt cuối file để ưu tiên ghi đè animation.
    ============================================================ */
 
@@ -384,7 +418,9 @@
   .animate-agu-dot-bounce,
   .animate-agu-logo-float,
   .animate-agu-bridge-wave,
-  .animate-agu-wing-lift {
+  .animate-agu-wing-lift,
+  .animate-agu-backdrop-in,
+  .animate-agu-drawer-in {
     animation: none !important;
   }
 }

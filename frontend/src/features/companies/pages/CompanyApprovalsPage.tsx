@@ -15,6 +15,10 @@ import { useDebounce } from "@/shared/hooks/useDebounce";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import { cn } from "@/shared/lib/cn";
 import { formatDateTime } from "@/shared/lib/formatDate";
+import {
+  CompanyApprovalMobileCard,
+  CompanyLogoThumbnail,
+} from "../components/CompanyApprovalMobileCard";
 import { CompanyVerificationDetailDrawer } from "../components/CompanyVerificationDetailDrawer";
 import {
   ApproveCompanyDialog,
@@ -151,6 +155,9 @@ export default function CompanyApprovalsPage(): ReactElement {
   };
 
   const items = queueQuery.data?.items ?? [];
+  const queueCompanyIds = Array.from(
+    new Set(items.map((item) => item.company.id)),
+  );
   const meta = queueQuery.data?.meta ?? {
     total: 0,
     page: 1,
@@ -201,7 +208,7 @@ export default function CompanyApprovalsPage(): ReactElement {
           <div
             role="tablist"
             aria-label="Lọc theo trạng thái xét duyệt"
-            className="flex flex-wrap items-center gap-2"
+            className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 md:flex-wrap md:overflow-visible md:pb-0"
           >
             {STATUS_TABS.map((tab) => {
               const isActive = statusFilter === tab.value;
@@ -213,7 +220,7 @@ export default function CompanyApprovalsPage(): ReactElement {
                   aria-selected={isActive}
                   onClick={() => handleStatusTabChange(tab.value)}
                   className={cn(
-                    "rounded-pill border px-3.5 py-1.5 text-small font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                    "shrink-0 whitespace-nowrap rounded-pill border px-3.5 py-1.5 text-small font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
                     isActive
                       ? "border-brand-600 bg-brand-600 text-white"
                       : "border-line bg-subtle text-ink-2 hover:bg-surface hover:text-ink",
@@ -242,7 +249,7 @@ export default function CompanyApprovalsPage(): ReactElement {
             </div>
 
             <div className="flex items-end gap-2">
-              <div className="flex flex-col gap-1.5">
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5 md:flex-none">
                 <label
                   htmlFor="company-verification-sort-by"
                   className="text-caption font-semibold text-ink-2"
@@ -257,7 +264,7 @@ export default function CompanyApprovalsPage(): ReactElement {
                     setSortBy(e.target.value as VerificationQueueSortField);
                     setPage(1);
                   }}
-                  className="h-11 rounded-input border border-line-strong bg-surface px-3 text-body font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="h-11 w-full rounded-input border border-line-strong bg-surface px-3 text-body font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   <option value="createdAt">Ngày gửi yêu cầu</option>
                   <option value="reviewedAt">Ngày xét duyệt</option>
@@ -268,6 +275,7 @@ export default function CompanyApprovalsPage(): ReactElement {
                 type="button"
                 variant="outline"
                 size="md"
+                className="shrink-0"
                 onClick={handleToggleSortOrder}
                 title={
                   sortOrder === "asc"
@@ -328,7 +336,21 @@ export default function CompanyApprovalsPage(): ReactElement {
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            {/* Danh sách thẻ dành riêng cho Mobile (< 768px) */}
+            <div className="space-y-3 bg-canvas/40 p-3.5 md:hidden">
+              {items.map((item) => (
+                <CompanyApprovalMobileCard
+                  key={item.requestId}
+                  item={item}
+                  onViewDetail={setSelectedCompanyId}
+                  onApprove={handleOpenApprove}
+                  onReject={handleOpenReject}
+                />
+              ))}
+            </div>
+
+            {/* Bảng dữ liệu đầy đủ cho Tablet & Desktop (>= 768px) */}
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[780px] border-collapse text-left text-small">
                 <thead>
                   <tr className="border-b border-line bg-subtle/70 text-caption uppercase text-ink-3">
@@ -356,19 +378,10 @@ export default function CompanyApprovalsPage(): ReactElement {
                         {/* Doanh nghiệp */}
                         <td className="px-5 py-3.5 align-top">
                           <div className="flex items-start gap-3">
-                            {item.company.logoUrl ? (
-                              <img
-                                src={item.company.logoUrl}
-                                alt={`Logo ${item.company.name}`}
-                                className="h-10 w-10 shrink-0 rounded-input border border-line object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-input border border-line bg-brand-50 text-body font-bold text-brand-700">
-                                {(item.company.name.trim() || "DN")
-                                  .charAt(0)
-                                  .toUpperCase()}
-                              </div>
-                            )}
+                            <CompanyLogoThumbnail
+                              name={item.company.name}
+                              logoUrl={item.company.logoUrl}
+                            />
 
                             <div className="min-w-0">
                               <button
@@ -460,7 +473,7 @@ export default function CompanyApprovalsPage(): ReactElement {
                               <>
                                 <Button
                                   type="button"
-                                  variant="primary"
+                                  variant="success"
                                   size="sm"
                                   onClick={() =>
                                     handleOpenApprove({
@@ -505,18 +518,19 @@ export default function CompanyApprovalsPage(): ReactElement {
             </div>
 
             {/* Phân trang */}
-            <div className="flex flex-col gap-3 border-t border-line bg-subtle/40 px-5 py-3.5 text-small text-ink-2 md:flex-row md:items-center md:justify-between">
+            <div className="flex flex-col gap-3 border-t border-line bg-subtle/40 px-4 py-3.5 text-small text-ink-2 md:flex-row md:items-center md:justify-between md:px-5">
               <p className="tabular-nums">
                 Hiển thị trang <strong className="text-ink">{meta.page}</strong>{" "}
                 / <strong className="text-ink">{safeTotalPages}</strong> • Tổng{" "}
                 <strong className="text-ink">{meta.total}</strong> yêu cầu
               </p>
 
-              <div className="flex items-center gap-2">
+              <div className="grid grid-cols-2 gap-2 md:flex md:items-center">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="h-10 md:h-9"
                   disabled={meta.page <= 1 || queueQuery.isFetching}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                 >
@@ -528,6 +542,7 @@ export default function CompanyApprovalsPage(): ReactElement {
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="h-10 md:h-9"
                   disabled={
                     meta.page >= safeTotalPages || queueQuery.isFetching
                   }
@@ -545,6 +560,9 @@ export default function CompanyApprovalsPage(): ReactElement {
       {/* Drawer xem chi tiết hồ sơ + lịch sử các lần từ chối cũ */}
       <CompanyVerificationDetailDrawer
         companyId={selectedCompanyId}
+        queueCompanyIds={queueCompanyIds}
+        isModalOpen={Boolean(approveTarget || rejectTarget)}
+        onSelectCompanyId={setSelectedCompanyId}
         onClose={() => setSelectedCompanyId(null)}
         onRequestApprove={handleOpenApprove}
         onRequestReject={handleOpenReject}

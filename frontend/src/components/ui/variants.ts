@@ -9,7 +9,8 @@ export const buttonVariants = cva(
         secondary: "bg-clay-600 text-white shadow-sm hover:opacity-90 active:opacity-100",
         outline: "border border-line-strong bg-transparent text-ink hover:bg-brand-50 hover:border-brand-400 active:bg-brand-100",
         ghost: "bg-transparent text-brand-text hover:bg-brand-50 active:bg-brand-100",
-        danger: "bg-danger-ink text-white shadow-sm hover:opacity-90 active:opacity-100",
+        success: "bg-green-600 text-white shadow-sm hover:bg-green-700 active:bg-green-800",
+        danger: "bg-red-600 text-white shadow-sm hover:bg-red-700 active:bg-red-800",
       },
       size: {
         sm: "h-9 px-3 text-small rounded-button",

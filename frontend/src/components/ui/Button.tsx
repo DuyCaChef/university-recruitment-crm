@@ -14,7 +14,10 @@ const buttonVariants = cva(
         outline:
           "bg-transparent border border-line-strong text-ink hover:border-brand-400 hover:bg-brand-50",
         ghost: "bg-transparent text-brand-600 hover:bg-brand-50",
-        danger: "bg-danger text-surface hover:opacity-95",
+        success:
+          "bg-green-600 text-white hover:bg-green-700 active:bg-green-800 shadow-sm",
+        danger:
+          "bg-red-600 text-white hover:bg-red-700 active:bg-red-800 shadow-sm",
       },
       size: {
         sm: "h-9 px-3 text-small",

@@ -1,6 +1,8 @@
 import type { BadgeProps } from "@/components/ui/Badge";
 import type {
+  CompanyContactSummary,
   CompanyRelationshipStatus,
+  CompanyVerificationDetailResponse,
   DerivedVerificationDisplayState,
   VerificationRequestStatus,
 } from "../types";
@@ -78,3 +80,123 @@ export const RELATIONSHIP_STATUS_LABELS: Record<
   STRATEGIC: "Đối tác chiến lược",
   INACTIVE: "Tạm ngừng hợp tác",
 };
+
+const FREE_EMAIL_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "yahoo.com",
+  "yahoo.com.vn",
+  "outlook.com",
+  "hotmail.com",
+  "live.com",
+  "icloud.com",
+  "me.com",
+  "proton.me",
+  "protonmail.com",
+]);
+
+const GENERIC_COMPANY_PREFIXES = new Set([
+  "cong",
+  "ty",
+  "tnhh",
+  "cp",
+  "co",
+  "phan",
+  "tap",
+  "doan",
+  "mtv",
+]);
+
+/**
+ * Tạo 2 chữ cái viết tắt đại diện cho doanh nghiệp khi chưa có logo
+ * (theo chuẩn DESIGN_SYSTEM.md mục 6.10).
+ */
+export function getCompanyInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "DN";
+
+  const significant = words.filter((word) => {
+    const normalized = word
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/gi, "d")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+    return normalized.length > 0 && !GENERIC_COMPANY_PREFIXES.has(normalized);
+  });
+
+  const source = significant.length > 0 ? significant : words;
+  if (source.length >= 2) {
+    return `${source[0].charAt(0)}${source[1].charAt(0)}`.toUpperCase();
+  }
+  return source[0].slice(0, 2).toUpperCase();
+}
+
+/**
+ * Kiểm tra email thuộc nhóm nhà cung cấp miễn phí hay tên miền riêng của doanh nghiệp.
+ */
+export function isFreeEmailDomain(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const domain = email.trim().toLowerCase().split("@")[1];
+  return Boolean(domain && FREE_EMAIL_DOMAINS.has(domain));
+}
+
+/**
+ * Chuẩn hóa URL ngoài để chỉ cho phép giao thức http/https an toàn.
+ */
+export function getSafeExternalUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+
+  const candidate = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : trimmed.includes(".") && !trimmed.includes(" ")
+      ? `https://${trimmed}`
+      : null;
+  if (!candidate) return null;
+
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+      ? parsed.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface CompanyCompletenessSummary {
+  filledCount: number;
+  totalCount: number;
+  missingLabels: string[];
+}
+
+/**
+ * Đánh giá độ đầy đủ của hồ sơ pháp nhân giúp cán bộ thẩm định rà soát nhanh.
+ */
+export function getCompanyCompleteness(
+  company: CompanyVerificationDetailResponse["company"],
+  primaryContact: CompanyContactSummary | null,
+): CompanyCompletenessSummary {
+  const checks: Array<{ label: string; present: boolean }> = [
+    { label: "Mã số thuế", present: Boolean(company.taxCode?.trim()) },
+    { label: "Email doanh nghiệp", present: Boolean(company.email?.trim()) },
+    { label: "Số điện thoại", present: Boolean(company.phone?.trim()) },
+    { label: "Website", present: Boolean(company.website?.trim()) },
+    { label: "Lĩnh vực", present: Boolean(company.industry?.trim()) },
+    { label: "Quy mô", present: Boolean(company.companySize?.trim()) },
+    { label: "Địa chỉ trụ sở", present: Boolean(company.address?.trim()) },
+    { label: "Người liên hệ", present: Boolean(primaryContact) },
+  ];
+
+  const missingLabels = checks
+    .filter((item) => !item.present)
+    .map((item) => item.label);
+
+  return {
+    filledCount: checks.length - missingLabels.length,
+    totalCount: checks.length,
+    missingLabels,
+  };
+}
