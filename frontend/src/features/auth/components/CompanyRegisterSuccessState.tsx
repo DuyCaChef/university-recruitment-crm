@@ -13,7 +13,6 @@ import {
   Hash,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
 import type { CompanyRegisterResponseData } from "../types";
 
 interface CompanyRegisterSuccessStateProps {
@@ -45,9 +44,7 @@ export const CompanyRegisterSuccessState = ({
         </div>
 
         <div className="space-y-1">
-          <h1 className="text-h1 text-ink">
-            Đăng ký thành công!
-          </h1>
+          <h1 className="text-h1 text-ink">Đăng ký thành công!</h1>
           <p className="text-small text-ink-2 max-w-md mx-auto">
             Hồ sơ pháp nhân và tài khoản tuyển dụng của{" "}
             <span className="font-semibold text-ink">{companyName}</span> đã
@@ -55,19 +52,48 @@ export const CompanyRegisterSuccessState = ({
           </p>
         </div>
 
-        {/* Các huy hiệu trạng thái nghiệp vụ theo DESIGN_SYSTEM.md 3.7 */}
-        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-          <Badge variant="warning" className="gap-1.5 py-1 px-3">
-            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-            Trạng thái: Chờ thẩm định (PENDING)
-          </Badge>
-          <Badge variant="neutral" className="gap-1.5 py-1 px-3">
-            Quan hệ CRM: Đối tác mới (NEW)
-          </Badge>
-          <Badge variant="brand" className="gap-1.5 py-1 px-3">
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            Vai trò: EMPLOYER
-          </Badge>
+        {/* Tóm tắt trạng thái tài khoản */}
+        <div className="grid w-full max-w-2xl grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
+          <div className="flex min-w-0 items-start gap-2.5 rounded-card border border-warning-border bg-warning-bg px-3 py-2.5 text-left">
+            <Clock
+              className="mt-0.5 h-4 w-4 shrink-0 text-warning-ink"
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <span className="block text-caption font-medium text-warning-ink/80">
+                Trạng thái
+              </span>
+              <span className="block text-small font-semibold leading-snug text-warning-ink">
+                Đang chờ thẩm định từ trung tâm Hướng Nghiệp AGU
+              </span>
+            </div>
+          </div>
+
+          <div className="flex min-w-0 items-start gap-2.5 rounded-card border border-line bg-subtle/50 px-3 py-2.5 text-left">
+            <div className="min-w-0">
+              <span className="block text-caption font-medium text-ink-3">
+                Quan hệ CRM
+              </span>
+              <span className="block text-small font-semibold leading-snug text-ink-2">
+                Đối tác mới <span className="font-medium">(NEW)</span>
+              </span>
+            </div>
+          </div>
+
+          <div className="flex min-w-0 items-start gap-2.5 rounded-card border border-brand-200 bg-brand-50 px-3 py-2.5 text-left">
+            <ShieldCheck
+              className="mt-0.5 h-4 w-4 shrink-0 text-brand-700"
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <span className="block text-caption font-medium text-brand-700/80">
+                Vai trò
+              </span>
+              <span className="block text-small font-semibold leading-snug text-brand-800">
+                Employer
+              </span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -76,19 +102,24 @@ export const CompanyRegisterSuccessState = ({
         role="alert"
         className="rounded-card border border-warning-border bg-warning-bg p-4 text-small text-warning-ink flex items-start gap-3"
       >
-        <Clock className="h-5 w-5 shrink-0 text-sand-ink mt-0.5" aria-hidden="true" />
+        <Clock
+          className="h-5 w-5 shrink-0 text-sand-ink mt-0.5"
+          aria-hidden="true"
+        />
         <div className="flex flex-col gap-1">
           <span className="font-bold text-sand-ink">
             Quy định chốt chặn thẩm định (Onboarding Gate)
           </span>
           <p className="text-small text-ink-2">
             Tài khoản hiện tại ở trạng thái{" "}
-            <strong className="text-sand-ink font-semibold">PENDING</strong>.
-            Doanh nghiệp có thể đăng nhập để hoàn thiện hồ sơ, nhưng{" "}
+            <strong className="text-sand-ink font-semibold">
+              CHỜ PHÊ DUYỆT
+            </strong>
+            . Doanh nghiệp có thể đăng nhập để hoàn thiện hồ sơ, nhưng{" "}
             <strong>quyền đăng tin tuyển dụng và tìm kiếm ứng viên</strong> sẽ
             tạm thời bị khóa cho đến khi Trung tâm Hướng nghiệp & HTSV Trường
-            Đại học An Giang kiểm tra thông tin pháp nhân và phê duyệt chính thức
-            (APPROVED).
+            Đại học An Giang kiểm tra thông tin pháp nhân và phê duyệt chính
+            thức.
           </p>
         </div>
       </div>
@@ -102,9 +133,14 @@ export const CompanyRegisterSuccessState = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-small">
           <div className="flex items-start gap-2 bg-surface p-2.5 rounded-input border border-line">
-            <Building2 className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" aria-hidden="true" />
+            <Building2
+              className="h-4 w-4 shrink-0 text-brand-600 mt-0.5"
+              aria-hidden="true"
+            />
             <div className="min-w-0 flex-1">
-              <span className="block text-caption text-ink-3">Doanh nghiệp:</span>
+              <span className="block text-caption text-ink-3">
+                Doanh nghiệp:
+              </span>
               <span className="font-semibold text-ink truncate block">
                 {companyName}
               </span>
@@ -112,9 +148,14 @@ export const CompanyRegisterSuccessState = ({
           </div>
 
           <div className="flex items-start gap-2 bg-surface p-2.5 rounded-input border border-line">
-            <Mail className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" aria-hidden="true" />
+            <Mail
+              className="h-4 w-4 shrink-0 text-brand-600 mt-0.5"
+              aria-hidden="true"
+            />
             <div className="min-w-0 flex-1">
-              <span className="block text-caption text-ink-3">Email đăng nhập:</span>
+              <span className="block text-caption text-ink-3">
+                Email đăng nhập:
+              </span>
               <span className="font-medium text-ink truncate block">
                 {accountEmail}
               </span>
@@ -122,7 +163,10 @@ export const CompanyRegisterSuccessState = ({
           </div>
 
           <div className="flex items-start gap-2 bg-surface p-2.5 rounded-input border border-line">
-            <Hash className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" aria-hidden="true" />
+            <Hash
+              className="h-4 w-4 shrink-0 text-brand-600 mt-0.5"
+              aria-hidden="true"
+            />
             <div className="min-w-0 flex-1">
               <span className="block text-caption text-ink-3">Mã số thuế:</span>
               <span className="text-mono font-mono text-ink">
@@ -132,12 +176,16 @@ export const CompanyRegisterSuccessState = ({
           </div>
 
           <div className="flex items-start gap-2 bg-surface p-2.5 rounded-input border border-line">
-            <UserCheck className="h-4 w-4 shrink-0 text-brand-600 mt-0.5" aria-hidden="true" />
+            <UserCheck
+              className="h-4 w-4 shrink-0 text-brand-600 mt-0.5"
+              aria-hidden="true"
+            />
             <div className="min-w-0 flex-1">
-              <span className="block text-caption text-ink-3">Đại diện chính:</span>
+              <span className="block text-caption text-ink-3">
+                Đại diện chính:
+              </span>
               <span className="font-medium text-ink truncate block">
-                {representativeName}{" "}
-                {position ? `(${position})` : ""}
+                {representativeName} {position ? `(${position})` : ""}
               </span>
             </div>
           </div>
@@ -161,8 +209,8 @@ export const CompanyRegisterSuccessState = ({
           onClick={onGoToLogin}
           className="gap-2 shadow-sm font-semibold"
         >
-          <span>Đăng nhập vào hệ thống ngay</span>
-          <ArrowRight className="h-5 w-5" aria-hidden="true" />
+          <span className="text-white">Đăng nhập vào hệ thống ngay</span>
+          <ArrowRight className="h-5 w-5 text-white" aria-hidden="true" />
         </Button>
 
         <div className="flex items-center justify-center">
