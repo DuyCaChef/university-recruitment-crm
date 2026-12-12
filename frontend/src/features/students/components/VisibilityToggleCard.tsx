@@ -82,9 +82,12 @@ export function VisibilityToggleCard({
           </button>
         </div>
 
-        <div className="mt-4 flex items-center gap-2">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           <h3 className="text-h3 text-ink">Hồ sơ công khai</h3>
-          <Badge variant={visibility ? "success" : "danger"}>
+          <Badge
+            variant={visibility ? "success" : "danger"}
+            className="shrink-0 whitespace-nowrap rounded-lg px-2 py-0.5 text-[11px] leading-tight tracking-normal"
+          >
             {visibility ? "Đang bật" : "Riêng tư"}
           </Badge>
         </div>
