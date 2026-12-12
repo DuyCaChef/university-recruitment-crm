@@ -889,9 +889,10 @@ export class CompanyService {
                   position: true,
                 },
               },
-              _count: {
+              verificationRequests: {
+                orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
                 select: {
-                  verificationRequests: true,
+                  id: true,
                 },
               },
             },
@@ -907,6 +908,14 @@ export class CompanyService {
         );
         const primaryContact = item.company.contacts[0] ?? null;
 
+        const attemptIndex = item.company.verificationRequests.findIndex(
+          (req) => req.id === item.id,
+        );
+        const submissionCount =
+          attemptIndex >= 0
+            ? attemptIndex + 1
+            : item.company.verificationRequests.length || 1;
+
         return {
           requestId: item.id,
           status: item.status,
@@ -915,7 +924,7 @@ export class CompanyService {
           reviewedAt: item.reviewedAt,
           submitter: item.submitter,
           reviewer: item.reviewer,
-          submissionCount: item.company._count.verificationRequests,
+          submissionCount,
           company: {
             id: item.company.id,
             name: item.company.name,

@@ -74,8 +74,12 @@ describe('CompanyService (Module 04 - NFR-CVR-07)', () => {
     };
 
     const mockPrismaService = {
-        $transaction: jest.fn((callback: (tx: typeof mockTx) => Promise<unknown>) =>
-            callback(mockTx),
+        $transaction: jest.fn(
+            (
+                arg:
+                    | ((tx: typeof mockTx) => Promise<unknown>)
+                    | Array<Promise<unknown>>,
+            ) => (Array.isArray(arg) ? Promise.all(arg) : arg(mockTx)),
         ),
         company: {
             findUnique: jest.fn(),
@@ -107,7 +111,11 @@ describe('CompanyService (Module 04 - NFR-CVR-07)', () => {
         jest.clearAllMocks();
 
         mockPrismaService.$transaction.mockImplementation(
-            (callback: (tx: typeof mockTx) => Promise<unknown>) => callback(mockTx),
+            (
+                arg:
+                    | ((tx: typeof mockTx) => Promise<unknown>)
+                    | Array<Promise<unknown>>,
+            ) => (Array.isArray(arg) ? Promise.all(arg) : arg(mockTx)),
         );
 
         const module: TestingModule = await Test.createTestingModule({
@@ -125,7 +133,6 @@ describe('CompanyService (Module 04 - NFR-CVR-07)', () => {
     describe('createCompanyWithInitialContactInTransaction', () => {
         it('tạo request PENDING đầu tiên trong cùng transaction với company và primary contact', async () => {
             const createdCompany = {
-                id: companyId,
                 ...baseCompanyRecord,
             };
             const createdContact = {
@@ -833,6 +840,73 @@ describe('CompanyService (Module 04 - NFR-CVR-07)', () => {
             mockPrismaService.company.findUnique.mockResolvedValue(null);
 
             await expect(service.canCompanyRecruit(companyId)).resolves.toBe(false);
+        });
+    });
+
+    // =========================================================================
+    // 6. REVIEW QUEUE ORDINAL SUBMISSION COUNT (FR-CVR-05)
+    // =========================================================================
+    describe('getVerificationQueue', () => {
+        it('trả về đúng số thứ tự lần gửi (#1, #2) cho từng request của cùng một doanh nghiệp', async () => {
+            mockPrismaService.companyVerificationRequest.count.mockResolvedValue(
+                2,
+            );
+            mockPrismaService.companyVerificationRequest.findMany.mockResolvedValue(
+                [
+                    {
+                        id: 'req-2',
+                        status: VerificationRequestStatus.PENDING,
+                        reason: null,
+                        createdAt: new Date('2026-12-12T11:20:00.000Z'),
+                        reviewedAt: null,
+                        submitter: { id: employerUserId, email: 'cmsoon@gmail.com' },
+                        reviewer: null,
+                        company: {
+                            ...baseCompanyRecord,
+                            logoFile: null,
+                            contacts: [],
+                            verificationRequests: [
+                                { id: 'req-1' },
+                                { id: 'req-2' },
+                            ],
+                        },
+                    },
+                    {
+                        id: 'req-1',
+                        status: VerificationRequestStatus.REJECTED,
+                        reason: 'Công ty không hợp lệ',
+                        createdAt: new Date('2026-12-12T08:00:00.000Z'),
+                        reviewedAt: new Date('2026-12-12T11:18:00.000Z'),
+                        submitter: { id: employerUserId, email: 'cmsoon@gmail.com' },
+                        reviewer: { id: reviewerUserId, email: 'cc@agu.edu.vn' },
+                        company: {
+                            ...baseCompanyRecord,
+                            logoFile: null,
+                            contacts: [],
+                            verificationRequests: [
+                                { id: 'req-1' },
+                                { id: 'req-2' },
+                            ],
+                        },
+                    },
+                ],
+            );
+
+            const result = await service.getVerificationQueue({
+                status: 'ALL',
+                sortBy: 'reviewedAt',
+                sortOrder: 'desc',
+            });
+
+            expect(result.items).toHaveLength(2);
+            expect(result.items[0]).toMatchObject({
+                requestId: 'req-2',
+                submissionCount: 2,
+            });
+            expect(result.items[1]).toMatchObject({
+                requestId: 'req-1',
+                submissionCount: 1,
+            });
         });
     });
 });
