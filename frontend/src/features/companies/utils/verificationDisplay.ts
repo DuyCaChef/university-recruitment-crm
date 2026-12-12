@@ -63,11 +63,27 @@ export const DERIVED_VERIFICATION_UI: Record<
 
 export const REQUEST_STATUS_META: Record<
   VerificationRequestStatus,
-  { label: string; variant: NonNullable<BadgeProps["variant"]> }
+  {
+    label: string;
+    variant: NonNullable<BadgeProps["variant"]>;
+    dotClass: string;
+  }
 > = {
-  PENDING: { label: "Đang chờ duyệt", variant: "warning" },
-  APPROVED: { label: "Đã phê duyệt", variant: "success" },
-  REJECTED: { label: "Bị từ chối", variant: "danger" },
+  PENDING: {
+    label: "Đang chờ duyệt",
+    variant: "warning",
+    dotClass: "bg-warning-border",
+  },
+  APPROVED: {
+    label: "Đã phê duyệt",
+    variant: "success",
+    dotClass: "bg-green-600",
+  },
+  REJECTED: {
+    label: "Bị từ chối",
+    variant: "danger",
+    dotClass: "bg-red-600",
+  },
 };
 
 export const RELATIONSHIP_STATUS_LABELS: Record<

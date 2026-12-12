@@ -313,7 +313,7 @@ export function CompanyVerificationDetailDrawer({
             <div
               role="tablist"
               aria-label="Phân mục chi tiết hồ sơ"
-              className="mt-3.5 inline-flex items-center gap-1 rounded-input border border-line/70 bg-canvas p-1"
+              className="mt-3.5 inline-flex items-center gap-1 rounded-input border border-line bg-canvas p-1"
             >
               <button
                 type="button"

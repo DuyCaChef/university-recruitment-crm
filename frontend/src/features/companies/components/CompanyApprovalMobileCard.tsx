@@ -5,12 +5,14 @@ import {
   Clock,
   Eye,
   Hash,
+  RotateCcw,
   UserCheck,
   XCircle,
 } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
+import { cn } from "@/shared/lib/cn";
 import { formatDateTime } from "@/shared/lib/formatDate";
-import type { VerificationQueueItem } from "../types";
+import type { VerificationQueueItem, VerificationRequestStatus } from "../types";
 import {
   getCompanyInitials,
   REQUEST_STATUS_META,
@@ -45,6 +47,44 @@ export function CompanyLogoThumbnail({
   );
 }
 
+/**
+ * Nhãn trạng thái yêu cầu xét duyệt kèm chấm màu tinh tế (dùng chung cho bảng & thẻ mobile).
+ */
+export function RequestStatusPill({
+  status,
+}: {
+  status: VerificationRequestStatus;
+}): ReactElement {
+  const meta = REQUEST_STATUS_META[status];
+
+  return (
+    <Badge
+      variant={meta.variant}
+      className="whitespace-nowrap px-2.5 py-0.5 font-medium normal-case tracking-normal"
+      icon={
+        <span
+          aria-hidden="true"
+          className={cn("h-1.5 w-1.5 shrink-0 rounded-pill", meta.dotClass)}
+        />
+      }
+    >
+      {meta.label}
+    </Badge>
+  );
+}
+
+/**
+ * Chip báo hiệu hồ sơ được nộp lại sau lần xét duyệt trước.
+ */
+export function ResubmitChip(): ReactElement {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-pill border border-sand/60 bg-sand-100 px-2 py-0.5 text-caption font-semibold text-sand-ink">
+      <RotateCcw className="h-3 w-3" aria-hidden="true" />
+      <span>Nộp lại</span>
+    </span>
+  );
+}
+
 export interface CompanyApprovalMobileCardProps {
   item: VerificationQueueItem;
   onViewDetail: (companyId: string) => void;
@@ -62,13 +102,12 @@ export function CompanyApprovalMobileCard({
   onApprove,
   onReject,
 }: CompanyApprovalMobileCardProps): ReactElement {
-  const statusMeta = REQUEST_STATUS_META[item.status];
   const isPendingRequest = item.status === "PENDING";
   const contact = item.company.primaryContact;
 
   return (
-    <article className="space-y-3 rounded-card border border-line bg-surface p-4 shadow-sm">
-      {/* Header thẻ: Logo, Tên công ty & Badge trạng thái 1 dòng */}
+    <article className="space-y-3 rounded-card border border-line-strong/75 bg-surface p-4 shadow-sm">
+      {/* Header thẻ: Logo, Tên công ty & Badge trạng thái */}
       <div className="flex items-start gap-3">
         <CompanyLogoThumbnail
           name={item.company.name}
@@ -84,12 +123,7 @@ export function CompanyApprovalMobileCard({
             >
               {item.company.name}
             </button>
-            <Badge
-              variant={statusMeta.variant}
-              className="shrink-0 whitespace-nowrap"
-            >
-              {statusMeta.label}
-            </Badge>
+            <RequestStatusPill status={item.status} />
           </div>
 
           <p className="mt-0.5 truncate text-small text-ink-2">
@@ -99,7 +133,7 @@ export function CompanyApprovalMobileCard({
       </div>
 
       {/* Metadata cốt lõi */}
-      <div className="space-y-2 rounded-input border border-line/60 bg-canvas/60 px-3 py-2.5 text-small">
+      <div className="space-y-2 rounded-input border border-line bg-canvas/60 px-3 py-2.5 text-small">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-caption text-ink-3">
             <Hash className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
@@ -132,10 +166,11 @@ export function CompanyApprovalMobileCard({
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-line/50 pt-2">
+        <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
           <span className="inline-flex items-center gap-1.5 text-caption text-ink-3">
             <Clock className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
             <span>Lần gửi #{item.submissionCount}</span>
+            {item.submissionCount > 1 && <ResubmitChip />}
           </span>
           <span className="text-caption font-medium text-ink-2 tabular-nums">
             {formatDateTime(item.submittedAt)}
@@ -144,7 +179,7 @@ export function CompanyApprovalMobileCard({
       </div>
 
       {item.reason && (
-        <div className="flex items-start gap-2 rounded-input border border-danger-border/70 bg-danger-bg/40 px-3 py-2 text-small text-danger-ink">
+        <div className="flex items-start gap-2 rounded-input border border-danger-border bg-danger-bg/40 px-3 py-2 text-small text-danger-ink">
           <AlertCircle
             className="mt-0.5 h-4 w-4 shrink-0"
             aria-hidden="true"

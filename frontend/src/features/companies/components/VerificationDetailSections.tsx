@@ -217,8 +217,8 @@ export function VerificationLegalInfoCard({
   const safeWebsiteUrl = getSafeExternalUrl(company.website);
 
   return (
-    <section className="space-y-4 rounded-card border border-line/70 bg-surface p-4 shadow-sm md:p-5">
-      <div className="flex items-center justify-between gap-2 border-b border-line/60 pb-2.5">
+    <section className="space-y-4 rounded-card border border-line bg-surface p-4 shadow-sm md:p-5">
+      <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
         <div className="flex items-center gap-2">
           <Building2 className="h-4 w-4 text-brand-600" aria-hidden="true" />
           <h3 className="text-caption font-semibold uppercase tracking-wider text-ink-3">
@@ -314,7 +314,7 @@ export function VerificationLegalInfoCard({
         </InfoField>
       </div>
 
-      <div className="border-t border-line/60 pt-3.5">
+      <div className="border-t border-line pt-3.5">
         <InfoField icon={MapPin} label="Địa chỉ trụ sở">
           {company.address ? (
             <span className="font-medium leading-relaxed text-ink">
@@ -327,7 +327,7 @@ export function VerificationLegalInfoCard({
       </div>
 
       {company.description ? (
-        <div className="border-t border-line/60 pt-3.5">
+        <div className="border-t border-line pt-3.5">
           <InfoField icon={FileText} label="Giới thiệu doanh nghiệp">
             <p className="max-w-prose whitespace-pre-line leading-relaxed text-ink-2">
               {company.description}
@@ -354,8 +354,8 @@ export function VerificationContactsCard({
   );
 
   return (
-    <section className="space-y-4 rounded-card border border-line/70 bg-surface p-4 shadow-sm md:p-5">
-      <div className="flex items-center justify-between gap-2 border-b border-line/60 pb-2.5">
+    <section className="space-y-4 rounded-card border border-line bg-surface p-4 shadow-sm md:p-5">
+      <div className="flex items-center justify-between gap-2 border-b border-line pb-2.5">
         <div className="flex items-center gap-2">
           <UserCheck className="h-4 w-4 text-brand-600" aria-hidden="true" />
           <h3 className="text-caption font-semibold uppercase tracking-wider text-ink-3">
@@ -425,7 +425,7 @@ export function VerificationContactsCard({
       )}
 
       {otherContacts.length > 0 && (
-        <div className="space-y-2 border-t border-line/60 pt-3">
+        <div className="space-y-2 border-t border-line pt-3">
           <p className="text-caption font-semibold text-ink-3">
             Đầu mối liên hệ bổ sung
           </p>
@@ -433,7 +433,7 @@ export function VerificationContactsCard({
             {otherContacts.map((contact) => (
               <div
                 key={contact.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-input border border-line/60 bg-canvas/60 px-3 py-2 text-small"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-input border border-line bg-canvas/60 px-3 py-2 text-small"
               >
                 <div className="min-w-0">
                   <p className="font-semibold text-ink">
@@ -486,8 +486,8 @@ export function VerificationHistoryTimeline({
   stats: CompanyVerificationDetailResponse["submissionStats"];
 }): ReactElement {
   return (
-    <section className="space-y-4 rounded-card border border-line/70 bg-surface p-4 shadow-sm md:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/60 pb-2.5">
+    <section className="space-y-4 rounded-card border border-line bg-surface p-4 shadow-sm md:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
         <div className="flex items-center gap-2">
           <History className="h-4 w-4 text-brand-600" aria-hidden="true" />
           <h3 className="text-caption font-semibold uppercase tracking-wider text-ink-3">
@@ -508,7 +508,7 @@ export function VerificationHistoryTimeline({
       </div>
 
       {history.length === 0 ? (
-        <p className="rounded-input border border-line/60 bg-canvas/50 p-4 text-small text-ink-2">
+        <p className="rounded-input border border-line bg-canvas/50 p-4 text-small text-ink-2">
           Doanh nghiệp chưa có lịch sử gửi yêu cầu xét duyệt nào.
         </p>
       ) : (
@@ -544,10 +544,10 @@ export function VerificationHistoryTimeline({
                   className={cn(
                     "rounded-card border p-3.5 text-small",
                     item.status === "REJECTED"
-                      ? "border-danger-border/70 bg-danger-bg/25"
+                      ? "border-danger-border bg-danger-bg/25"
                       : item.status === "PENDING"
-                        ? "border-warning-border/80 bg-warning-bg/30"
-                        : "border-line/70 bg-canvas/40",
+                        ? "border-warning-border bg-warning-bg/30"
+                        : "border-line bg-canvas/40",
                   )}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
