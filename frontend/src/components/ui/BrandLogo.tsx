@@ -61,12 +61,12 @@ const TONE_PALETTES: Record<BrandLogoTone, TonePalette> = {
     subtitleText: "text-ink-2",
   },
   inverse: {
-    pillar: "fill-surface",
+    pillar: "fill-white",
     bridge: "fill-sand",
     dot: "fill-clay-600",
-    titleText: "text-surface",
+    titleText: "text-white",
     accentText: "text-sand",
-    subtitleText: "text-brand-100",
+    subtitleText: "text-white/75",
   },
   mono: {
     pillar: "fill-current",

@@ -45,7 +45,7 @@ export function AppSidebar({
       <aside
         aria-label="Thanh điều hướng bên trái"
         className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-line bg-gradient-to-b from-surface via-surface to-brand-50/40 transition-[width] duration-300 ease-out motion-reduce:transition-none md:flex",
+          "fixed inset-y-0 left-0 z-30 hidden flex-col bg-gradient-to-b from-surface via-surface to-brand-50/40 transition-[width] duration-300 ease-out motion-reduce:transition-none md:flex",
           collapsed
             ? "w-[72px] shadow-sm"
             : "w-64 shadow-lg desktop:shadow-md",
@@ -53,7 +53,7 @@ export function AppSidebar({
       >
         <div
           className={cn(
-            "flex h-16 shrink-0 items-center border-b border-line",
+            "flex h-16 shrink-0 items-center border-b border-r border-white/15 bg-[var(--c-signature-hero-from)]",
             collapsed ? "justify-center px-3" : "px-5",
           )}
         >
@@ -62,6 +62,7 @@ export function AppSidebar({
               size="md"
               subtitle={brandSubtitle}
               title={brandTitle}
+              tone="inverse"
               variant="mark"
             />
           ) : (
@@ -69,73 +70,76 @@ export function AppSidebar({
               size="md"
               subtitle={brandSubtitle}
               title={brandTitle}
+              tone="inverse"
               variant="horizontal"
             />
           )}
         </div>
 
-        <nav
-          className="flex-1 space-y-1 overflow-y-auto px-3 py-5"
-          aria-label="Điều hướng chính"
-        >
-          {!collapsed && !navItems.some((item) => item.section) && (
-            <p className="mb-3 px-3 text-caption font-bold uppercase tracking-[0.16em] text-ink-3">
-              Không gian làm việc
-            </p>
-          )}
-          <NavItemList navItems={navItems} showLabel={!collapsed} />
-        </nav>
-
-        <div
-          className={cn(
-            "border-t border-line/80 p-3",
-            collapsed ? "flex justify-center" : "space-y-3",
-          )}
-        >
-          {!collapsed && (
-            <div className="flex items-center gap-3 rounded-card border border-line/70 bg-canvas/70 p-2.5">
-              {userAvatar ? (
-                <img
-                  src={userAvatar}
-                  alt={userName}
-                  className="h-10 w-10 shrink-0 rounded-pill object-cover ring-2 ring-surface"
-                />
-              ) : (
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill bg-gradient-to-br from-brand-100 to-mist-100 text-body font-bold text-brand-700 ring-2 ring-surface">
-                  {userInitial}
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-small font-bold text-ink">
-                  {userName}
-                </p>
-                <p className="mt-0.5 truncate text-caption text-ink-3">
-                  {roleLabel}
-                </p>
-              </div>
-            </div>
-          )}
+        <div className="flex min-h-0 flex-1 flex-col border-r border-line">
+          <nav
+            className="flex-1 space-y-1 overflow-y-auto px-3 py-5"
+            aria-label="Điều hướng chính"
+          >
+            {!collapsed && !navItems.some((item) => item.section) && (
+              <p className="mb-3 px-3 text-caption font-bold uppercase tracking-[0.16em] text-ink-3">
+                Không gian làm việc
+              </p>
+            )}
+            <NavItemList navItems={navItems} showLabel={!collapsed} />
+          </nav>
 
           <div
             className={cn(
-              "flex items-center",
-              collapsed ? "flex-col gap-2" : "justify-between px-1",
+              "border-t border-line/80 p-3",
+              collapsed ? "flex justify-center" : "space-y-3",
             )}
           >
-            <ThemeToggle
-              variant="ghost"
-              size="sm"
-              className="transition-all duration-200 hover:-translate-y-0.5 hover:bg-brand-50 hover:text-brand-700 focus-visible:ring-2"
-            />
-            <button
-              type="button"
-              onClick={() => void onLogout()}
-              title="Đăng xuất"
-              aria-label="Đăng xuất"
-              className="rounded-button p-2 text-ink-2 transition-all duration-200 hover:-translate-y-0.5 hover:bg-danger-bg hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none"
+            {!collapsed && (
+              <div className="flex items-center gap-3 rounded-card border border-line/70 bg-canvas/70 p-2.5">
+                {userAvatar ? (
+                  <img
+                    src={userAvatar}
+                    alt={userName}
+                    className="h-10 w-10 shrink-0 rounded-pill object-cover ring-2 ring-surface"
+                  />
+                ) : (
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill bg-gradient-to-br from-brand-100 to-mist-100 text-body font-bold text-brand-700 ring-2 ring-surface">
+                    {userInitial}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-small font-bold text-ink">
+                    {userName}
+                  </p>
+                  <p className="mt-0.5 truncate text-caption text-ink-3">
+                    {roleLabel}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div
+              className={cn(
+                "flex items-center",
+                collapsed ? "flex-col gap-2" : "justify-between px-1",
+              )}
             >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-            </button>
+              <ThemeToggle
+                variant="ghost"
+                size="sm"
+                className="transition-all duration-200 hover:-translate-y-0.5 hover:bg-brand-50 hover:text-brand-700 focus-visible:ring-2"
+              />
+              <button
+                type="button"
+                onClick={() => void onLogout()}
+                title="Đăng xuất"
+                aria-label="Đăng xuất"
+                className="rounded-button p-2 text-ink-2 transition-all duration-200 hover:-translate-y-0.5 hover:bg-danger-bg hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
       </aside>

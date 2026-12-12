@@ -1,15 +1,8 @@
 import { useEffect, useState, type ReactElement } from "react";
-import {
-  AlertCircle,
-  AlertTriangle,
-  ArrowRight,
-  Bell,
-  Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
-} from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowRight } from "lucide-react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AppHeader } from "@/layouts/app-navigation/AppHeader";
 import { AppSidebar } from "@/layouts/app-navigation/AppSidebar";
 import { MobileNavigation } from "@/layouts/app-navigation/MobileNavigation";
 import { logout } from "@/features/auth/api/authApi";
@@ -98,13 +91,9 @@ export function AppLayout({
     }
   };
 
-  const matchedNavItem = navItems.find((item) => location.pathname.startsWith(item.to));
   const isVerificationPage =
     location.pathname === "/pending-approval" ||
     location.pathname === "/employer/verification-status";
-  const pageTitle = isVerificationPage
-    ? "Trạng thái xác thực doanh nghiệp"
-    : (matchedNavItem?.label ?? "Trang chủ");
 
   const displayVerificationState = employerCompany?.displayVerificationState ?? null;
   const verificationStatus = employerCompany?.verificationStatus ?? null;
@@ -288,76 +277,20 @@ export function AppLayout({
           sidebarCollapsed ? "desktop:pl-[72px]" : "desktop:pl-64",
         )}
       >
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-surface px-4 md:hidden">
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Mở menu"
-            className="rounded-button p-2 text-ink-2 transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          >
-            <Menu className="h-5 w-5" aria-hidden="true" />
-          </button>
-          <h1 className="text-h2 font-bold text-ink md:text-h1">{pageTitle}</h1>
-          <button
-            type="button"
-            aria-label="Thông báo"
-            className="relative rounded-button p-2 text-ink-2 transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          >
-            <Bell className="h-5 w-5" aria-hidden="true" />
-            <span className="absolute right-2 top-2 h-2 w-2 rounded-pill bg-danger-ink ring-2 ring-surface" />
-          </button>
-        </header>
-
-        <header className="sticky top-0 z-20 hidden h-16 items-center justify-between border-b border-line bg-surface px-6 md:flex">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed((prev) => !prev)}
-              aria-expanded={!sidebarCollapsed}
-              aria-label={
-                sidebarCollapsed
-                  ? "Mở rộng thanh điều hướng"
-                  : "Thu gọn thanh điều hướng"
-              }
-              title={
-                sidebarCollapsed
-                  ? "Mở rộng menu (Ctrl+B)"
-                  : "Thu gọn menu (Ctrl+B)"
-              }
-              className="inline-flex h-9 w-9 items-center justify-center rounded-button border border-line bg-canvas/70 text-ink-2 transition-all duration-150 hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none"
-            >
-              {sidebarCollapsed ? (
-                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-            <div className="h-5 w-px bg-line" aria-hidden="true" />
-            <h1 className="text-h1 text-ink">{pageTitle}</h1>
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              aria-label="Thông báo"
-              className="relative rounded-button p-2 text-ink-2 transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            >
-              <Bell className="h-5 w-5" aria-hidden="true" />
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-pill bg-danger-ink ring-2 ring-surface" />
-            </button>
-            <div className="h-6 w-px bg-line" aria-hidden="true" />
-            {effectiveUserAvatar ? (
-              <img
-                src={effectiveUserAvatar}
-                alt={effectiveUserName}
-                className="h-8 w-8 shrink-0 rounded-pill object-cover"
-              />
-            ) : (
-              <div className="flex h-8 w-8 items-center justify-center rounded-pill bg-brand-100 text-body font-bold text-brand-700">
-                {userInitial}
-              </div>
-            )}
-          </div>
-        </header>
+        <AppHeader
+          pathname={location.pathname}
+          navItems={navItems}
+          role={role}
+          roleLabel={ROLE_LABEL[role]}
+          userName={effectiveUserName}
+          userAvatar={effectiveUserAvatar}
+          userInitial={userInitial}
+          verificationStatus={verificationStatus}
+          sidebarCollapsed={sidebarCollapsed}
+          onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+          onOpenMobileDrawer={() => setDrawerOpen(true)}
+          onLogout={handleLogout}
+        />
 
         <main className="flex-1 p-4 pb-20 md:p-6 md:pb-6 desktop:p-8">
           {renderEmployerVerificationBanner()}

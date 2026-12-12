@@ -42,18 +42,19 @@ export function MobileNavigation({
           drawerOpen ? "flex translate-x-0" : "-translate-x-full",
         )}
       >
-        <div className="flex h-16 items-center justify-between border-b border-line px-5">
+        <div className="agu-signature-hero flex h-14 items-center justify-between border-b border-white/15 px-5">
           <BrandLogo
             size="md"
             subtitle={brandSubtitle}
             title={brandTitle}
+            tone="inverse"
             variant="horizontal"
           />
           <button
             type="button"
             onClick={() => onDrawerOpenChange(false)}
             aria-label="Đóng menu"
-            className="rounded-button p-2 text-ink-2 transition-colors hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="rounded-button p-2 text-white/80 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
