@@ -1,5 +1,13 @@
-import { useState, type ReactElement } from "react";
-import { AlertCircle, AlertTriangle, ArrowRight, Bell, Menu } from "lucide-react";
+import { useEffect, useState, type ReactElement } from "react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowRight,
+  Bell,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from "lucide-react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AppSidebar } from "@/layouts/app-navigation/AppSidebar";
@@ -22,8 +30,21 @@ export function AppLayout({
   userName = "Người dùng",
   userAvatar,
 }: AppLayoutProps) {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "b") {
+        const target = event.target as HTMLElement | null;
+        if (target?.isContentEditable) return;
+        event.preventDefault();
+        setSidebarCollapsed((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -245,7 +266,7 @@ export function AppLayout({
         userAvatar={effectiveUserAvatar}
         userInitial={userInitial}
         collapsed={sidebarCollapsed}
-        onToggleCollapsed={() => setSidebarCollapsed((collapsed) => !collapsed)}
+        onCollapse={() => setSidebarCollapsed(true)}
         onLogout={handleLogout}
       />
 
@@ -288,7 +309,32 @@ export function AppLayout({
         </header>
 
         <header className="sticky top-0 z-20 hidden h-16 items-center justify-between border-b border-line bg-surface px-6 md:flex">
-          <h1 className="text-h1 text-ink">{pageTitle}</h1>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((prev) => !prev)}
+              aria-expanded={!sidebarCollapsed}
+              aria-label={
+                sidebarCollapsed
+                  ? "Mở rộng thanh điều hướng"
+                  : "Thu gọn thanh điều hướng"
+              }
+              title={
+                sidebarCollapsed
+                  ? "Mở rộng menu (Ctrl+B)"
+                  : "Thu gọn menu (Ctrl+B)"
+              }
+              className="inline-flex h-9 w-9 items-center justify-center rounded-button border border-line bg-canvas/70 text-ink-2 transition-all duration-150 hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none"
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+            <div className="h-5 w-px bg-line" aria-hidden="true" />
+            <h1 className="text-h1 text-ink">{pageTitle}</h1>
+          </div>
           <div className="flex items-center gap-3">
             <button
               type="button"
