@@ -46,9 +46,8 @@ export const getAguGoogleSsoUrl = (): string => {
  * Nạp ngữ cảnh người dùng sau khi hoàn tất Google SSO.
  */
 export const getCurrentUser = async (): Promise<CurrentUser> => {
-  const response = await axiosClient.get<ApiResponse<CurrentUser>>(
-    "/auth/current-user",
-  );
+  const response =
+    await axiosClient.get<ApiResponse<CurrentUser>>("/auth/current-user");
   return response.data.data;
 };
 
@@ -65,10 +64,7 @@ export interface ChangePasswordPayload {
 export const changePassword = async (
   payload: ChangePasswordPayload,
 ): Promise<void> => {
-  await axiosClient.post<ApiResponse<null>>(
-    "/auth/change-password",
-    payload,
-  );
+  await axiosClient.post<ApiResponse<null>>("/auth/change-password", payload);
 };
 
 /**
@@ -76,6 +72,38 @@ export const changePassword = async (
  * Endpoint: POST /api/v1/auth/company/register
  * Tạo đồng thời: User (EMPLOYER) + Company (verification_status = PENDING) + Company Contact (is_primary = true)
  */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object";
+}
+
+function unwrapCompanyRegisterResponse(
+  raw: unknown,
+): CompanyRegisterResponseData {
+  let response = raw;
+
+  // Axios giữ response.data nguyên vẹn; gỡ lớp AxiosResponse trước.
+  if (
+    isRecord(response) &&
+    "data" in response &&
+    "headers" in response &&
+    "config" in response
+  ) {
+    response = response.data;
+  }
+
+  // Backend trả envelope { statusCode, message, data }.
+  if (
+    isRecord(response) &&
+    "statusCode" in response &&
+    "message" in response &&
+    "data" in response
+  ) {
+    response = response.data;
+  }
+
+  return response as CompanyRegisterResponseData;
+}
+
 export const registerCompany = async (
   payload: CompanyRegisterRequestPayload,
 ): Promise<CompanyRegisterResponseData> => {
@@ -102,24 +130,10 @@ export const registerCompany = async (
     position: payload.position?.trim() || undefined,
   };
 
-  // Interceptor trong axiosClient đã trả về response.data tại runtime
   const rawResponse: unknown = await axiosClient.post(
     "/auth/company/register",
     cleanPayload,
   );
 
-  // Trường hợp Backend bọc dữ liệu trong envelope { statusCode, message, data: { user, company, contact } }
-  if (
-    rawResponse !== null &&
-    typeof rawResponse === "object" &&
-    "data" in rawResponse &&
-    rawResponse.data !== null &&
-    typeof rawResponse.data === "object" &&
-    "company" in rawResponse.data
-  ) {
-    return rawResponse.data as CompanyRegisterResponseData;
-  }
-
-  // Trường hợp Backend trả trực tiếp { user, company, contact }
-  return rawResponse as CompanyRegisterResponseData;
+  return unwrapCompanyRegisterResponse(rawResponse);
 };

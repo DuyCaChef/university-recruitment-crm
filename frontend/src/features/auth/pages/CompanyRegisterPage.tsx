@@ -83,11 +83,7 @@ export const CompanyRegisterPage = (): ReactElement => {
     confirmPasswordValue,
   );
 
-  const registerMutation = useCompanyRegisterMutation({
-    onSuccess: (data) => {
-      setRegistrationSuccessData(data);
-    },
-  });
+  const registerMutation = useCompanyRegisterMutation();
 
   // Đồng bộ email công ty với email đăng nhập khi bật checkbox
   const handleToggleSameEmail = (
@@ -246,6 +242,31 @@ export const CompanyRegisterPage = (): ReactElement => {
         position: values.representativePosition || undefined,
       },
       {
+        onSuccess: (response) => {
+          setRegistrationSuccessData({
+            ...response,
+            user: {
+              ...response.user,
+              email: response.user?.email || values.accountEmail,
+            },
+            company: {
+              ...response.company,
+              name: response.company?.name || values.companyName,
+              email: response.company?.email || values.companyEmail,
+              taxCode: response.company?.taxCode ?? (values.taxCode || null),
+            },
+            contact: {
+              ...response.contact,
+              fullName: response.contact?.fullName || values.representativeName,
+              email: response.contact?.email || values.accountEmail,
+              phone:
+                response.contact?.phone ?? (values.representativePhone || null),
+              position:
+                response.contact?.position ??
+                (values.representativePosition || null),
+            },
+          });
+        },
         onError: (err) => {
           if (isAxiosError<ApiErrorPayload>(err)) {
             const status = err.response?.status;
