@@ -21,7 +21,7 @@
 
 ### 1.1. Mục đích
 
-Module Company Registration & Verification cho phép doanh nghiệp **tự đăng ký** tài khoản và hồ sơ doanh nghiệp ban đầu, sau đó **gửi yêu cầu xét duyệt** để Career Center `Approve` hoặc `Reject`. Nếu bị `Reject`, doanh nghiệp chỉnh sửa hồ sơ và `Resubmit`.
+Module Company Registration & Verification cho phép doanh nghiệp **tự đăng ký** tài khoản và hồ sơ doanh nghiệp ban đầu; hệ thống tự tạo yêu cầu xét duyệt đầu tiên để Career Center `Approve` hoặc `Reject`. Nếu bị `Reject`, doanh nghiệp chỉnh sửa hồ sơ và `Resubmit`.
 
 Module trả lời câu hỏi nghiệp vụ:
 
@@ -193,8 +193,8 @@ Enum `verification_request_status`: `PENDING`, `APPROVED`, `REJECTED`.
 
 | Sự kiện | `company_verification_requests` | `companies.verification_status` |
 |---|---|---|
-| Register | Chưa có request | `PENDING` |
-| Submit | Tạo request `PENDING` | `PENDING` |
+| Register | Tạo request đầu tiên `PENDING` | `PENDING` |
+| Submit hồ sơ chưa gửi (nếu có) | Tạo request `PENDING` | `PENDING` |
 | Approve | Request → `APPROVED` | → `APPROVED` |
 | Reject | Request → `REJECTED` + `reason` | → `REJECTED` |
 | Resubmit | Tạo request **mới** `PENDING` (request cũ giữ nguyên) | `REJECTED` → `PENDING` |
@@ -248,8 +248,9 @@ Enum `verification_request_status`: `PENDING`, `APPROVED`, `REJECTED`.
 4. Backend validate dữ liệu.
 5. Backend kiểm tra `users.email` chưa tồn tại.
 6. Backend kiểm tra `companies.tax_code` chưa tồn tại (nếu có nhập).
-7. Trong **một transaction nghiệp vụ**: yêu cầu `AuthModule` tạo `users` (password hash, `ACTIVE`) và gán Role Employer → tạo `companies` (`verification_status = PENDING`) → tạo liên kết Employer–Company ban đầu (bản ghi `company_contacts` tối thiểu với `user_id` = user vừa tạo, để thể hiện Ownership) → phát Audit Event `REGISTER_COMPANY`.
-8. Backend trả kết quả; Employer được chuyển tới màn hình Verification Status.
+7. Trong **một transaction nghiệp vụ**: yêu cầu `AuthModule` tạo `users` (password hash, `ACTIVE`) và gán Role Employer → tạo `companies` (`verification_status = PENDING`) → tạo liên kết Employer–Company ban đầu (bản ghi `company_contacts` tối thiểu với `user_id` = user vừa tạo, để thể hiện Ownership) → tạo `company_verification_requests` đầu tiên (`status = PENDING`, `submitted_by` = user vừa tạo).
+8. Sau khi transaction commit, phát Audit Event `REGISTER_COMPANY`.
+9. Backend trả kết quả; Employer được chuyển tới màn hình Verification Status.
 
 ```text
 Employer
@@ -260,7 +261,9 @@ Backend (một transaction)
    ├── user_roles       (EMPLOYER)
    ├── companies        (PENDING)
    ├── Employer–Company link (company_contacts tối thiểu, user_id)
-   └── Audit Event ──► AuditLogModule
+   ├── company_verification_requests (PENDING)
+   └── COMMIT
+        └── Audit Event REGISTER_COMPANY ──► AuditLogModule
 ```
 
 **Alternative / Exception Flow**
@@ -279,7 +282,7 @@ Backend (một transaction)
 - Không yêu cầu OTP/email verification/invitation.
 
 **Acceptance Criteria**
-- Registration hợp lệ tạo đủ User, Company `PENDING` và liên kết Employer–Company ban đầu.
+- Registration hợp lệ tạo User, Company `PENDING`, liên kết Employer–Company ban đầu và đúng một request `PENDING` để xuất hiện trong Review Queue.
 - Email/`tax_code` trùng bị từ chối.
 - Không tạo dữ liệu một phần khi lỗi.
 
@@ -339,6 +342,8 @@ Cho phép Employer cập nhật các trường hồ sơ ban đầu có trong `co
 - Company ở `PENDING`.
 - Company đã có hồ sơ ban đầu (trường tối thiểu — xem 5.4.1).
 - Company chưa có request `PENDING`.
+
+> Đăng ký mới tự tạo request xét duyệt đầu tiên trong transaction. FR-CVR-04 áp dụng cho hồ sơ PENDING chưa gửi (ví dụ dữ liệu cũ/chuyển đổi), không phải bước bắt buộc sau đăng ký mới.
 
 **Main Flow**
 1. Employer mở màn hình Company Verification Status.
@@ -917,7 +922,7 @@ Employer       CompanyModule        Career Center
 
 | Test ID | Scenario | Expected Result |
 |---|---|---|
-| `TC-CVR-01` | Register Company hợp lệ | Tạo User, Company `PENDING`, liên kết Employer–Company ban đầu |
+| `TC-CVR-01` | Register Company hợp lệ | Tạo User, Company `PENDING`, liên kết Employer–Company và request `PENDING`; xuất hiện trong Review Queue |
 | `TC-CVR-02` | Register với email đã tồn tại | `409` |
 | `TC-CVR-03` | Register với `tax_code` đã tồn tại | `409`; không tạo Company |
 | `TC-CVR-04` | Lỗi giữa transaction Register | Rollback, không dữ liệu dở dang |

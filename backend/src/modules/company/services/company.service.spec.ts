@@ -122,6 +122,70 @@ describe('CompanyService (Module 04 - NFR-CVR-07)', () => {
         service = module.get<CompanyService>(CompanyService);
     });
 
+    describe('createCompanyWithInitialContactInTransaction', () => {
+        it('tạo request PENDING đầu tiên trong cùng transaction với company và primary contact', async () => {
+            const createdCompany = {
+                id: companyId,
+                ...baseCompanyRecord,
+            };
+            const createdContact = {
+                id: '55555555-5555-5555-5555-555555555555',
+                companyId,
+                userId: employerUserId,
+                fullName: 'Nguyễn Văn An',
+                email: 'employer@example.com',
+                phone: null,
+                position: null,
+                isPrimary: true,
+                isActive: true,
+                createdAt: new Date(),
+            };
+            const createdRequest = {
+                id: requestId,
+                companyId,
+                status: VerificationRequestStatus.PENDING,
+                reason: null,
+                reviewedBy: null,
+                reviewedAt: null,
+                createdAt: new Date(),
+            };
+            mockTx.company.findUnique.mockResolvedValue(null);
+            mockTx.company.create.mockResolvedValue(createdCompany);
+            mockTx.companyContact.create.mockResolvedValue(createdContact);
+            mockTx.companyVerificationRequest.create.mockResolvedValue(
+                createdRequest,
+            );
+
+            const result =
+                await service.createCompanyWithInitialContactInTransaction(
+                    mockTx as never,
+                    {
+                        userId: employerUserId,
+                        company: {
+                            name: baseCompanyRecord.name,
+                            taxCode: baseCompanyRecord.taxCode,
+                            email: baseCompanyRecord.email,
+                        },
+                        initialContact: {
+                            fullName: createdContact.fullName,
+                            email: createdContact.email,
+                        },
+                    },
+                );
+
+            expect(mockTx.companyVerificationRequest.create).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    data: {
+                        companyId,
+                        submittedBy: employerUserId,
+                        status: VerificationRequestStatus.PENDING,
+                    },
+                }),
+            );
+            expect(result.verificationRequest).toEqual(createdRequest);
+        });
+    });
+
     // =========================================================================
     // 1. OWNERSHIP & DERIVED VERIFICATION STATE (FR-CVR-02, TC-CVR-13, TC-CVR-21)
     // =========================================================================

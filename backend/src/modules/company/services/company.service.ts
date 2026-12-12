@@ -243,8 +243,8 @@ export class CompanyService {
 
   /**
    * Public Contract (Module 04 - TASK-S2-12):
-   * Khởi tạo hồ sơ pháp nhân Doanh nghiệp ở trạng thái PENDING (chưa tạo VerificationRequest)
-   * và liên kết Initial Primary Contact bên trong Database Transaction của Orchestrator.
+   * Khởi tạo hồ sơ pháp nhân PENDING, yêu cầu xét duyệt đầu tiên và Initial Primary Contact
+   * bên trong Database Transaction của Orchestrator.
    */
   async createCompanyWithInitialContactInTransaction(
     tx: Prisma.TransactionClient,
@@ -328,9 +328,28 @@ export class CompanyService {
         },
       });
 
+      const createdVerificationRequest =
+        await tx.companyVerificationRequest.create({
+          data: {
+            companyId: createdCompany.id,
+            submittedBy: input.userId,
+            status: VerificationRequestStatus.PENDING,
+          },
+          select: {
+            id: true,
+            companyId: true,
+            status: true,
+            reason: true,
+            reviewedBy: true,
+            reviewedAt: true,
+            createdAt: true,
+          },
+        });
+
       return {
         company: createdCompany,
         contact: createdContact,
+        verificationRequest: createdVerificationRequest,
       };
     } catch (error: unknown) {
       if (

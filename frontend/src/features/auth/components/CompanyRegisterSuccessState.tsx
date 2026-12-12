@@ -115,7 +115,8 @@ export const CompanyRegisterSuccessState = ({
             <strong className="text-sand-ink font-semibold">
               CHỜ PHÊ DUYỆT
             </strong>
-            . Doanh nghiệp có thể đăng nhập để hoàn thiện hồ sơ, nhưng{" "}
+            . Doanh nghiệp có thể đăng nhập để theo dõi trạng thái thẩm định,
+            nhưng{" "}
             <strong>quyền đăng tin tuyển dụng và tìm kiếm ứng viên</strong> sẽ
             tạm thời bị khóa cho đến khi Trung tâm Hướng nghiệp & HTSV Trường
             Đại học An Giang kiểm tra thông tin pháp nhân và phê duyệt chính
