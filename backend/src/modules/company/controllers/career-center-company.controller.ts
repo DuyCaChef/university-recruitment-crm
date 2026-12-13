@@ -23,23 +23,25 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { CompanyService } from '../services/company.service';
 import { VerifyCompanyDto } from '../dto/verify-company.dto';
 import { QueryCompanyVerificationsDto } from '../dto/query-company-verifications.dto';
+import { QueryCompanyContactsDto } from '../dto/query-company-contacts.dto';
 
-@ApiTags('Career Center - Company Verification')
+@ApiTags('Career Center - Company Verification & Contacts')
 @ApiBearerAuth('JWT-auth')
 @Controller('career-center')
 @Roles('CAREER_CENTER')
 export class CareerCenterCompanyController {
   constructor(private readonly companyService: CompanyService) { }
 
-  //=====================================================================
-  // XÉT DUYỆT HỒ SƠ ĐĂNG KÝ DOANH NGHIỆP
-  //=====================================================================
+  // ===========================================================================
+  // 1. XÉT DUYỆT HỒ SƠ ĐĂNG KÝ DOANH NGHIỆP (CAREER CENTER)
+  // ===========================================================================
+
+  // Endpoint lấy danh sách hàng đợi yêu cầu xét duyệt doanh nghiệp (phân trang, lọc & tìm kiếm)
   @Get('company-verifications')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('COMPANY_VERIFY_REVIEW')
   @ApiOperation({
-    summary:
-      'Danh sách hàng đợi yêu cầu xét duyệt doanh nghiệp (FR-CVR-05)',
+    summary: 'Danh sách hàng đợi yêu cầu xét duyệt doanh nghiệp',
     description:
       'Hỗ trợ phân trang, lọc theo trạng thái (mặc định PENDING), tìm kiếm theo tên/MST/email và sắp xếp theo createdAt hoặc reviewedAt.',
   })
@@ -57,16 +59,24 @@ export class CareerCenterCompanyController {
     };
   }
 
+  // Endpoint xem chi tiết yêu cầu xét duyệt doanh nghiệp theo mã request (requestId)
   @Get('company-verifications/:requestId')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('COMPANY_VERIFY_REVIEW')
   @ApiOperation({
-    summary:
-      'Xem chi tiết yêu cầu xét duyệt doanh nghiệp theo mã request (FR-CVR-05)',
+    summary: 'Xem chi tiết yêu cầu xét duyệt doanh nghiệp theo mã request',
   })
   @ApiParam({
     name: 'requestId',
     description: 'Mã định danh UUID của bản ghi yêu cầu xét duyệt',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Lấy chi tiết yêu cầu xét duyệt doanh nghiệp thành công.',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Không tìm thấy yêu cầu xét duyệt.',
   })
   async getVerificationDetailByRequest(
     @Param('requestId', new ParseUUIDPipe({ version: '4' })) requestId: string,
@@ -81,16 +91,25 @@ export class CareerCenterCompanyController {
     };
   }
 
+  // Endpoint xem chi tiết hồ sơ xét duyệt và lịch sử thẩm định theo mã doanh nghiệp (companyId)
   @Get('companies/:id/verification-detail')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('COMPANY_VERIFY_REVIEW')
   @ApiOperation({
     summary:
-      'Xem chi tiết hồ sơ xét duyệt và lịch sử thẩm định theo mã doanh nghiệp (FR-CVR-05)',
+      'Xem chi tiết hồ sơ xét duyệt và lịch sử thẩm định theo mã doanh nghiệp',
   })
   @ApiParam({
     name: 'id',
     description: 'Mã định danh UUID của doanh nghiệp',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Lấy chi tiết hồ sơ xét duyệt doanh nghiệp thành công.',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Không tìm thấy doanh nghiệp.',
   })
   async getVerificationDetailByCompany(
     @Param('id', new ParseUUIDPipe({ version: '4' })) companyId: string,
@@ -105,6 +124,7 @@ export class CareerCenterCompanyController {
     };
   }
 
+  // Endpoint phê duyệt (APPROVED) hoặc từ chối (REJECTED) hồ sơ đăng ký doanh nghiệp
   @Patch('companies/:id/verify')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('COMPANY_VERIFY_REVIEW')
@@ -153,6 +173,89 @@ export class CareerCenterCompanyController {
         dto.status === 'APPROVED'
           ? 'Phê duyệt hồ sơ doanh nghiệp thành công.'
           : 'Từ chối hồ sơ doanh nghiệp thành công.',
+      data,
+    };
+  }
+
+  // ===========================================================================
+  // 2. XEM DANH BẠ NGƯỜI LIÊN HỆ DOANH NGHIỆP (CHỈ ĐỌC - COMPANY 360°)
+  // ===========================================================================
+
+  // Endpoint xem danh sách người liên hệ của một doanh nghiệp (chỉ đọc)
+  @Get('companies/:id/contacts')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('COMPANY_CRM_MANAGE')
+  @ApiOperation({
+    summary: 'Career Center xem danh sách người liên hệ của doanh nghiệp',
+    description:
+      'Chỉ đọc (read-only) phục vụ màn hình hồ sơ đối tác Company 360°.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Mã định danh UUID của doanh nghiệp',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Lấy danh sách người liên hệ doanh nghiệp thành công.',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Không tìm thấy doanh nghiệp.',
+  })
+  async getCompanyContactsForCareerCenter(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) companyId: string,
+    @Query() query: QueryCompanyContactsDto,
+  ) {
+    const data = await this.companyService.getCompanyContactsForCareerCenter(
+      companyId,
+      query,
+    );
+
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Lấy danh sách người liên hệ doanh nghiệp thành công.',
+      data,
+    };
+  }
+
+  // Endpoint xem chi tiết một người liên hệ của doanh nghiệp (chỉ đọc)
+  @Get('companies/:id/contacts/:contactId')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('COMPANY_CRM_MANAGE')
+  @ApiOperation({
+    summary: 'Career Center xem chi tiết một người liên hệ của doanh nghiệp',
+    description:
+      'Chỉ đọc (read-only) phục vụ màn hình hồ sơ đối tác Company 360°.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Mã định danh UUID của doanh nghiệp',
+  })
+  @ApiParam({
+    name: 'contactId',
+    description: 'Mã định danh UUID của người liên hệ',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Lấy thông tin chi tiết người liên hệ thành công.',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Không tìm thấy người liên hệ thuộc doanh nghiệp này.',
+  })
+  async getCompanyContactDetailForCareerCenter(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) companyId: string,
+    @Param('contactId', new ParseUUIDPipe({ version: '4' })) contactId: string,
+  ) {
+    const data =
+      await this.companyService.getCompanyContactDetailForCareerCenter(
+        companyId,
+        contactId,
+      );
+
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Lấy thông tin chi tiết người liên hệ thành công.',
       data,
     };
   }

@@ -279,8 +279,8 @@ enum CompanyVerificationStatus {
 enum CompanyRelationshipStatus {
   NEW
   POTENTIAL
-  ACTIVE_PARTNER
-  STRATEGIC
+  ACTIVE
+  PARTNER
   INACTIVE
 
   @@map("company_relationship_status")

@@ -22,11 +22,18 @@ import { StorageService } from '../../../infrastructure/storage/storage.service'
 import { VerifyCompanyDto } from '../dto/verify-company.dto';
 import { UpdateCompanyProfileDto } from '../dto/update-company-profile.dto';
 import { QueryCompanyVerificationsDto } from '../dto/query-company-verifications.dto';
+import { CreateCompanyContactDto } from '../dto/create-company-contact.dto';
+import { UpdateCompanyContactDto } from '../dto/update-company-contact.dto';
+import { QueryCompanyContactsDto } from '../dto/query-company-contacts.dto';
 import { NotificationService } from '../../notification/services/notification.service';
 import {
   LOGO_MIME_TO_EXT,
   type AllowedLogoMimeType,
 } from '../pipes/company-logo-validation.pipe';
+
+// =====================================================================
+// INTERFACES, TYPES & CONSTANTS
+// =====================================================================
 
 export interface CreateCompanyWithInitialContactInput {
   userId: string;
@@ -78,6 +85,24 @@ const DERIVED_VERIFICATION_LABELS: Record<
   SUSPENDED: 'Tạm ngưng',
 };
 
+const COMPANY_CONTACT_SELECT = {
+  id: true,
+  companyId: true,
+  userId: true,
+  fullName: true,
+  email: true,
+  phone: true,
+  position: true,
+  isPrimary: true,
+  isActive: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.CompanyContactSelect;
+
+type CompanyContactRecord = Prisma.CompanyContactGetPayload<{
+  select: typeof COMPANY_CONTACT_SELECT;
+}>;
+
 type PrismaClientOrTx = PrismaService | Prisma.TransactionClient;
 
 @Injectable()
@@ -90,159 +115,12 @@ export class CompanyService {
     private readonly notificationService: NotificationService,
   ) { }
 
-  /**
-   * Helper nội bộ: Sinh Presigned URL tạm thời (1 giờ) cho logo từ bucket MinIO private.
-   * Không bao giờ để lộ storageKey ra ngoài response.
-   */
-  private async resolveLogoUrl(
-    storageKey?: string | null,
-  ): Promise<string | null> {
-    if (!storageKey) return null;
-    try {
-      const bucket = process.env.MINIO_DEFAULT_BUCKET || 'agu-crm-storage';
-      return await this.storageService.getFileUrl(bucket, storageKey, 3600);
-    } catch (error) {
-      this.logger.warn(
-        `Không thể tạo Presigned URL cho logo doanh nghiệp [${storageKey}]:`,
-        error,
-      );
-      return null;
-    }
-  }
+  // =====================================================================
+  // 1. PUBLIC CONTRACTS LIÊN MODULE (AUTH ORCHESTRATOR & JOB POLICY)
+  // =====================================================================
 
   /**
-   * Helper nội bộ: Xác định Company thuộc quyền sở hữu của Employer hiện tại (Ownership Check).
-   */
-  private async resolveOwnedCompanyOrThrow(userId: string) {
-    const contact = await this.prisma.companyContact.findFirst({
-      where: {
-        userId,
-        isActive: true,
-      },
-      select: {
-        id: true,
-        companyId: true,
-        isPrimary: true,
-        company: {
-          select: {
-            id: true,
-            name: true,
-            taxCode: true,
-            email: true,
-            phone: true,
-            website: true,
-            address: true,
-            industry: true,
-            companySize: true,
-            description: true,
-            logoFileId: true,
-            logoFile: {
-              select: {
-                id: true,
-                originalName: true,
-                storageKey: true,
-                mimeType: true,
-                sizeBytes: true,
-              },
-            },
-            verificationStatus: true,
-            relationshipStatus: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        },
-      },
-    });
-
-    if (!contact || !contact.company) {
-      throw new ForbiddenException(
-        'Tài khoản của bạn chưa được liên kết với hồ sơ doanh nghiệp hợp lệ.',
-      );
-    }
-
-    return contact.company;
-  }
-
-  /**
-   * Helper nội bộ: Kiểm tra hồ sơ có được phép chỉnh sửa hay không (FR-CVR-03 & OQ-03).
-   * Nhất quán 100% với `canEditProfile`: chỉ cho phép sửa khi PENDING (chưa có request PENDING) hoặc REJECTED.
-   * Hỗ trợ chạy cả ngoài transaction (pre-check) lẫn bên trong transaction sau khi khóa hàng FOR UPDATE.
-   */
-  private async ensureCompanyProfileEditable(
-    db: PrismaClientOrTx,
-    companyId: string,
-  ): Promise<void> {
-    const company = await db.company.findUniqueOrThrow({
-      where: { id: companyId },
-      select: {
-        id: true,
-        verificationStatus: true,
-      },
-    });
-
-    if (company.verificationStatus === CompanyVerificationStatus.APPROVED) {
-      throw new ConflictException(
-        'Hồ sơ doanh nghiệp đã được xác minh (APPROVED), không thể chỉnh sửa qua luồng tiền thẩm định.',
-      );
-    }
-
-    if (company.verificationStatus === CompanyVerificationStatus.SUSPENDED) {
-      throw new ConflictException(
-        'Hồ sơ doanh nghiệp đang tạm ngưng hoạt động, không thể chỉnh sửa.',
-      );
-    }
-
-    if (company.verificationStatus === CompanyVerificationStatus.PENDING) {
-      const activePendingRequest =
-        await db.companyVerificationRequest.findFirst({
-          where: {
-            companyId: company.id,
-            status: VerificationRequestStatus.PENDING,
-          },
-          select: { id: true },
-        });
-
-      if (activePendingRequest) {
-        throw new ConflictException(
-          'Hồ sơ đang trong quá trình Career Center thẩm định, không thể chỉnh sửa cho đến khi có kết quả xét duyệt.',
-        );
-      }
-    }
-  }
-
-  /**
-   * Helper nội bộ: Suy diễn trạng thái hiển thị dẫn xuất theo SRS Module 04 (Mục 4.4).
-   */
-  private computeDerivedDisplayState(
-    verificationStatus: CompanyVerificationStatus,
-    hasPendingRequest: boolean,
-  ): {
-    displayVerificationState: DerivedVerificationDisplayState;
-    displayVerificationLabel: string;
-  } {
-    let displayVerificationState: DerivedVerificationDisplayState;
-
-    if (verificationStatus === CompanyVerificationStatus.PENDING) {
-      displayVerificationState = hasPendingRequest
-        ? 'PENDING_REVIEW'
-        : 'NOT_SUBMITTED';
-    } else if (verificationStatus === CompanyVerificationStatus.REJECTED) {
-      displayVerificationState = 'REJECTED';
-    } else if (verificationStatus === CompanyVerificationStatus.APPROVED) {
-      displayVerificationState = 'APPROVED';
-    } else {
-      displayVerificationState = 'SUSPENDED';
-    }
-
-    return {
-      displayVerificationState,
-      displayVerificationLabel:
-        DERIVED_VERIFICATION_LABELS[displayVerificationState],
-    };
-  }
-
-  /**
-   * Public Contract (Module 04 - TASK-S2-12):
+   * Public Contract (Module 04):
    * Khởi tạo hồ sơ pháp nhân PENDING, yêu cầu xét duyệt đầu tiên và Initial Primary Contact
    * bên trong Database Transaction của Orchestrator.
    */
@@ -352,10 +230,7 @@ export class CompanyService {
         verificationRequest: createdVerificationRequest,
       };
     } catch (error: unknown) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
+      if (this.isPrismaUniqueConstraintError(error)) {
         throw new ConflictException({
           message:
             'Mã số thuế hoặc tài khoản đại diện đã tồn tại trong danh bạ doanh nghiệp.',
@@ -367,7 +242,24 @@ export class CompanyService {
   }
 
   /**
-   * FR-CVR-02: Employer xem hồ sơ doanh nghiệp, trạng thái dẫn xuất và lịch sử xét duyệt.
+   * Public Policy Contract (Module 04):
+   * Kiểm tra doanh nghiệp đã được duyệt APPROVED hay chưa (dùng cho Module 06 Job).
+   */
+  async canCompanyRecruit(companyId: string): Promise<boolean> {
+    const company = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: { verificationStatus: true },
+    });
+
+    return company?.verificationStatus === CompanyVerificationStatus.APPROVED;
+  }
+
+  // =====================================================================
+  // 2. MODULE 04: LUỒNG EMPLOYER (HỒ SƠ PHÁP NHÂN, LOGO & XÉT DUYỆT)
+  // =====================================================================
+
+  /**
+   * Employer xem hồ sơ doanh nghiệp, trạng thái dẫn xuất và lịch sử xét duyệt.
    */
   async getMyCompanyProfileAndVerification(userId: string) {
     const company = await this.resolveOwnedCompanyOrThrow(userId);
@@ -438,9 +330,8 @@ export class CompanyService {
   }
 
   /**
-   * FR-CVR-03: Employer chỉnh sửa hồ sơ ban đầu trước khi gửi duyệt hoặc sau khi bị REJECTED.
-   * - Khóa hàng mức dòng (FOR UPDATE) trong transaction để tránh xung đột với Submit đồng thời.
-   * - Kiểm tra quyền sở hữu `logoFileId` thuộc về `context.userId`.
+   * Employer chỉnh sửa hồ sơ ban đầu trước khi gửi duyệt hoặc sau khi bị REJECTED.
+   * Khóa dòng bản ghi công ty (FOR UPDATE) trong transaction để tránh xung đột với Submit đồng thời.
    */
   async updateMyCompanyProfile(
     context: EmployerActionContext,
@@ -515,10 +406,7 @@ export class CompanyService {
         });
       });
     } catch (error: unknown) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
+      if (this.isPrismaUniqueConstraintError(error)) {
         throw new ConflictException({
           message:
             'Mã số thuế này đã được đăng ký bởi một doanh nghiệp khác trong hệ thống.',
@@ -532,8 +420,8 @@ export class CompanyService {
   }
 
   /**
-   * FR-CVR-03 & SEC-CVR-05: Employer tải lên logo doanh nghiệp lên MinIO (bucket private)
-   * và cập nhật `companies.logo_file_id` kèm khóa FOR UPDATE + cơ chế dọn file cũ / bù trừ lỗi.
+   * Employer tải lên logo doanh nghiệp lên MinIO (bucket private) và cập nhật `companies.logo_file_id`
+   * kèm khóa FOR UPDATE, dọn tệp logo cũ và cơ chế bù trừ xóa tệp tạm nếu giao dịch DB thất bại.
    */
   async uploadCompanyLogo(
     context: EmployerActionContext,
@@ -651,7 +539,7 @@ export class CompanyService {
         },
       };
     } catch (error) {
-      // Cơ chế bù trừ (Compensating Cleanup) xóa tệp mồ côi trên MinIO nếu DB thất bại hoặc dính race condition
+      // Cơ chế bù trừ (Compensating Cleanup) xóa tệp mồ côi trên MinIO nếu DB thất bại
       this.logger.warn(
         `Giao dịch lưu logo thất bại, tiến hành cleanup tệp tạm trên MinIO [${storageKey}]`,
       );
@@ -672,8 +560,7 @@ export class CompanyService {
   }
 
   /**
-   * FR-CVR-04 (Submit) & FR-CVR-08 (Resubmit):
-   * Employer gửi yêu cầu xét duyệt hồ sơ doanh nghiệp tới Career Center.
+   * Employer gửi yêu cầu xét duyệt (Submit) hoặc gửi lại (Resubmit) hồ sơ doanh nghiệp tới Career Center.
    */
   async submitOrResubmitVerificationRequest(context: EmployerActionContext) {
     const ownedCompany = await this.resolveOwnedCompanyOrThrow(context.userId);
@@ -802,8 +689,11 @@ export class CompanyService {
     };
   }
 
+  // =====================================================================
+  // 3. MODULE 04: LUỒNG CAREER CENTER (HÀNG ĐỢI & THẨM ĐỊNH DOANH NGHIỆP)
+  // =====================================================================
+
   /**
-   * FR-CVR-05 (Review Queue):
    * Career Center xem hàng đợi yêu cầu xét duyệt doanh nghiệp có phân trang, lọc & sắp xếp whitelist.
    */
   async getVerificationQueue(query: QueryCompanyVerificationsDto) {
@@ -954,7 +844,7 @@ export class CompanyService {
   }
 
   /**
-   * FR-CVR-05 (Chi tiết hồ sơ xét duyệt theo requestId):
+   * Xem chi tiết hồ sơ xét duyệt doanh nghiệp theo mã yêu cầu (requestId).
    */
   async getVerificationDetailByRequestId(requestId: string) {
     const request = await this.prisma.companyVerificationRequest.findUnique({
@@ -975,7 +865,7 @@ export class CompanyService {
   }
 
   /**
-   * FR-CVR-05 (Chi tiết hồ sơ xét duyệt theo companyId):
+   * Xem chi tiết hồ sơ xét duyệt doanh nghiệp theo mã doanh nghiệp (companyId).
    */
   async getVerificationDetailByCompanyId(
     companyId: string,
@@ -1113,7 +1003,7 @@ export class CompanyService {
   }
 
   /**
-   * Public Contract (Module 04 - TASK-S2-13, FR-CVR-06 & FR-CVR-07):
+   * Public Contract (Module 04):
    * Career Center phê duyệt (APPROVED) hoặc từ chối (REJECTED) hồ sơ doanh nghiệp.
    */
   async verifyCompany(context: VerifyCompanyContext, dto: VerifyCompanyDto) {
@@ -1277,8 +1167,7 @@ export class CompanyService {
       };
     });
 
-    // 4. Phát sự kiện thông báo In-app tới đại diện doanh nghiệp (FR-CVR-10 & BR-NOT-12)
-    // Thực thi sau khi transaction đã commit; cô lập lỗi để không làm hỏng kết quả xét duyệt.
+    // Phát sự kiện thông báo In-app tới đại diện doanh nghiệp sau khi transaction commit
     try {
       const activeContacts = await this.prisma.companyContact.findMany({
         where: {
@@ -1342,16 +1231,761 @@ export class CompanyService {
     };
   }
 
+  // =====================================================================
+  // 4. MODULE 05: LUỒNG EMPLOYER — QUẢN LÝ DANH BẠ LIÊN HỆ DOANH NGHIỆP
+  // =====================================================================
+
   /**
-   * Public Policy Contract (Module 04 - FR-CVR-09):
-   * Kiểm tra doanh nghiệp đã được duyệt APPROVED hay chưa (dùng cho Module 06 Job).
+   * Employer xem danh sách người liên hệ thuộc doanh nghiệp của mình.
    */
-  async canCompanyRecruit(companyId: string): Promise<boolean> {
-    const company = await this.prisma.company.findUnique({
-      where: { id: companyId },
-      select: { verificationStatus: true },
+  async getMyCompanyContacts(userId: string, query: QueryCompanyContactsDto) {
+    const ownedCompany = await this.resolveOwnedCompanyOrThrow(userId);
+    return this.queryContactsByCompanyId(ownedCompany.id, query);
+  }
+
+  /**
+   * Employer xem chi tiết 01 người liên hệ thuộc doanh nghiệp của mình.
+   */
+  async getMyCompanyContactDetail(userId: string, contactId: string) {
+    const ownedCompany = await this.resolveOwnedCompanyOrThrow(userId);
+
+    const contact = await this.prisma.companyContact.findFirst({
+      where: {
+        id: contactId,
+        companyId: ownedCompany.id,
+      },
+      select: COMPANY_CONTACT_SELECT,
     });
 
-    return company?.verificationStatus === CompanyVerificationStatus.APPROVED;
+    if (!contact) {
+      throw new NotFoundException(
+        `Không tìm thấy người liên hệ với mã định danh ${contactId} trong danh bạ doanh nghiệp.`,
+      );
+    }
+
+    return this.mapCompanyContactResponse(contact);
+  }
+
+  /**
+   * Employer tạo mới người liên hệ CRM thuộc doanh nghiệp của mình (userId = null).
+   * - Nếu isPrimary = true (hoặc công ty chưa có Primary Contact hoạt động),
+   *   tự động chuyển Primary Contact cũ sang isPrimary = false trong cùng Transaction.
+   */
+  async createMyCompanyContact(
+    context: EmployerActionContext,
+    dto: CreateCompanyContactDto,
+  ) {
+    const ownedCompany = await this.resolveOwnedCompanyOrThrow(context.userId);
+    this.ensureCompanyNotSuspended(ownedCompany.verificationStatus);
+
+    const normalizedFullName = dto.fullName.trim();
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const normalizedPhone = dto.phone ?? null;
+    const normalizedPosition = dto.position ?? null;
+
+    try {
+      const created = await this.prisma.$transaction(async (tx) => {
+        // Khóa mức dòng bản ghi doanh nghiệp để tuần tự hóa thao tác trên Primary Contact
+        await tx.$queryRaw`SELECT id FROM public.companies WHERE id = ${ownedCompany.id}::uuid FOR UPDATE`;
+
+        const currentPrimary = await tx.companyContact.findFirst({
+          where: {
+            companyId: ownedCompany.id,
+            isActive: true,
+            isPrimary: true,
+          },
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+          },
+        });
+
+        const shouldBePrimary = dto.isPrimary === true || !currentPrimary;
+
+        if (shouldBePrimary) {
+          await tx.companyContact.updateMany({
+            where: {
+              companyId: ownedCompany.id,
+              isPrimary: true,
+            },
+            data: {
+              isPrimary: false,
+            },
+          });
+        }
+
+        const newContact = await tx.companyContact.create({
+          data: {
+            companyId: ownedCompany.id,
+            userId: null,
+            fullName: normalizedFullName,
+            email: normalizedEmail,
+            phone: normalizedPhone,
+            position: normalizedPosition,
+            isPrimary: shouldBePrimary,
+            isActive: true,
+          },
+          select: COMPANY_CONTACT_SELECT,
+        });
+
+        await tx.activityLog.create({
+          data: {
+            actorUserId: context.userId,
+            action: 'CREATE_COMPANY_CONTACT',
+            resourceType: 'COMPANY_CONTACT',
+            resourceId: newContact.id,
+            oldValues:
+              shouldBePrimary && currentPrimary
+                ? {
+                  previousPrimaryContactId: currentPrimary.id,
+                  previousPrimaryFullName: currentPrimary.fullName,
+                }
+                : undefined,
+            newValues: {
+              companyId: ownedCompany.id,
+              fullName: newContact.fullName,
+              email: newContact.email,
+              phone: newContact.phone,
+              position: newContact.position,
+              isPrimary: newContact.isPrimary,
+              isActive: newContact.isActive,
+            },
+            ipAddress: context.ipAddress ? context.ipAddress.slice(0, 45) : null,
+          },
+        });
+
+        return newContact;
+      });
+
+      return this.mapCompanyContactResponse(created);
+    } catch (error: unknown) {
+      if (this.isPrismaUniqueConstraintError(error)) {
+        throw new ConflictException(
+          'Xung đột đồng thời khi thiết lập người liên hệ chính (Primary Contact). Vui lòng thử lại.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Employer cập nhật thông tin người liên hệ thuộc doanh nghiệp của mình.
+   * - Nếu isPrimary = true: chuyển Primary Contact cũ thành false trong cùng Transaction.
+   * - Chặn tự hạ quyền isPrimary = false trực tiếp trên Primary Contact hiện tại.
+   */
+  async updateMyCompanyContact(
+    context: EmployerActionContext,
+    contactId: string,
+    dto: UpdateCompanyContactDto,
+  ) {
+    const ownedCompany = await this.resolveOwnedCompanyOrThrow(context.userId);
+    this.ensureCompanyNotSuspended(ownedCompany.verificationStatus);
+
+    try {
+      const updated = await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM public.companies WHERE id = ${ownedCompany.id}::uuid FOR UPDATE`;
+
+        const targetContact = await tx.companyContact.findFirst({
+          where: {
+            id: contactId,
+            companyId: ownedCompany.id,
+          },
+          select: COMPANY_CONTACT_SELECT,
+        });
+
+        if (!targetContact) {
+          throw new NotFoundException(
+            `Không tìm thấy người liên hệ với mã định danh ${contactId} trong danh bạ doanh nghiệp.`,
+          );
+        }
+
+        if (!targetContact.isActive) {
+          throw new BadRequestException(
+            'Không thể chỉnh sửa người liên hệ đã ngừng hoạt động.',
+          );
+        }
+
+        if (dto.isPrimary === false && targetContact.isPrimary) {
+          throw new BadRequestException(
+            'Không thể bỏ vai trò người liên hệ chính trực tiếp. Vui lòng chọn một người liên hệ đang hoạt động khác làm Primary Contact.',
+          );
+        }
+
+        let previousPrimaryId: string | null = null;
+
+        if (dto.isPrimary === true && !targetContact.isPrimary) {
+          const previousPrimary = await tx.companyContact.findFirst({
+            where: {
+              companyId: ownedCompany.id,
+              isPrimary: true,
+              id: { not: targetContact.id },
+            },
+            select: { id: true },
+          });
+
+          previousPrimaryId = previousPrimary?.id ?? null;
+
+          await tx.companyContact.updateMany({
+            where: {
+              companyId: ownedCompany.id,
+              isPrimary: true,
+              id: { not: targetContact.id },
+            },
+            data: {
+              isPrimary: false,
+            },
+          });
+        }
+
+        const savedContact = await tx.companyContact.update({
+          where: { id: targetContact.id },
+          data: {
+            ...(dto.fullName !== undefined
+              ? { fullName: dto.fullName.trim() }
+              : {}),
+            ...(dto.email !== undefined
+              ? { email: dto.email.trim().toLowerCase() }
+              : {}),
+            ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+            ...(dto.position !== undefined ? { position: dto.position } : {}),
+            ...(dto.isPrimary === true ? { isPrimary: true } : {}),
+          },
+          select: COMPANY_CONTACT_SELECT,
+        });
+
+        await tx.activityLog.create({
+          data: {
+            actorUserId: context.userId,
+            action: 'UPDATE_COMPANY_CONTACT',
+            resourceType: 'COMPANY_CONTACT',
+            resourceId: savedContact.id,
+            oldValues: {
+              fullName: targetContact.fullName,
+              email: targetContact.email,
+              phone: targetContact.phone,
+              position: targetContact.position,
+              isPrimary: targetContact.isPrimary,
+              ...(previousPrimaryId
+                ? { previousPrimaryContactId: previousPrimaryId }
+                : {}),
+            },
+            newValues: {
+              fullName: savedContact.fullName,
+              email: savedContact.email,
+              phone: savedContact.phone,
+              position: savedContact.position,
+              isPrimary: savedContact.isPrimary,
+            },
+            ipAddress: context.ipAddress ? context.ipAddress.slice(0, 45) : null,
+          },
+        });
+
+        return savedContact;
+      });
+
+      return this.mapCompanyContactResponse(updated);
+    } catch (error: unknown) {
+      if (this.isPrismaUniqueConstraintError(error)) {
+        throw new ConflictException(
+          'Xung đột đồng thời khi cập nhật người liên hệ chính (Primary Contact). Vui lòng thử lại.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Employer chỉ định một người liên hệ đang hoạt động làm Primary Contact duy nhất của doanh nghiệp.
+   * Tự động chuyển Primary Contact cũ sang isPrimary = false trong cùng một Transaction.
+   */
+  async setPrimaryCompanyContact(
+    context: EmployerActionContext,
+    contactId: string,
+  ) {
+    const ownedCompany = await this.resolveOwnedCompanyOrThrow(context.userId);
+    this.ensureCompanyNotSuspended(ownedCompany.verificationStatus);
+
+    try {
+      const updated = await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM public.companies WHERE id = ${ownedCompany.id}::uuid FOR UPDATE`;
+
+        const targetContact = await tx.companyContact.findFirst({
+          where: {
+            id: contactId,
+            companyId: ownedCompany.id,
+          },
+          select: COMPANY_CONTACT_SELECT,
+        });
+
+        if (!targetContact) {
+          throw new NotFoundException(
+            `Không tìm thấy người liên hệ với mã định danh ${contactId} trong danh bạ doanh nghiệp.`,
+          );
+        }
+
+        if (!targetContact.isActive) {
+          throw new BadRequestException(
+            'Không thể đặt người liên hệ đã ngừng hoạt động làm Primary Contact.',
+          );
+        }
+
+        if (targetContact.isPrimary) {
+          return targetContact;
+        }
+
+        const previousPrimary = await tx.companyContact.findFirst({
+          where: {
+            companyId: ownedCompany.id,
+            isPrimary: true,
+            id: { not: targetContact.id },
+          },
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+          },
+        });
+
+        await tx.companyContact.updateMany({
+          where: {
+            companyId: ownedCompany.id,
+            isPrimary: true,
+            id: { not: targetContact.id },
+          },
+          data: {
+            isPrimary: false,
+          },
+        });
+
+        const nextPrimary = await tx.companyContact.update({
+          where: { id: targetContact.id },
+          data: {
+            isPrimary: true,
+          },
+          select: COMPANY_CONTACT_SELECT,
+        });
+
+        await tx.activityLog.create({
+          data: {
+            actorUserId: context.userId,
+            action: 'SET_PRIMARY_COMPANY_CONTACT',
+            resourceType: 'COMPANY_CONTACT',
+            resourceId: nextPrimary.id,
+            oldValues: previousPrimary
+              ? {
+                previousPrimaryContactId: previousPrimary.id,
+                previousPrimaryFullName: previousPrimary.fullName,
+                previousPrimaryEmail: previousPrimary.email,
+              }
+              : { previousPrimaryContactId: null },
+            newValues: {
+              companyId: ownedCompany.id,
+              primaryContactId: nextPrimary.id,
+              primaryFullName: nextPrimary.fullName,
+              primaryEmail: nextPrimary.email,
+              isPrimary: true,
+            },
+            ipAddress: context.ipAddress ? context.ipAddress.slice(0, 45) : null,
+          },
+        });
+
+        return nextPrimary;
+      });
+
+      return this.mapCompanyContactResponse(updated);
+    } catch (error: unknown) {
+      if (this.isPrismaUniqueConstraintError(error)) {
+        throw new ConflictException(
+          'Xung đột đồng thời khi thay đổi người liên hệ chính (Primary Contact). Vui lòng thử lại.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Employer vô hiệu hóa mềm người liên hệ (isActive = false), bảo toàn toàn bộ lịch sử CRM
+   * và không xóa tài khoản đăng nhập (users) nếu có liên kết.
+   */
+  async deactivateMyCompanyContact(
+    context: EmployerActionContext,
+    contactId: string,
+  ) {
+    const ownedCompany = await this.resolveOwnedCompanyOrThrow(context.userId);
+    this.ensureCompanyNotSuspended(ownedCompany.verificationStatus);
+
+    const deactivated = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM public.companies WHERE id = ${ownedCompany.id}::uuid FOR UPDATE`;
+
+      const targetContact = await tx.companyContact.findFirst({
+        where: {
+          id: contactId,
+          companyId: ownedCompany.id,
+        },
+        select: COMPANY_CONTACT_SELECT,
+      });
+
+      if (!targetContact) {
+        throw new NotFoundException(
+          `Không tìm thấy người liên hệ với mã định danh ${contactId} trong danh bạ doanh nghiệp.`,
+        );
+      }
+
+      if (!targetContact.isActive) {
+        throw new ConflictException(
+          'Người liên hệ này đã ở trạng thái ngừng hoạt động trước đó.',
+        );
+      }
+
+      if (targetContact.isPrimary) {
+        throw new BadRequestException(
+          'Không thể vô hiệu hóa người liên hệ chính (Primary Contact). Vui lòng chuyển vai trò Primary Contact cho một nhân sự khác trước.',
+        );
+      }
+
+      if (targetContact.userId && targetContact.userId === context.userId) {
+        throw new BadRequestException(
+          'Bạn không thể tự vô hiệu hóa hồ sơ liên hệ gắn với tài khoản đang đăng nhập của chính mình.',
+        );
+      }
+
+      const savedContact = await tx.companyContact.update({
+        where: { id: targetContact.id },
+        data: {
+          isActive: false,
+          isPrimary: false,
+        },
+        select: COMPANY_CONTACT_SELECT,
+      });
+
+      await tx.activityLog.create({
+        data: {
+          actorUserId: context.userId,
+          action: 'DEACTIVATE_COMPANY_CONTACT',
+          resourceType: 'COMPANY_CONTACT',
+          resourceId: savedContact.id,
+          oldValues: {
+            isActive: true,
+            isPrimary: targetContact.isPrimary,
+          },
+          newValues: {
+            companyId: ownedCompany.id,
+            fullName: savedContact.fullName,
+            email: savedContact.email,
+            isActive: false,
+            isPrimary: false,
+          },
+          ipAddress: context.ipAddress ? context.ipAddress.slice(0, 45) : null,
+        },
+      });
+
+      return savedContact;
+    });
+
+    return this.mapCompanyContactResponse(deactivated);
+  }
+
+  // =====================================================================
+  // 5. MODULE 05: LUỒNG CAREER CENTER — XEM DANH BẠ LIÊN HỆ (READ-ONLY)
+  // =====================================================================
+
+  /**
+   * Career Center xem danh sách người liên hệ của một doanh nghiệp bất kỳ (chỉ đọc) phục vụ màn hình Company 360°.
+   */
+  async getCompanyContactsForCareerCenter(
+    companyId: string,
+    query: QueryCompanyContactsDto,
+  ) {
+    const company = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: { id: true },
+    });
+
+    if (!company) {
+      throw new NotFoundException(
+        `Không tìm thấy doanh nghiệp với mã định danh ${companyId}.`,
+      );
+    }
+
+    return this.queryContactsByCompanyId(company.id, query);
+  }
+
+  /**
+   * Career Center xem chi tiết một người liên hệ của doanh nghiệp (chỉ đọc) phục vụ màn hình Company 360°.
+   */
+  async getCompanyContactDetailForCareerCenter(
+    companyId: string,
+    contactId: string,
+  ) {
+    const contact = await this.prisma.companyContact.findFirst({
+      where: {
+        id: contactId,
+        companyId,
+      },
+      select: COMPANY_CONTACT_SELECT,
+    });
+
+    if (!contact) {
+      throw new NotFoundException(
+        `Không tìm thấy người liên hệ với mã định danh ${contactId} thuộc doanh nghiệp ${companyId}.`,
+      );
+    }
+
+    return this.mapCompanyContactResponse(contact);
+  }
+
+  // =====================================================================
+  // 6. PRIVATE HELPERS (OWNERSHIP, GUARDS, QUERY & MAPPERS)
+  // =====================================================================
+
+  /**
+   * Sinh Presigned URL tạm thời (1 giờ) cho logo từ bucket MinIO private; không để lộ storageKey ra ngoài response.
+   */
+  private async resolveLogoUrl(
+    storageKey?: string | null,
+  ): Promise<string | null> {
+    if (!storageKey) return null;
+    try {
+      const bucket = process.env.MINIO_DEFAULT_BUCKET || 'agu-crm-storage';
+      return await this.storageService.getFileUrl(bucket, storageKey, 3600);
+    } catch (error) {
+      this.logger.warn(
+        `Không thể tạo Presigned URL cho logo doanh nghiệp [${storageKey}]:`,
+        error,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Xác định Company thuộc quyền sở hữu của Employer hiện tại thông qua liên kết CompanyContact đang hoạt động.
+   */
+  private async resolveOwnedCompanyOrThrow(userId: string) {
+    const contact = await this.prisma.companyContact.findFirst({
+      where: {
+        userId,
+        isActive: true,
+      },
+      select: {
+        id: true,
+        companyId: true,
+        isPrimary: true,
+        company: {
+          select: {
+            id: true,
+            name: true,
+            taxCode: true,
+            email: true,
+            phone: true,
+            website: true,
+            address: true,
+            industry: true,
+            companySize: true,
+            description: true,
+            logoFileId: true,
+            logoFile: {
+              select: {
+                id: true,
+                originalName: true,
+                storageKey: true,
+                mimeType: true,
+                sizeBytes: true,
+              },
+            },
+            verificationStatus: true,
+            relationshipStatus: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+      },
+    });
+
+    if (!contact || !contact.company) {
+      throw new ForbiddenException(
+        'Tài khoản của bạn chưa được liên kết với hồ sơ doanh nghiệp hợp lệ.',
+      );
+    }
+
+    return contact.company;
+  }
+
+  /**
+   * Kiểm tra hồ sơ có được phép chỉnh sửa hay không (chỉ cho phép khi PENDING chưa gửi duyệt hoặc REJECTED).
+   */
+  private async ensureCompanyProfileEditable(
+    db: PrismaClientOrTx,
+    companyId: string,
+  ): Promise<void> {
+    const company = await db.company.findUniqueOrThrow({
+      where: { id: companyId },
+      select: {
+        id: true,
+        verificationStatus: true,
+      },
+    });
+
+    if (company.verificationStatus === CompanyVerificationStatus.APPROVED) {
+      throw new ConflictException(
+        'Hồ sơ doanh nghiệp đã được xác minh (APPROVED), không thể chỉnh sửa qua luồng tiền thẩm định.',
+      );
+    }
+
+    if (company.verificationStatus === CompanyVerificationStatus.SUSPENDED) {
+      throw new ConflictException(
+        'Hồ sơ doanh nghiệp đang tạm ngưng hoạt động, không thể chỉnh sửa.',
+      );
+    }
+
+    if (company.verificationStatus === CompanyVerificationStatus.PENDING) {
+      const activePendingRequest =
+        await db.companyVerificationRequest.findFirst({
+          where: {
+            companyId: company.id,
+            status: VerificationRequestStatus.PENDING,
+          },
+          select: { id: true },
+        });
+
+      if (activePendingRequest) {
+        throw new ConflictException(
+          'Hồ sơ đang trong quá trình Career Center thẩm định, không thể chỉnh sửa cho đến khi có kết quả xét duyệt.',
+        );
+      }
+    }
+  }
+
+  /**
+   * Chặn thay đổi danh bạ người liên hệ khi doanh nghiệp đang bị tạm ngưng (SUSPENDED).
+   */
+  private ensureCompanyNotSuspended(
+    verificationStatus: CompanyVerificationStatus,
+  ): void {
+    if (verificationStatus === CompanyVerificationStatus.SUSPENDED) {
+      throw new ConflictException(
+        'Hồ sơ doanh nghiệp đang tạm ngưng hoạt động, không thể thay đổi danh bạ người liên hệ.',
+      );
+    }
+  }
+
+  /**
+   * Suy diễn trạng thái hiển thị dẫn xuất từ verificationStatus và trạng thái yêu cầu PENDING hiện tại.
+   */
+  private computeDerivedDisplayState(
+    verificationStatus: CompanyVerificationStatus,
+    hasPendingRequest: boolean,
+  ): {
+    displayVerificationState: DerivedVerificationDisplayState;
+    displayVerificationLabel: string;
+  } {
+    let displayVerificationState: DerivedVerificationDisplayState;
+
+    if (verificationStatus === CompanyVerificationStatus.PENDING) {
+      displayVerificationState = hasPendingRequest
+        ? 'PENDING_REVIEW'
+        : 'NOT_SUBMITTED';
+    } else if (verificationStatus === CompanyVerificationStatus.REJECTED) {
+      displayVerificationState = 'REJECTED';
+    } else if (verificationStatus === CompanyVerificationStatus.APPROVED) {
+      displayVerificationState = 'APPROVED';
+    } else {
+      displayVerificationState = 'SUSPENDED';
+    }
+
+    return {
+      displayVerificationState,
+      displayVerificationLabel:
+        DERIVED_VERIFICATION_LABELS[displayVerificationState],
+    };
+  }
+
+  /**
+   * Truy vấn danh sách người liên hệ có phân trang, tìm kiếm và lọc trạng thái theo companyId.
+   */
+  private async queryContactsByCompanyId(
+    companyId: string,
+    query: QueryCompanyContactsDto,
+  ) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const statusFilter = query.status ?? 'ACTIVE';
+    const search = query.search?.trim();
+
+    const where: Prisma.CompanyContactWhereInput = {
+      companyId,
+      ...(statusFilter === 'ACTIVE'
+        ? { isActive: true }
+        : statusFilter === 'INACTIVE'
+          ? { isActive: false }
+          : {}),
+      ...(search
+        ? {
+          OR: [
+            { fullName: { contains: search, mode: 'insensitive' } },
+            { email: { contains: search, mode: 'insensitive' } },
+            { phone: { contains: search, mode: 'insensitive' } },
+            { position: { contains: search, mode: 'insensitive' } },
+          ],
+        }
+        : {}),
+    };
+
+    const [total, records, activePrimaryContact] = await this.prisma.$transaction([
+      this.prisma.companyContact.count({ where }),
+      this.prisma.companyContact.findMany({
+        where,
+        orderBy: [
+          { isPrimary: 'desc' },
+          { isActive: 'desc' },
+          { createdAt: 'asc' },
+          { id: 'asc' },
+        ],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: COMPANY_CONTACT_SELECT,
+      }),
+      this.prisma.companyContact.findFirst({
+        where: {
+          companyId,
+          isActive: true,
+          isPrimary: true,
+        },
+        select: {
+          id: true,
+        },
+      }),
+    ]);
+
+    return {
+      items: records.map((item) => this.mapCompanyContactResponse(item)),
+      primaryContactId: activePrimaryContact?.id ?? null,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  /**
+   * Chuẩn hóa dữ liệu trả về của một bản ghi CompanyContact kèm cờ nhận diện đã gắn tài khoản hay chưa.
+   */
+  private mapCompanyContactResponse(contact: CompanyContactRecord) {
+    return {
+      ...contact,
+      hasAccount: Boolean(contact.userId),
+    };
+  }
+
+  /**
+   * Kiểm tra lỗi vi phạm ràng buộc duy nhất (Unique Constraint P2002) của Prisma.
+   */
+  private isPrismaUniqueConstraintError(error: unknown): boolean {
+    return (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    );
   }
 }
