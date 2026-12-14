@@ -71,14 +71,13 @@ export class EmployerCompanyController {
         };
     }
 
-    // Endpoint cập nhật thông tin hồ sơ ban đầu của doanh nghiệp (trước khi gửi duyệt hoặc sau khi bị từ chối)
-    @Patch('me')
+    // Endpoint cập nhật thông tin hồ sơ của doanh nghiệp (trước khi gửi duyệt, sau khi bị từ chối hoặc sau khi đã APPROVED)
     @HttpCode(HttpStatus.OK)
     @RequirePermissions('COMPANY_PROFILE_UPDATE')
     @ApiOperation({
-        summary: 'Cập nhật thông tin hồ sơ ban đầu của doanh nghiệp',
+        summary: 'Cập nhật thông tin hồ sơ của doanh nghiệp',
         description:
-            'Chỉ cho phép cập nhật khi doanh nghiệp chưa gửi yêu cầu xét duyệt (PENDING chưa submit) hoặc đang bị REJECTED. Khóa chỉnh sửa khi đang có yêu cầu PENDING, đã APPROVED hoặc SUSPENDED.',
+            'Cho phép cập nhật khi doanh nghiệp chưa gửi yêu cầu xét duyệt (PENDING chưa submit), bị REJECTED hoặc đã APPROVED (giữ nguyên APPROVED, khóa thay đổi taxCode). Chặn chỉnh sửa khi đang có yêu cầu PENDING hoặc SUSPENDED.',
     })
     @ApiResponse({
         status: 200,
@@ -91,12 +90,12 @@ export class EmployerCompanyController {
     @ApiResponse({
         status: 403,
         description:
-            'Không có quyền cập nhật hoặc logoFileId không thuộc quyền sở hữu.',
+            'Không có quyền cập nhật, tệp logo không thuộc quyền sở hữu, hoặc cố tình thay đổi mã số thuế (taxCode) sau khi đã APPROVED.',
     })
     @ApiResponse({
         status: 409,
         description:
-            'Hồ sơ không ở trạng thái cho phép chỉnh sửa (đang chờ duyệt/đã xác minh/tạm ngưng) hoặc trùng mã số thuế.',
+            'Hồ sơ đang chờ Career Center thẩm định, đang tạm ngưng (SUSPENDED), hoặc trùng mã số thuế.',
     })
     async updateMyCompanyProfile(
         @CurrentUser('id') userId: string,
@@ -156,7 +155,7 @@ export class EmployerCompanyController {
     @ApiResponse({
         status: 409,
         description:
-            'Hồ sơ không ở trạng thái cho phép chỉnh sửa (đang chờ duyệt, đã xác minh hoặc tạm ngưng).',
+            'Hồ sơ đang chờ Career Center thẩm định hoặc đang tạm ngưng (SUSPENDED), không thể cập nhật logo.',
     })
     @ApiResponse({
         status: 413,

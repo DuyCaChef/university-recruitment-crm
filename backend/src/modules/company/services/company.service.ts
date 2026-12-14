@@ -311,10 +311,16 @@ export class CompanyService {
         !hasPendingRequest) ||
       company.verificationStatus === CompanyVerificationStatus.REJECTED;
 
+    // Cho phép chỉnh sửa hồ sơ CRM & logo khi PENDING (chưa submit), REJECTED hoặc APPROVED
     const canEditProfile =
-      (company.verificationStatus === CompanyVerificationStatus.PENDING &&
-        !hasPendingRequest) ||
-      company.verificationStatus === CompanyVerificationStatus.REJECTED;
+      (company.verificationStatus === CompanyVerificationStatus.PENDING && !hasPendingRequest) ||
+      (company.verificationStatus === CompanyVerificationStatus.REJECTED) ||
+      (company.verificationStatus === CompanyVerificationStatus.APPROVED);
+
+    // Chỉ cho phép sửa mã số thuế trước khi APPROVED (phục vụ khóa ô MST trên UI)
+    const canEditTaxCode =
+      (company.verificationStatus === CompanyVerificationStatus.PENDING && !hasPendingRequest) ||
+      (company.verificationStatus === CompanyVerificationStatus.REJECTED);
 
     const { logoFile: _ignoredLogoFile, ...companyFields } = company;
 
@@ -329,6 +335,7 @@ export class CompanyService {
           : null,
       canSubmit,
       canEditProfile,
+      canEditTaxCode,
       verificationRequests: verificationRequests.map((req) => ({
         id: req.id,
         status: req.status,
@@ -352,13 +359,58 @@ export class CompanyService {
 
     try {
       await this.prisma.$transaction(async (tx) => {
+        // 1. Khóa mức dòng bản ghi doanh nghiệp để tránh xung đột đồng thời
         await tx.$queryRaw`SELECT id FROM public.companies WHERE id = ${company.id}::uuid FOR UPDATE`;
+
+        // 2. Kiểm tra điều kiện được phép chỉnh sửa (chặn khi đang có request PENDING hoặc SUSPENDED)
         await this.ensureCompanyProfileEditable(tx, company.id);
 
-        if (dto.taxCode !== undefined && dto.taxCode !== null) {
+        // 3. Đọc snapshot hiện tại trong transaction để đối soát taxCode và tính diff Audit Log
+        const currentCompany = await tx.company.findUniqueOrThrow({
+          where: { id: company.id },
+          select: {
+            id: true,
+            name: true,
+            taxCode: true,
+            email: true,
+            phone: true,
+            website: true,
+            address: true,
+            industry: true,
+            companySize: true,
+            description: true,
+            logoFileId: true,
+            verificationStatus: true,
+          },
+        });
+
+        const isApproved =
+          currentCompany.verificationStatus ===
+          CompanyVerificationStatus.APPROVED;
+
+        // 4. Kiểm tra khóa taxCode sau khi đã APPROVED
+        const normalizedIncomingTaxCode =
+          dto.taxCode !== undefined ? dto.taxCode?.trim() || null : undefined;
+
+        if (
+          isApproved &&
+          normalizedIncomingTaxCode !== undefined &&
+          normalizedIncomingTaxCode !== (currentCompany.taxCode ?? null)
+        ) {
+          throw new ForbiddenException(
+            'Doanh nghiệp đã được xác minh pháp nhân (APPROVED), không được phép tự ý thay đổi mã số thuế.',
+          );
+        }
+
+        // 5. Kiểm tra trùng lặp taxCode (khi chưa APPROVED và có truyền giá trị mới)
+        if (
+          !isApproved &&
+          normalizedIncomingTaxCode !== undefined &&
+          normalizedIncomingTaxCode !== null
+        ) {
           const duplicateTaxCode = await tx.company.findFirst({
             where: {
-              taxCode: dto.taxCode,
+              taxCode: normalizedIncomingTaxCode,
               id: { not: company.id },
             },
             select: { id: true },
@@ -373,6 +425,7 @@ export class CompanyService {
           }
         }
 
+        // 6. Kiểm tra tính hợp lệ và quyền sở hữu tệp logoFileId (nếu có cập nhật)
         if (dto.logoFileId !== undefined && dto.logoFileId !== null) {
           const logoFile = await tx.file.findUnique({
             where: { id: dto.logoFileId },
@@ -392,29 +445,103 @@ export class CompanyService {
           }
         }
 
-        await tx.company.update({
-          where: { id: company.id },
-          data: {
-            ...(dto.name !== undefined ? { name: dto.name } : {}),
-            ...(dto.taxCode !== undefined ? { taxCode: dto.taxCode } : {}),
-            ...(dto.email !== undefined
-              ? { email: dto.email.toLowerCase() }
-              : {}),
-            ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
-            ...(dto.website !== undefined ? { website: dto.website } : {}),
-            ...(dto.address !== undefined ? { address: dto.address } : {}),
-            ...(dto.industry !== undefined ? { industry: dto.industry } : {}),
-            ...(dto.companySize !== undefined
-              ? { companySize: dto.companySize }
-              : {}),
-            ...(dto.description !== undefined
-              ? { description: dto.description }
-              : {}),
-            ...(dto.logoFileId !== undefined
-              ? { logoFileId: dto.logoFileId }
-              : {}),
-          },
-        });
+        // 7. Tổng hợp các trường thực sự thay đổi để cập nhật và ghi Audit Log
+        const oldValues: Record<string, unknown> = {};
+        const newValues: Record<string, unknown> = {};
+        const updateData: Prisma.CompanyUncheckedUpdateInput = {};
+
+        const trackChange = <K extends keyof Prisma.CompanyUncheckedUpdateInput>(
+          field: K,
+          currentVal: unknown,
+          nextVal: unknown,
+        ) => {
+          if (nextVal !== undefined && nextVal !== currentVal) {
+            oldValues[field as string] = currentVal ?? null;
+            newValues[field as string] = nextVal ?? null;
+            updateData[field] = nextVal as never;
+          }
+        };
+
+        trackChange(
+          'name',
+          currentCompany.name,
+          dto.name !== undefined ? dto.name.trim() : undefined,
+        );
+
+        if (!isApproved) {
+          trackChange(
+            'taxCode',
+            currentCompany.taxCode,
+            normalizedIncomingTaxCode,
+          );
+        }
+
+        trackChange(
+          'email',
+          currentCompany.email,
+          dto.email !== undefined ? dto.email.trim().toLowerCase() : undefined,
+        );
+        trackChange(
+          'phone',
+          currentCompany.phone,
+          dto.phone !== undefined ? dto.phone?.trim() || null : undefined,
+        );
+        trackChange(
+          'website',
+          currentCompany.website,
+          dto.website !== undefined ? dto.website?.trim() || null : undefined,
+        );
+        trackChange(
+          'address',
+          currentCompany.address,
+          dto.address !== undefined ? dto.address?.trim() || null : undefined,
+        );
+        trackChange(
+          'industry',
+          currentCompany.industry,
+          dto.industry !== undefined ? dto.industry?.trim() || null : undefined,
+        );
+        trackChange(
+          'companySize',
+          currentCompany.companySize,
+          dto.companySize !== undefined
+            ? dto.companySize?.trim() || null
+            : undefined,
+        );
+        trackChange(
+          'description',
+          currentCompany.description,
+          dto.description !== undefined
+            ? dto.description?.trim() || null
+            : undefined,
+        );
+        trackChange(
+          'logoFileId',
+          currentCompany.logoFileId,
+          dto.logoFileId !== undefined ? dto.logoFileId : undefined,
+        );
+
+        // 8. Thực thi cập nhật và ghi nhật ký kiểm toán nếu có dữ liệu thay đổi
+        if (Object.keys(updateData).length > 0) {
+          await tx.company.update({
+            where: { id: company.id },
+            data: updateData,
+          });
+
+          await tx.activityLog.create({
+            data: {
+              actorUserId: context.userId,
+              action: 'UPDATE_COMPANY_PROFILE',
+              resourceType: 'COMPANY',
+              resourceId: company.id,
+              oldValues: oldValues as Prisma.InputJsonValue,
+              newValues: newValues as Prisma.InputJsonValue,
+              ipAddress: context.ipAddress
+                ? context.ipAddress.slice(0, 45)
+                : null,
+            },
+          });
+        }
       });
     } catch (error: unknown) {
       if (this.isPrismaUniqueConstraintError(error)) {
@@ -1929,7 +2056,9 @@ export class CompanyService {
   }
 
   /**
-   * Kiểm tra hồ sơ có được phép chỉnh sửa hay không (chỉ cho phép khi PENDING chưa gửi duyệt hoặc REJECTED).
+   * Kiểm tra hồ sơ có được phép chỉnh sửa hay không.
+   * - Cho phép chỉnh sửa khi PENDING (chưa có request PENDING), REJECT hoặc APPORVED.
+   * - Chặn chỉnh sửa khi SUSPENDED hoặc PENDING đang có yêu cầu chờ Career Center thẩm định.
    */
   private async ensureCompanyProfileEditable(
     db: PrismaClientOrTx,
@@ -1942,12 +2071,6 @@ export class CompanyService {
         verificationStatus: true,
       },
     });
-
-    if (company.verificationStatus === CompanyVerificationStatus.APPROVED) {
-      throw new ConflictException(
-        'Hồ sơ doanh nghiệp đã được xác minh (APPROVED), không thể chỉnh sửa qua luồng tiền thẩm định.',
-      );
-    }
 
     if (company.verificationStatus === CompanyVerificationStatus.SUSPENDED) {
       throw new ConflictException(
