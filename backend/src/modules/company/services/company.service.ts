@@ -26,6 +26,7 @@ import { CreateCompanyContactDto } from '../dto/create-company-contact.dto';
 import { UpdateCompanyContactDto } from '../dto/update-company-contact.dto';
 import { QueryCompanyContactsDto } from '../dto/query-company-contacts.dto';
 import { UpdateCompanyRelationshipDto } from '../dto/update-company-relationship.dto';
+import { QueryCrmCompaniesDto } from '../dto/query-crm-companies.dto';
 import { NotificationService } from '../../notification/services/notification.service';
 import {
   LOGO_MIME_TO_EXT,
@@ -1827,6 +1828,263 @@ export class CompanyService {
   // =====================================================================
   // 5. MODULE 05: LUỒNG CAREER CENTER — XEM DANH BẠ LIÊN HỆ (READ-ONLY)
   // =====================================================================
+
+  /**
+   * Career Center lấy danh sách doanh nghiệp CRM có phân trang, tìm kiếm,
+   * lọc theo verificationStatus / relationshipStatus / industry và sắp xếp theo allowlist.
+   */
+  async getCompaniesForCareerCenter(query: QueryCrmCompaniesDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const sortBy = query.sortBy ?? 'createdAt';
+    const sortOrder = query.sortOrder ?? 'desc';
+    const search = query.search?.trim();
+    const industry = query.industry?.trim();
+
+    const where: Prisma.CompanyWhereInput = {
+      ...(query.verificationStatus
+        ? { verificationStatus: query.verificationStatus }
+        : {}),
+      ...(query.relationshipStatus
+        ? { relationshipStatus: query.relationshipStatus }
+        : {}),
+      ...(industry
+        ? { industry: { contains: industry, mode: 'insensitive' } }
+        : {}),
+      ...(search
+        ? {
+          OR: [
+            { name: { contains: search, mode: 'insensitive' } },
+            { taxCode: { contains: search, mode: 'insensitive' } },
+            { email: { contains: search, mode: 'insensitive' } },
+          ],
+        }
+        : {}),
+    };
+
+    const primaryOrderBy: Prisma.CompanyOrderByWithRelationInput =
+      sortBy === 'name'
+        ? { name: sortOrder }
+        : sortBy === 'updatedAt'
+          ? { updatedAt: sortOrder }
+          : { createdAt: sortOrder };
+
+    const [total, companies] = await this.prisma.$transaction([
+      this.prisma.company.count({ where }),
+      this.prisma.company.findMany({
+        where,
+        orderBy: [primaryOrderBy, { id: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          name: true,
+          taxCode: true,
+          email: true,
+          phone: true,
+          website: true,
+          address: true,
+          industry: true,
+          companySize: true,
+          verificationStatus: true,
+          relationshipStatus: true,
+          createdAt: true,
+          updatedAt: true,
+          logoFile: {
+            select: {
+              storageKey: true,
+            },
+          },
+          contacts: {
+            where: { isActive: true },
+            orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+            take: 1,
+            select: {
+              id: true,
+              userId: true,
+              fullName: true,
+              email: true,
+              phone: true,
+              position: true,
+              isPrimary: true,
+            },
+          },
+          _count: {
+            select: {
+              contacts: {
+                where: { isActive: true },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+
+    const items = await Promise.all(
+      companies.map(async (company) => {
+        const logoUrl = await this.resolveLogoUrl(company.logoFile?.storageKey);
+        const primaryContactRecord = company.contacts[0] ?? null;
+
+        return {
+          id: company.id,
+          name: company.name,
+          taxCode: company.taxCode,
+          email: company.email,
+          phone: company.phone,
+          website: company.website,
+          address: company.address,
+          industry: company.industry,
+          companySize: company.companySize,
+          verificationStatus: company.verificationStatus,
+          relationshipStatus: company.relationshipStatus,
+          logoUrl,
+          primaryContact: primaryContactRecord
+            ? {
+              id: primaryContactRecord.id,
+              fullName: primaryContactRecord.fullName,
+              email: primaryContactRecord.email,
+              phone: primaryContactRecord.phone,
+              position: primaryContactRecord.position,
+              isPrimary: primaryContactRecord.isPrimary,
+              hasAccount: Boolean(primaryContactRecord.userId),
+            }
+            : null,
+          activeContactsCount: company._count.contacts,
+          createdAt: company.createdAt,
+          updatedAt: company.updatedAt,
+        };
+      }),
+    );
+
+    return {
+      items,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  /**
+   * Career Center xem chi tiết hồ sơ CRM của một doanh nghiệp theo companyId:
+   * trả đầy đủ thông tin hồ sơ CRM, presigned logoUrl, verificationStatus,
+   * relationshipStatus, primaryContact và tóm tắt yêu cầu thẩm định gần nhất.
+   */
+  async getCompanyDetailForCareerCenter(companyId: string) {
+    const company = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: {
+        id: true,
+        name: true,
+        taxCode: true,
+        email: true,
+        phone: true,
+        website: true,
+        address: true,
+        industry: true,
+        companySize: true,
+        description: true,
+        logoFileId: true,
+        verificationStatus: true,
+        relationshipStatus: true,
+        createdAt: true,
+        updatedAt: true,
+        logoFile: {
+          select: {
+            storageKey: true,
+          },
+        },
+        contacts: {
+          where: { isActive: true },
+          orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+          select: {
+            id: true,
+            userId: true,
+            fullName: true,
+            email: true,
+            phone: true,
+            position: true,
+            isPrimary: true,
+          },
+        },
+        verificationRequests: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            status: true,
+            reason: true,
+            createdAt: true,
+            reviewedAt: true,
+          },
+        },
+      },
+    });
+
+    if (!company) {
+      throw new NotFoundException(
+        `Không tìm thấy doanh nghiệp với mã định danh ${companyId}.`,
+      );
+    }
+
+    const logoUrl = await this.resolveLogoUrl(company.logoFile?.storageKey);
+    const primaryContactRecord = company.contacts[0] ?? null;
+    const latestRequest = company.verificationRequests[0] ?? null;
+
+    const hasPendingRequest =
+      latestRequest?.status === VerificationRequestStatus.PENDING;
+
+    const { displayVerificationState, displayVerificationLabel } =
+      this.computeDerivedDisplayState(
+        company.verificationStatus,
+        hasPendingRequest,
+      );
+
+    return {
+      id: company.id,
+      name: company.name,
+      taxCode: company.taxCode,
+      email: company.email,
+      phone: company.phone,
+      website: company.website,
+      address: company.address,
+      industry: company.industry,
+      companySize: company.companySize,
+      description: company.description,
+      logoFileId: company.logoFileId,
+      logoUrl,
+      verificationStatus: company.verificationStatus,
+      displayVerificationState,
+      displayVerificationLabel,
+      relationshipStatus: company.relationshipStatus,
+      primaryContact: primaryContactRecord
+        ? {
+          id: primaryContactRecord.id,
+          fullName: primaryContactRecord.fullName,
+          email: primaryContactRecord.email,
+          phone: primaryContactRecord.phone,
+          position: primaryContactRecord.position,
+          isPrimary: primaryContactRecord.isPrimary,
+          hasAccount: Boolean(primaryContactRecord.userId),
+        }
+        : null,
+      activeContactsCount: company.contacts.length,
+      latestVerificationRequest: latestRequest
+        ? {
+          requestId: latestRequest.id,
+          status: latestRequest.status,
+          reason: latestRequest.reason,
+          submittedAt: latestRequest.createdAt,
+          reviewedAt: latestRequest.reviewedAt,
+        }
+        : null,
+      createdAt: company.createdAt,
+      updatedAt: company.updatedAt,
+    };
+  }
+
 
   /**
    * Career Center xem danh sách người liên hệ của một doanh nghiệp bất kỳ (chỉ đọc) phục vụ màn hình Company 360°.

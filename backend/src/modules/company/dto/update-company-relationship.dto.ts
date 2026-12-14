@@ -17,7 +17,7 @@ export class UpdateCompanyRelationshipDto {
     @ApiProperty({
         description: 'Trạng thái quan hệ hợp tác CRM mới của doanh nghiệp',
         enum: CompanyRelationshipStatus,
-        example: CompanyRelationshipStatus.ACTIVE_PARTNER,
+        example: CompanyRelationshipStatus.PARTNER,
     })
     @Transform(({ value }: { value: unknown }) =>
         typeof value == 'string' ? value.trim().toUpperCase() : value,

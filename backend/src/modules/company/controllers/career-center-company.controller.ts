@@ -24,6 +24,7 @@ import { CompanyService } from '../services/company.service';
 import { VerifyCompanyDto } from '../dto/verify-company.dto';
 import { QueryCompanyVerificationsDto } from '../dto/query-company-verifications.dto';
 import { QueryCompanyContactsDto } from '../dto/query-company-contacts.dto';
+import { QueryCrmCompaniesDto } from '../dto/query-crm-companies.dto';
 import { UpdateCompanyRelationshipDto } from '../dto/update-company-relationship.dto';
 
 @ApiTags('Career Center - Company Verification & CRM')
@@ -324,6 +325,94 @@ export class CareerCenterCompanyController {
       message: data.isChanged
         ? 'Cập nhật trạng thái quan hệ hợp tác doanh nghiệp thành công.'
         : 'Trạng thái quan hệ hợp tác của doanh nghiệp không thay đổi.',
+      data,
+    };
+  }
+
+  // ===========================================================================
+  // 4. TRA CỨU DANH SÁCH & CHI TIẾT DOANH NGHIỆP CRM (CHỈ ĐỌC)
+  // ===========================================================================
+
+  // Endpoint lấy danh sách doanh nghiệp CRM có phân trang, tìm kiếm, lọc và sắp xếp
+  @Get('companies')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('COMPANY_CRM_MANAGE')
+  @ApiOperation({
+    summary: 'Career Center lấy danh sách doanh nghiệp CRM (FR-CRM-COMP-01)',
+    description:
+      'Hỗ trợ phân trang (page, limit), tìm kiếm theo tên/mã số thuế/email (search), lọc theo verificationStatus, relationshipStatus, industry và sắp xếp theo allowlist (createdAt, updatedAt, name).',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Lấy danh sách doanh nghiệp CRM thành công.',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Tham số truy vấn hoặc trường sắp xếp không hợp lệ.',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Chưa đăng nhập hoặc JWT Access Token không hợp lệ/hết hạn.',
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Truy cập bị từ chối (Employer, Student hoặc tài khoản thiếu quyền COMPANY_CRM_MANAGE).',
+  })
+  async getCompaniesForCareerCenter(@Query() query: QueryCrmCompaniesDto) {
+    const data = await this.companyService.getCompaniesForCareerCenter(query);
+
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Lấy danh sách doanh nghiệp CRM thành công.',
+      data,
+    };
+  }
+
+  // Endpoint xem chi tiết hồ sơ CRM của một doanh nghiệp
+  @Get('companies/:id')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('COMPANY_CRM_MANAGE')
+  @ApiOperation({
+    summary: 'Career Center xem chi tiết hồ sơ CRM của doanh nghiệp (FR-CRM-COMP-01)',
+    description:
+      'Trả về thông tin hồ sơ CRM, presigned logoUrl, verificationStatus, relationshipStatus và thông tin primaryContact (chỉ đọc).',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Mã định danh UUID của doanh nghiệp',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Lấy thông tin chi tiết doanh nghiệp CRM thành công.',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Mã định danh doanh nghiệp không đúng định dạng UUID v4.',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Chưa đăng nhập hoặc JWT Access Token không hợp lệ/hết hạn.',
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Truy cập bị từ chối (Employer, Student hoặc tài khoản thiếu quyền COMPANY_CRM_MANAGE).',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Không tìm thấy doanh nghiệp với mã định danh đã cung cấp.',
+  })
+  async getCompanyDetailForCareerCenter(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) companyId: string,
+  ) {
+    const data =
+      await this.companyService.getCompanyDetailForCareerCenter(companyId);
+
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Lấy thông tin chi tiết doanh nghiệp CRM thành công.',
       data,
     };
   }
