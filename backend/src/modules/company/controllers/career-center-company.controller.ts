@@ -369,6 +369,55 @@ export class CareerCenterCompanyController {
     };
   }
 
+  // Endpoint xem tổng hợp hồ sơ toàn diện Company 360° (Phần 1 — Dữ liệu Mod 04 & 05)
+  @Get('companies/:id/360')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('COMPANY_CRM_MANAGE')
+  @ApiOperation({
+    summary:
+      'Career Center xem tổng hợp toàn diện Company 360° (FR-CRM-COMP-10 — Phần 1)',
+    description:
+      'Tổng hợp 4 khối dữ liệu thật của Module 04 & 05 (companySummary, verification, contacts, relationship) trong 1 lần gọi tối ưu, kèm cấu trúc khung section status chuẩn hóa cho Module 06 (Sprint 3), Module 08–10 (Sprint 4) và Module 11 (Sprint 5).',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Mã định danh UUID của doanh nghiệp',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Lấy dữ liệu tổng hợp Company 360° thành công.',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Mã định danh doanh nghiệp không đúng định dạng UUID v4.',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Chưa đăng nhập hoặc JWT Access Token không hợp lệ/hết hạn.',
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Truy cập bị từ chối (Employer, Student hoặc tài khoản thiếu quyền COMPANY_CRM_MANAGE).',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Không tìm thấy doanh nghiệp với mã định danh đã cung cấp.',
+  })
+  async getCompany360ForCareerCenter(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) companyId: string,
+  ) {
+    const data =
+      await this.companyService.getCompany360ForCareerCenter(companyId);
+
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Lấy dữ liệu tổng hợp Company 360° thành công.',
+      data,
+    };
+  }
+
   // Endpoint xem chi tiết hồ sơ CRM của một doanh nghiệp
   @Get('companies/:id')
   @HttpCode(HttpStatus.OK)

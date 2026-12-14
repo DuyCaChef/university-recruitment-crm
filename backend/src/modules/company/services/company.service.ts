@@ -86,6 +86,7 @@ export type DerivedVerificationDisplayState =
   | 'APPROVED'
   | 'SUSPENDED';
 
+// Nhãn xác định trạng thái xác minh
 const DERIVED_VERIFICATION_LABELS: Record<
   DerivedVerificationDisplayState,
   string
@@ -96,6 +97,29 @@ const DERIVED_VERIFICATION_LABELS: Record<
   APPROVED: 'Đã xác minh',
   SUSPENDED: 'Tạm ngưng',
 };
+
+// Trạng thái quan hệ đối tác doanh nghiệp
+const COMPANY_RELATIONSHIP_LABELS: Record<CompanyRelationshipStatus, string> = {
+  NEW: 'Mới tiếp nhận',
+  POTENTIAL: 'Tiềm năng',
+  ACTIVE: 'Đang hợp tác',
+  PARTNER: 'Đối tác chiến lược',
+  INACTIVE: 'Ngừng tương tác',
+};
+
+// Trạng thái của từng phân hệ trong company360
+export type Company360SectionStatus =
+  | 'READY'
+  | 'NOT_IMPLEMENTED'
+  | 'ERROR';
+
+export interface Company360Section<T> {
+  status: Company360SectionStatus;
+  ownerModule: string;
+  targetSprint?: string;
+  navigationLink: string | null;
+  data: T | null;
+}
 
 const COMPANY_CONTACT_SELECT = {
   id: true,
@@ -2235,7 +2259,251 @@ export class CompanyService {
     });
   }
 
+  /**
+   * Career Center xem màn hình tổng hợp Company 360° (Phần 1 — Dữ liệu thật Mod 04 & 05):
+   * - Truy vấn toàn bộ hồ sơ doanh nghiệp, logo, danh bạ liên hệ và lịch sử thẩm định
+   *   trong 01 lần gọi Prisma duy nhất để tránh triệt để lỗi N+1 query.
+   * - Chuẩn hóa cấu trúc khung response kèm section status cho các module sẽ tích hợp
+   *   ở cuối Sprint 3 (Mod 06), Sprint 4 (Mod 08–10) và Sprint 5 (Mod 11).
+   */
+  async getCompany360ForCareerCenter(companyId: string) {
+    // 1. Truy vấn tập trung toàn bộ dữ liệu thuộc quyền sở hữu của Mod 04 & Mod 05
+    const company = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: {
+        id: true,
+        name: true,
+        taxCode: true,
+        email: true,
+        phone: true,
+        website: true,
+        address: true,
+        industry: true,
+        companySize: true,
+        description: true,
+        logoFileId: true,
+        verificationStatus: true,
+        relationshipStatus: true,
+        createdAt: true,
+        updatedAt: true,
+        logoFile: {
+          select: {
+            storageKey: true,
+          },
+        },
+        contacts: {
+          orderBy: [
+            { isActive: 'desc' },
+            { isPrimary: 'desc' },
+            { createdAt: 'asc' },
+            { id: 'asc' },
+          ],
+          select: COMPANY_CONTACT_SELECT,
+        },
+        verificationRequests: {
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: {
+            id: true,
+            status: true,
+            reason: true,
+            createdAt: true,
+            reviewedAt: true,
+            submitter: {
+              select: {
+                id: true,
+                email: true,
+              },
+            },
+            reviewer: {
+              select: {
+                id: true,
+                email: true,
+              },
+            },
+          },
+        },
+      },
+    });
 
+    if (!company) {
+      throw new NotFoundException(
+        `Không tìm thấy doanh nghiệp với mã định danh ${companyId}.`,
+      );
+    }
+
+    // 2. Sinh Presigned URL tạm thời cho logo (không để lộ storageKey nội bộ)
+    const logoUrl = await this.resolveLogoUrl(company.logoFile?.storageKey);
+
+    // 3. Tổng hợp Khối 2: Thẩm định pháp nhân (Module 04)
+    const latestRequest = company.verificationRequests[0] ?? null;
+    const hasPendingRequest = company.verificationRequests.some(
+      (req) => req.status === VerificationRequestStatus.PENDING,
+    );
+
+    const { displayVerificationState, displayVerificationLabel } =
+      this.computeDerivedDisplayState(
+        company.verificationStatus,
+        hasPendingRequest,
+      );
+
+    const approvedCount = company.verificationRequests.filter(
+      (req) => req.status === VerificationRequestStatus.APPROVED,
+    ).length;
+    const rejectedCount = company.verificationRequests.filter(
+      (req) => req.status === VerificationRequestStatus.REJECTED,
+    ).length;
+    const pendingCount = company.verificationRequests.filter(
+      (req) => req.status === VerificationRequestStatus.PENDING,
+    ).length;
+
+    // 4. Tổng hợp Khối 3: Danh bạ người liên hệ (Module 05)
+    const mappedContacts = company.contacts.map((contact) =>
+      this.mapCompanyContactResponse(contact),
+    );
+    const activeContacts = mappedContacts.filter((c) => c.isActive);
+    const primaryContact =
+      activeContacts.find((c) => c.isPrimary) ?? activeContacts[0] ?? null;
+    const inactiveCount = mappedContacts.length - activeContacts.length;
+    const accountLinkedCount = activeContacts.filter((c) => c.hasAccount).length;
+
+    // 5. Chuẩn hóa bản đồ trạng thái từng section phục vụ UI & Aggregator Sprint 6
+    const sectionsStatus: Record<string, Company360SectionStatus> = {
+      companySummary: 'READY',
+      verification: 'READY',
+      contacts: 'READY',
+      relationship: 'READY',
+      jobs: 'NOT_IMPLEMENTED',
+      recruitment: 'NOT_IMPLEMENTED',
+      crmEngagement: 'NOT_IMPLEMENTED',
+    };
+
+    return {
+      companyId: company.id,
+      generatedAt: new Date().toISOString(),
+      sectionsStatus,
+
+      // Khối 1 (Module 05): Thông tin hồ sơ doanh nghiệp
+      companySummary: {
+        status: 'READY' as const,
+        ownerModule: 'MODULE_05_COMPANY_CRM',
+        navigationLink: `/career-center/companies/${company.id}`,
+        data: {
+          id: company.id,
+          name: company.name,
+          taxCode: company.taxCode,
+          email: company.email,
+          phone: company.phone,
+          website: company.website,
+          address: company.address,
+          industry: company.industry,
+          companySize: company.companySize,
+          description: company.description,
+          logoFileId: company.logoFileId,
+          logoUrl,
+          createdAt: company.createdAt,
+          updatedAt: company.updatedAt,
+        },
+      },
+
+      // Khối 2 (Module 04): Trạng thái & lịch sử thẩm định pháp nhân
+      verification: {
+        status: 'READY' as const,
+        ownerModule: 'MODULE_04_COMPANY_VERIFICATION',
+        navigationLink: `/career-center/approvals/companies`,
+        data: {
+          verificationStatus: company.verificationStatus,
+          displayVerificationState,
+          displayVerificationLabel,
+          isEligibleToRecruit:
+            company.verificationStatus === CompanyVerificationStatus.APPROVED,
+          latestRequest: latestRequest
+            ? {
+              requestId: latestRequest.id,
+              status: latestRequest.status,
+              reason: latestRequest.reason,
+              submittedAt: latestRequest.createdAt,
+              reviewedAt: latestRequest.reviewedAt,
+              submitter: latestRequest.submitter,
+              reviewer: latestRequest.reviewer,
+            }
+            : null,
+          submissionStats: {
+            totalSubmissions: company.verificationRequests.length,
+            approvedCount,
+            rejectedCount,
+            pendingCount,
+          },
+          history: company.verificationRequests.map((item) => ({
+            requestId: item.id,
+            status: item.status,
+            reason: item.reason,
+            submittedAt: item.createdAt,
+            reviewedAt: item.reviewedAt,
+            submitter: item.submitter,
+            reviewer: item.reviewer,
+          })),
+        },
+      },
+
+      // Khối 3 (Module 05): Danh bạ người liên hệ
+      contacts: {
+        status: 'READY' as const,
+        ownerModule: 'MODULE_05_COMPANY_CRM',
+        navigationLink: `/career-center/companies/${company.id}/contacts`,
+        data: {
+          primaryContact,
+          summary: {
+            totalContacts: mappedContacts.length,
+            activeCount: activeContacts.length,
+            inactiveCount,
+            accountLinkedCount,
+          },
+          items: mappedContacts,
+        },
+      },
+
+      // Khối 4 (Module 05): Trạng thái quan hệ hợp tác đối tác
+      relationship: {
+        status: 'READY' as const,
+        ownerModule: 'MODULE_05_COMPANY_CRM',
+        navigationLink: `/career-center/companies/${company.id}`,
+        data: {
+          relationshipStatus: company.relationshipStatus,
+          relationshipLabel:
+            COMPANY_RELATIONSHIP_LABELS[company.relationshipStatus],
+          availableStatuses: Object.values(CompanyRelationshipStatus),
+          updatedAt: company.updatedAt,
+        },
+      },
+
+      // Khung chờ tích hợp Khối 5 (Module 06 — Cuối Sprint 3)
+      jobs: {
+        status: 'NOT_IMPLEMENTED' as const,
+        ownerModule: 'MODULE_06_JOB_MANAGEMENT',
+        targetSprint: 'Sprint 3',
+        navigationLink: `/career-center/jobs?companyId=${company.id}`,
+        data: null,
+      },
+
+      // Khung chờ tích hợp Khối 6 (Module 08–10 — Sprint 4)
+      recruitment: {
+        status: 'NOT_IMPLEMENTED' as const,
+        ownerModule: 'MODULE_08_09_10_RECRUITMENT',
+        targetSprint: 'Sprint 4',
+        navigationLink: `/career-center/applications?companyId=${company.id}`,
+        data: null,
+      },
+
+      // Khung chờ tích hợp Khối 7 (Module 11 — Sprint 5)
+      crmEngagement: {
+        status: 'NOT_IMPLEMENTED' as const,
+        ownerModule: 'MODULE_11_CRM_INTERACTION',
+        targetSprint: 'Sprint 5',
+        navigationLink: `/career-center/companies/${company.id}/interactions`,
+        data: null,
+      },
+    };
+  }
 
   // =====================================================================
   // 6. PRIVATE HELPERS (OWNERSHIP, GUARDS, QUERY & MAPPERS)
