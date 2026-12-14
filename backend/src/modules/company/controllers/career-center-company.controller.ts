@@ -24,11 +24,11 @@ import { CompanyService } from '../services/company.service';
 import { VerifyCompanyDto } from '../dto/verify-company.dto';
 import { QueryCompanyVerificationsDto } from '../dto/query-company-verifications.dto';
 import { QueryCompanyContactsDto } from '../dto/query-company-contacts.dto';
+import { UpdateCompanyRelationshipDto } from '../dto/update-company-relationship.dto';
 
-@ApiTags('Career Center - Company Verification & Contacts')
+@ApiTags('Career Center - Company Verification & CRM')
 @ApiBearerAuth('JWT-auth')
 @Controller('career-center')
-@Roles('CAREER_CENTER')
 export class CareerCenterCompanyController {
   constructor(private readonly companyService: CompanyService) { }
 
@@ -39,6 +39,7 @@ export class CareerCenterCompanyController {
   // Endpoint lấy danh sách hàng đợi yêu cầu xét duyệt doanh nghiệp (phân trang, lọc & tìm kiếm)
   @Get('company-verifications')
   @HttpCode(HttpStatus.OK)
+  @Roles('CAREER_CENTER')
   @RequirePermissions('COMPANY_VERIFY_REVIEW')
   @ApiOperation({
     summary: 'Danh sách hàng đợi yêu cầu xét duyệt doanh nghiệp',
@@ -62,6 +63,7 @@ export class CareerCenterCompanyController {
   // Endpoint xem chi tiết yêu cầu xét duyệt doanh nghiệp theo mã request (requestId)
   @Get('company-verifications/:requestId')
   @HttpCode(HttpStatus.OK)
+  @Roles('CAREER_CENTER')
   @RequirePermissions('COMPANY_VERIFY_REVIEW')
   @ApiOperation({
     summary: 'Xem chi tiết yêu cầu xét duyệt doanh nghiệp theo mã request',
@@ -94,6 +96,7 @@ export class CareerCenterCompanyController {
   // Endpoint xem chi tiết hồ sơ xét duyệt và lịch sử thẩm định theo mã doanh nghiệp (companyId)
   @Get('companies/:id/verification-detail')
   @HttpCode(HttpStatus.OK)
+  @Roles('CAREER_CENTER')
   @RequirePermissions('COMPANY_VERIFY_REVIEW')
   @ApiOperation({
     summary:
@@ -127,6 +130,7 @@ export class CareerCenterCompanyController {
   // Endpoint phê duyệt (APPROVED) hoặc từ chối (REJECTED) hồ sơ đăng ký doanh nghiệp
   @Patch('companies/:id/verify')
   @HttpCode(HttpStatus.OK)
+  @Roles('CAREER_CENTER')
   @RequirePermissions('COMPANY_VERIFY_REVIEW')
   @ApiOperation({
     summary: 'Xét duyệt hồ sơ đăng ký doanh nghiệp (Approve / Reject)',
@@ -256,6 +260,70 @@ export class CareerCenterCompanyController {
     return {
       statusCode: HttpStatus.OK,
       message: 'Lấy thông tin chi tiết người liên hệ thành công.',
+      data,
+    };
+  }
+
+  // ===========================================================================
+  // 3. CẬP NHẬT QUAN HỆ HỢP TÁC DOANH NGHIỆP (CRM)
+  // ===========================================================================
+
+  // Endpoint cập nhật trạng thái quan hệ hợp tác doanh nghiệp (relationship_status)
+  @Patch('companies/:id/relationship')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('COMPANY_CRM_MANAGE')
+  @ApiOperation({
+    summary: 'Cập nhật trạng thái quan hệ hợp tác doanh nghiệp',
+    description:
+      'Chỉ tài khoản có quyền COMPANY_CRM_MANAGE (mặc định là CAREER_CENTER) được phép thực hiện. Trạng thái quan hệ đối tác (relationship_status) độc lập hoàn toàn với trạng thái thẩm định pháp nhân (verification_status).',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Mã định danh UUID của doanh nghiệp',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Cập nhật trạng thái quan hệ hợp tác doanh nghiệp thành công.',
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Dữ liệu đầu vào không hợp lệ (sai định dạng UUID hoặc giá trị relationshipStatus ngoài danh mục cho phép).',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Chưa đăng nhập hoặc JWT Access Token không hợp lệ/hết hạn.',
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Truy cập bị từ chối (Employer, Student hoặc tài khoản không có quyền COMPANY_CRM_MANAGE).',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Không tìm thấy doanh nghiệp với mã định danh đã cung cấp.',
+  })
+  async updateCompanyRelationship(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) companyId: string,
+    @Body() dto: UpdateCompanyRelationshipDto,
+    @CurrentUser('id') actorUserId: string,
+    @Ip() ipAddress?: string,
+  ) {
+    const data = await this.companyService.updateCompanyRelationship(
+      {
+        companyId,
+        actorUserId,
+        ipAddress,
+      },
+      dto,
+    );
+
+    return {
+      statusCode: HttpStatus.OK,
+      message: data.isChanged
+        ? 'Cập nhật trạng thái quan hệ hợp tác doanh nghiệp thành công.'
+        : 'Trạng thái quan hệ hợp tác của doanh nghiệp không thay đổi.',
       data,
     };
   }

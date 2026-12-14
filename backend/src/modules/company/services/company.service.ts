@@ -25,6 +25,7 @@ import { QueryCompanyVerificationsDto } from '../dto/query-company-verifications
 import { CreateCompanyContactDto } from '../dto/create-company-contact.dto';
 import { UpdateCompanyContactDto } from '../dto/update-company-contact.dto';
 import { QueryCompanyContactsDto } from '../dto/query-company-contacts.dto';
+import { UpdateCompanyRelationshipDto } from '../dto/update-company-relationship.dto';
 import { NotificationService } from '../../notification/services/notification.service';
 import {
   LOGO_MIME_TO_EXT,
@@ -35,6 +36,7 @@ import {
 // INTERFACES, TYPES & CONSTANTS
 // =====================================================================
 
+// Tạo doanh nghiệp và liên hệ ban đầu 
 export interface CreateCompanyWithInitialContactInput {
   userId: string;
   company: {
@@ -56,14 +58,23 @@ export interface CreateCompanyWithInitialContactInput {
   };
 }
 
+// Xác minh doanh nghiệp
 export interface VerifyCompanyContext {
   companyId: string;
   reviewerId: string;
   ipAddress?: string;
 }
 
+// Hành động của nhà tuyển dụng
 export interface EmployerActionContext {
   userId: string;
+  ipAddress?: string;
+}
+
+// Cập nhật quan hệ đối tác doanh nghiệp
+export interface UpdateCompanyRelationshipContext {
+  companyId: string;
+  actorUserId: string;
   ipAddress?: string;
 }
 
@@ -1734,6 +1745,112 @@ export class CompanyService {
 
     return this.mapCompanyContactResponse(contact);
   }
+
+  /**
+   * Career Center cập nhật trạng thái quan hệ hợp tác đối tác (relationship_status) (Module 5)
+   * Hoàn toàn độc lập với verification_status và không tự động nhảy trạng thái.
+   */
+  async updateCompanyRelationship(
+    context: UpdateCompanyRelationshipContext,
+    dto: UpdateCompanyRelationshipDto,
+  ) {
+    const { companyId, actorUserId, ipAddress } = context;
+
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Khóa bi quan mức dòng (FOR UPDATE) để ngăn xung đột đồng thời
+      // và bảo đảm giá trị oldValues trong Audit Log luôn chính xác 100%.
+      const lockedRows = await tx.$queryRaw<
+        Array<{
+          id: string;
+          name: string;
+          verification_status: CompanyVerificationStatus;
+          relationship_status: CompanyRelationshipStatus;
+        }>
+      >`
+        SELECT id, name, verification_status, relationship_status
+        FROM public.companies
+        WHERE id = ${companyId}::uuid
+        FOR UPDATE
+      `;
+
+      if (!lockedRows || lockedRows.length === 0) {
+        throw new NotFoundException('Không tìm thấy doanh nghiệp.');
+      }
+
+      const currentCompany = lockedRows[0];
+      const previousRelationshipStatus = currentCompany.relationship_status;
+
+      // 2. Xử lý idempotent: nếu trạng thái mới trùng với trạng thái hiện tại,
+      // trả về dữ liệu hiện tại mà không tạo bản ghi Audit Log dư thừa.
+      if (previousRelationshipStatus === dto.relationshipStatus) {
+        const existing = await tx.company.findUniqueOrThrow({
+          where: { id: companyId },
+          select: {
+            id: true,
+            name: true,
+            verificationStatus: true,
+            relationshipStatus: true,
+            updatedAt: true,
+          },
+        });
+
+        return {
+          id: existing.id,
+          name: existing.name,
+          verificationStatus: existing.verificationStatus,
+          previousRelationshipStatus,
+          relationshipStatus: existing.relationshipStatus,
+          isChanged: false,
+          updatedAt: existing.updatedAt,
+        };
+      }
+
+      // 3. Cập nhật relationship_status (giữ nguyên verification_status và các trường khác)
+      const updatedCompany = await tx.company.update({
+        where: { id: companyId },
+        data: {
+          relationshipStatus: dto.relationshipStatus,
+        },
+        select: {
+          id: true,
+          name: true,
+          verificationStatus: true,
+          relationshipStatus: true,
+          updatedAt: true,
+        },
+      });
+
+      // 4. Ghi nhận nhật ký kiểm toán (Module 15 - activity_logs)
+      await tx.activityLog.create({
+        data: {
+          actorUserId,
+          action: 'UPDATE_COMPANY_RELATIONSHIP',
+          resourceType: 'COMPANY',
+          resourceId: companyId,
+          oldValues: {
+            relationshipStatus: previousRelationshipStatus,
+          },
+          newValues: {
+            relationshipStatus: updatedCompany.relationshipStatus,
+            ...(dto.reason ? { reason: dto.reason } : {}),
+          },
+          ipAddress: ipAddress ? ipAddress.slice(0, 45) : null,
+        },
+      });
+
+      return {
+        id: updatedCompany.id,
+        name: updatedCompany.name,
+        verificationStatus: updatedCompany.verificationStatus,
+        previousRelationshipStatus,
+        relationshipStatus: updatedCompany.relationshipStatus,
+        isChanged: true,
+        updatedAt: updatedCompany.updatedAt,
+      };
+    });
+  }
+
+
 
   // =====================================================================
   // 6. PRIVATE HELPERS (OWNERSHIP, GUARDS, QUERY & MAPPERS)
