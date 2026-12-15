@@ -67,7 +67,7 @@ Hệ thống được định vị chuẩn xác là **University Recruitment CRM
            ▼                                                   ▼
 ┌──────────────────────┐                           ┌──────────────────────┐
 │     SINH VIÊN        │  ◄── Ứng tuyển & Lịch PV ── │     DOANH NGHIỆP     │
-│   (STUDENT TALENT)   │  ── Pipeline & Kết quả ──► │ (STRATEGIC EMPLOYER) │
+│   (STUDENT TALENT)   │  ── Pipeline & Kết quả ──► │ (EMPLOYER PARTNER)   │
 └──────────────────────┘                           └──────────────────────┘
 ```
 

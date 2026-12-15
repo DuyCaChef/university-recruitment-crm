@@ -36,7 +36,7 @@ Module trả lời các câu hỏi nghiệp vụ:
 1. **Company Profile khác Verification:** Module 05 quản lý hồ sơ hoạt động và thông tin CRM; `verification_status` thuộc vòng đời xét duyệt của Module 04 và không được cập nhật qua API Company Profile.
 2. **Employer/Recruiter chỉ thao tác trên Company của mình:** Backend xác định Ownership từ người dùng đã xác thực và quan hệ Employer–Company; không tin `companyId` do Client tự gửi.
 3. **Career Center xem Profile/Contact, không chỉnh sửa chúng trong Module 05:** Career Center có quyền cập nhật `relationship_status` theo lựa chọn nghiệp vụ đã thống nhất.
-4. **Relationship status độc lập với verification status:** Company được `APPROVED` không tự động trở thành `PARTNER`; Job được publish không tự động đổi Company sang `RECRUITING`.
+4. **Relationship status độc lập với verification status:** Company được `APPROVED` không tự động trở thành `PARTNER`; việc doanh nghiệp đăng tin tuyển dụng (Job `PUBLISHED`) không tự động làm thay đổi `relationship_status`.
 5. **Company 360° là màn hình tổng hợp/điều hướng:** Không sao chép CRUD hoặc sở hữu dữ liệu của Job, Application, Interview, Interaction, Follow-up, Notification hay Audit Log.
 6. **Private notes phải được bảo vệ ở Backend:** Không chỉ ẩn ghi chú bằng UI. Employer/Recruiter không được đọc ghi chú nội bộ của Career Center.
 7. **Module sở hữu dữ liệu của mình:** Giao tiếp giữa module thông qua public service/application use case/domain contract hoặc API nội bộ đã định nghĩa; không truy cập repository/table nội bộ của module khác.
@@ -178,7 +178,7 @@ Module 05 — Company CRM
 | `BR-CRM-COMP-04` | `verification_status` do Module 04 quản lý. Module 05 không được tự chuyển `PENDING/APPROVED/REJECTED/SUSPENDED`.                                                                            |
 | `BR-CRM-COMP-05` | `relationship_status` do Career Center cập nhật; Employer/Recruiter chỉ xem read-only nếu trường này được hiển thị.                                                                          |
 | `BR-CRM-COMP-06` | `relationship_status` và `verification_status` là hai khái niệm độc lập; không tự động suy ra trạng thái này từ trạng thái kia.                                                              |
-| `BR-CRM-COMP-07` | Giá trị `relationship_status` hợp lệ: `NEW`, `POTENTIAL`, `ACTIVE`, `RECRUITING`, `PARTNER`, `INACTIVE`.                                                                                     |
+| `BR-CRM-COMP-07` | Giá trị `relationship_status` hợp lệ: `NEW`, `POTENTIAL`, `ACTIVE`, `PARTNER`, `INACTIVE`.                                                                                                         |
 | `BR-CRM-COMP-08` | Contact thuộc về đúng một Company. Employer/Recruiter chỉ thao tác Contact của Company mình.                                                                                                 |
 | `BR-CRM-COMP-09` | Nếu Company sử dụng `is_primary`, mỗi Company chỉ có tối đa một Contact đang được đánh dấu primary tại cùng thời điểm.                                                                       |
 | `BR-CRM-COMP-10` | Contact không đồng nghĩa với Account đăng nhập. Vô hiệu hóa/xóa Contact không được tự động xóa `users` hoặc account của người đó.                                                            |
@@ -187,7 +187,7 @@ Module 05 — Company CRM
 | `BR-CRM-COMP-13` | Internal/private notes chỉ trả về cho Career Center hoặc người dùng nội bộ có permission phù hợp; Employer/Recruiter không được xem qua API trực tiếp hoặc endpoint tổng hợp.                |
 | `BR-CRM-COMP-14` | Các thay đổi quan trọng đối với Profile, Contact và Relationship phải phát Audit Event; Module 15 sở hữu việc persist Audit Log.                                                             |
 | `BR-CRM-COMP-15` | Thay đổi Company Profile không tự động đưa Company đã `APPROVED` về `PENDING`. Quy tắc tái xác minh thông tin định danh cần được chốt riêng.                                                 |
-| `BR-CRM-COMP-16` | Không tự động đổi Relationship thành `PARTNER` sau Approve hoặc `RECRUITING` khi Job được publish; chỉ Career Center được cập nhật theo nghiệp vụ hiện tại.                                  |
+| `BR-CRM-COMP-16` | Không tự động đổi Relationship sau khi Company được Approve hoặc khi Job chuyển sang `PUBLISHED`; chỉ Career Center được cập nhật theo nghiệp vụ hiện tại.                                         |
 | `BR-CRM-COMP-17` | Các endpoint danh sách Company/Contact phải có pagination và giới hạn filter/sort theo allowlist.                                                                                            |
 | `BR-CRM-COMP-18` | Nếu Company chưa được `APPROVED`, Module 05 vẫn có thể cho phép quản lý profile/contact theo quyền, nhưng không được cấp quyền tạo/publish Job; Module 06 phải thực thi Company Status Gate. |
 
@@ -488,14 +488,13 @@ Hiển thị `relationship_status` hiện tại của Company và giải thích 
 
 | Giá trị      | Diễn giải đề xuất                                    |
 | ------------ | ---------------------------------------------------- |
-| `NEW`        | Doanh nghiệp mới trong CRM, chưa phân loại sâu       |
-| `POTENTIAL`  | Doanh nghiệp tiềm năng cần tiếp tục tiếp cận         |
-| `ACTIVE`     | Doanh nghiệp đang có hoạt động quan hệ với trường    |
-| `RECRUITING` | Doanh nghiệp đang có hoạt động tuyển dụng với trường |
-| `PARTNER`    | Doanh nghiệp được Career Center phân loại là đối tác |
-| `INACTIVE`   | Quan hệ hiện không hoạt động                         |
+| `NEW`        | Mới tiếp nhận         |
+| `POTENTIAL`  | Tiềm năng             |
+| `ACTIVE`     | Đang hợp tác          |
+| `PARTNER`    | Đối tác chiến lược    |
+| `INACTIVE`   | Ngừng tương tác       |
 
-> Các diễn giải trên là nhãn nghiệp vụ đề xuất; danh sách enum được lấy từ baseline. Không suy diễn thành workflow tự động.
+> Danh sách enum và nhãn nghiệp vụ được chuẩn hóa theo baseline. Không suy diễn thành workflow tự động.
 
 **Acceptance Criteria**
 
@@ -927,7 +926,7 @@ Các action trên là tên đề xuất và cần đồng bộ enum/action catal
 | `TC-CRM-COMP-17` | Career Center cập nhật Relationship bằng enum hợp lệ          | Thành công; phát Audit Event old/new                                                                     |
 | `TC-CRM-COMP-18` | Career Center cập nhật Relationship bằng enum sai             | `400`                                                                                                    |
 | `TC-CRM-COMP-19` | Company được APPROVED nhưng Relationship là NEW               | Không tự động đổi thành PARTNER                                                                          |
-| `TC-CRM-COMP-20` | Job chuyển sang PUBLISHED                                     | Relationship không tự đổi thành RECRUITING                                                               |
+| `TC-CRM-COMP-20` | Job chuyển sang PUBLISHED                                     | Relationship không tự động thay đổi                                                                       |
 | `TC-CRM-COMP-21` | Career Center mở Company 360°                                 | Hiển thị summary và link sang module sở hữu dữ liệu                                                      |
 | `TC-CRM-COMP-22` | Employer cố truy cập Company 360° nội bộ của Company khác     | Bị từ chối                                                                                               |
 | `TC-CRM-COMP-23` | Employer gọi endpoint private note trực tiếp                  | `403`/`404`; không lộ note                                                                               |
@@ -1048,7 +1047,7 @@ Module 05 được coi là sẵn sàng nghiệm thu P0 khi:
 | Primary Contact         | Tối đa một Contact chính/Company                                                                       |
 | Contact delete          | Khuyến nghị deactivate/soft delete nếu có lịch sử; cần đồng bộ schema                                  |
 | Relationship status     | Chỉ Career Center cập nhật                                                                             |
-| Relationship values     | `NEW`, `POTENTIAL`, `ACTIVE`, `RECRUITING`, `PARTNER`, `INACTIVE`                                      |
+| Relationship values     | `NEW`, `POTENTIAL`, `ACTIVE`, `PARTNER`, `INACTIVE`                                                    |
 | Relationship automation | Không tự đổi theo verification/job/application                                                         |
 | Company 360°            | Màn hình tổng hợp và liên kết; Career Center là actor P0 chính                                         |
 | Internal notes          | Chỉ Career Center/người nội bộ được cấp quyền; owner là Module 11 nếu note thuộc Interaction/Follow-up |

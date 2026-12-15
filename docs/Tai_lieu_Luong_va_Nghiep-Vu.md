@@ -272,7 +272,7 @@ Bảng `companies` sở hữu 2 trường trạng thái hoàn toàn độc lập
    * `REJECTED`: Bị từ chối; bắt buộc có lý do từ chối đi kèm; được phép chỉnh sửa và nộp lại (`RESUBMIT`).
    * `SUSPENDED`: Đã từng được duyệt nhưng bị nhà trường đình chỉ hoạt động do vi phạm quy chế.
 2. **Trạng thái Quan hệ Đối tác (`companies.relationship_status` - Quản lý độc quyền bởi Module 05 CRM):**
-   * Gồm: `NEW` $\rightarrow$ `POTENTIAL` $\rightarrow$ `ACTIVE_PARTNER` $\rightarrow$ `STRATEGIC` $\rightarrow$ `INACTIVE`.
+   * Gồm: `NEW` $\rightarrow$ `POTENTIAL` $\rightarrow$ `ACTIVE` $\rightarrow$ `PARTNER` $\rightarrow$ `INACTIVE`.
    * **Nguyên tắc độc lập:** Trạng thái quan hệ CRM không tự động thay đổi khi doanh nghiệp được `APPROVED` hoặc khi doanh nghiệp đăng tin tuyển dụng.
 
 ---

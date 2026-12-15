@@ -27,7 +27,7 @@ Tài liệu này chuẩn hóa và chuyển đổi toàn bộ phạm vi nghiệp 
    - _User Status_ (`users.status`: `ACTIVE`, `LOCKED`, `INACTIVE`)
    - _Student Status_ (`student_masters.student_status`: `ACTIVE`, `GRADUATED`, `SUSPENDED`)
    - _Company Verification Status_ (`companies.verification_status`: `PENDING`, `APPROVED`, `REJECTED`, `SUSPENDED`)
-   - _CRM Relationship Status_ (`companies.relationship_status`: `NEW`, `POTENTIAL`, `ACTIVE_PARTNER`, `STRATEGIC`, `INACTIVE`)
+   - _CRM Relationship Status_ (`companies.relationship_status`: `NEW`, `POTENTIAL`, `ACTIVE`, `PARTNER`, `INACTIVE`)
 4. **Vận hành độc lập:** Hệ thống vận hành trọn vẹn không phụ thuộc vào OTP SMS, liên kết xác thực email tự động hay bất kỳ giải pháp AI/Machine Learning nào trong phân hệ cốt lõi (Core P0).
 5. **Đóng băng CV Snapshot bất biến:** Đơn ứng tuyển khi nộp bắt buộc phải sao chép metadata và tệp CV độc lập kèm mã băm SHA-256 để bảo toàn chứng cứ lịch sử.
 6. **Không tự động hóa bằng Cron-job ngoài scope:** Cắt bỏ hoàn toàn notification nhắc việc CRM tự động; trạng thái quá hạn (`OVERDUE`) của nhiệm vụ Follow-up được tính toán động (derived state) và cảnh báo trực tiếp trên màn hình CRM.
@@ -257,8 +257,8 @@ Tài liệu này chuẩn hóa và chuyển đổi toàn bộ phạm vi nghiệp 
 
 - **Priority:** P0
 - **Actor:** Career Center độc quyền
-- **Hành vi hệ thống:** Career Center đánh giá và cập nhật trạng thái hợp tác của trường với doanh nghiệp: `NEW` $\rightarrow$ `POTENTIAL` $\rightarrow$ `ACTIVE_PARTNER` $\rightarrow$ `STRATEGIC` $\rightarrow$ `INACTIVE`.
-- **Ràng buộc nghiệp vụ:** Trạng thái quan hệ CRM này hoàn toàn độc lập với `verification_status` và không tự động nhảy trạng thái khi doanh nghiệp đăng tin tuyển dụng.
+- **Hành vi hệ thống:** Career Center đánh giá và cập nhật trạng thái hợp tác của trường với doanh nghiệp: `NEW` $\rightarrow$ `POTENTIAL` $\rightarrow$ `ACTIVE` $\rightarrow$ `PARTNER` $\rightarrow$ `INACTIVE`.
+- **Ràng buộc nghiệp vụ:** Trạng thái quan hệ CRM này hoàn toàn độc lập với `verification_status` và không tự động thay đổi khi doanh nghiệp được duyệt hoặc khi Job chuyển sang `PUBLISHED`.
 
 #### FR-CRM-04: Điều hành toàn cảnh qua màn hình Company 360°
 

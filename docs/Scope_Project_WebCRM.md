@@ -357,7 +357,7 @@ Các thực thể dữ liệu cốt lõi phản ánh chính xác cấu trúc CSD
 * Thiết kế bảng dữ liệu gốc `student_masters` tách biệt hoàn toàn với bảng hồ sơ cá nhân `students`. Cơ chế này đảm bảo dữ liệu sinh viên nhà trường cấp ban đầu luôn nguyên vẹn, đồng thời bảo vệ toàn vẹn dữ liệu khi sinh viên tự thực hiện đăng ký tài khoản.
 * Phân tách rạch ròi hai khái niệm trạng thái trong bảng `companies`:
   - `verification_status` (`company_verification_status` ENUM: `PENDING`, `APPROVED`, `REJECTED`, `SUSPENDED`): Quản lý vòng đời xét duyệt pháp nhân do Career Center thẩm định.
-  - `relationship_status` (ENUM: `POTENTIAL`, `ACTIVE_PARTNER`, `STRATEGIC`...): Quản lý mức độ quan hệ hợp tác theo nghiệp vụ CRM.
+  - `relationship_status` (ENUM: `NEW`, `POTENTIAL`, `ACTIVE`, `PARTNER`, `INACTIVE`): Quản lý mức độ quan hệ hợp tác theo nghiệp vụ CRM.
 * Áp dụng khóa ngoại, chỉ mục (Index) hiệu năng cao và ràng buộc kiểm tra toàn vẹn (CHECK constraint, UNIQUE constraint) trên hệ quản trị cơ sở dữ liệu quan hệ PostgreSQL 16.
 
 ---

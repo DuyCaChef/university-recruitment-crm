@@ -142,7 +142,7 @@ Tổng cộng trong `backend/prisma/schema.prisma` hiện có chính xác **17 m
 | `UserStatus` | `user_status` | `ACTIVE` *(mặc định)*, `LOCKED`, `INACTIVE` | Kiểm soát trạng thái hoạt động của tài khoản tại `JwtAuthGuard` và `AuthService` (Tầng 1). |
 | `StudentStatus` | `student_status` | `ACTIVE` *(mặc định)*, `GRADUATED`, `SUSPENDED` | Trạng thái học vụ gốc từ Nhà trường; `SUSPENDED` chặn đăng nhập SSO và khóa toàn bộ thao tác hồ sơ/CV. |
 | `CompanyVerificationStatus` | `company_verification_status` | `PENDING` *(mặc định)*, `APPROVED`, `REJECTED`, `SUSPENDED` | Trạng thái thẩm định pháp nhân doanh nghiệp; chỉ `APPROVED` mới mở khóa chức năng tuyển dụng (`canCompanyRecruit`). |
-| `CompanyRelationshipStatus` | `company_relationship_status` | `NEW` *(mặc định)*, `POTENTIAL`, `ACTIVE_PARTNER`, `STRATEGIC`, `INACTIVE` | Phân cấp mức độ quan hệ đối tác phục vụ phân hệ CRM của Career Center. |
+| `CompanyRelationshipStatus` | `company_relationship_status` | `NEW` *(mặc định)*, `POTENTIAL`, `ACTIVE`, `PARTNER`, `INACTIVE` | Phân cấp mức độ quan hệ đối tác phục vụ phân hệ CRM của Career Center. |
 | `VerificationRequestStatus` | `verification_request_status` | `PENDING` *(mặc định)*, `APPROVED`, `REJECTED` | Trạng thái từng phiên yêu cầu xét duyệt trong lịch sử `company_verification_requests`. |
 
 ### 3.3. Ràng buộc & Chỉ mục Đặc biệt mức PostgreSQL (SQL Migrations)

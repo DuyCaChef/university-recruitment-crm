@@ -268,7 +268,7 @@ Hệ thống phân định ranh giới nghiêm ngặt giữa 4 Actor chính:
    * Ví dụ:
      * `students.student_status`: Trạng thái học tập của sinh viên tại trường (`ACTIVE`, `GRADUATED`, `SUSPENDED`).
      * `companies.verification_status`: Trạng thái thẩm định pháp nhân doanh nghiệp (`PENDING`, `APPROVED`, `REJECTED`, `SUSPENDED`).
-     * `companies.relationship_status`: Quan hệ hợp tác CRM (`NEW`, `POTENTIAL`, `ACTIVE_PARTNER`, `INACTIVE_PARTNER`).
+     * `companies.relationship_status`: Quan hệ hợp tác CRM (`NEW`, `POTENTIAL`, `ACTIVE`, `PARTNER`, `INACTIVE`).
      * **Ownership Policy:** Nhà tuyển dụng có Permission `JOB_UPDATE` chỉ được phép cập nhật Job thuộc chính Doanh nghiệp mà tài khoản đại diện. Module 01 cung cấp `userId` đã xác thực; Module 06 (Job) thực thi kiểm tra `job.company_id == currentUser.companyId`.
 
 ---

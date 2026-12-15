@@ -91,7 +91,7 @@ Hệ thống thiết lập 17 kiểu dữ liệu Enums chuẩn hóa trên Postgr
 | `user_status` | `ACTIVE, LOCKED, INACTIVE` | Vòng đời tài khoản người dùng (`users`) |
 | `student_status` | `ACTIVE, GRADUATED, SUSPENDED` | Trạng thái sinh viên AGU (`student_masters`, `students`) |
 | `company_verification_status` | `PENDING, APPROVED, REJECTED, SUSPENDED` | Thẩm định pháp nhân doanh nghiệp (`companies`) |
-| `company_relationship_status` | `NEW, POTENTIAL, ACTIVE_PARTNER, STRATEGIC, INACTIVE` | Quan hệ đối tác CRM nhà trường (`companies`) |
+| `company_relationship_status` | `NEW, POTENTIAL, ACTIVE, PARTNER, INACTIVE` | Quan hệ đối tác CRM nhà trường (`companies`) |
 | `verification_request_status` | `PENDING, APPROVED, REJECTED` | Lịch sử yêu cầu xét duyệt (`company_verification_requests`) |
 | `job_status` | `DRAFT, PENDING_APPROVAL, PUBLISHED, REJECTED, CLOSED` | Vòng đời tin tuyển dụng (`jobs`) |
 | `employment_type` | `FULL_TIME, PART_TIME, INTERNSHIP, CONTRACT` | Hình thức làm việc (`jobs`, `recruitment_results`) |
@@ -550,7 +550,7 @@ CREATE TABLE companies (
 | `description` | `TEXT` | YES | `NULL` | Giới thiệu doanh nghiệp, môi trường văn hóa. |
 | `logo_file_id` | `UUID` | YES | `NULL` | FK tham chiếu `files(id)` chứa logo nhãn hiệu. |
 | `verification_status` | `company_verification_status` | **NO** | `'PENDING'` | Trạng thái thẩm định: `PENDING, APPROVED, REJECTED, SUSPENDED`. |
-| `relationship_status` | `company_relationship_status` | **NO** | `'NEW'` | Quan hệ CRM độc quyền của trường: `NEW, POTENTIAL, ACTIVE_PARTNER, STRATEGIC, INACTIVE`. |
+| `relationship_status` | `company_relationship_status` | **NO** | `'NEW'` | Quan hệ CRM độc quyền của trường: `NEW, POTENTIAL, ACTIVE, PARTNER, INACTIVE`. |
 | `created_at` | `TIMESTAMPTZ` | **NO** | `now()` | Thời điểm đăng ký. |
 | `updated_at` | `TIMESTAMPTZ` | **NO** | `now()` | Thời điểm cập nhật hồ sơ. |
 
