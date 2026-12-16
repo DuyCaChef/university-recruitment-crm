@@ -224,6 +224,7 @@ Hệ thống phân định ranh giới nghiêm ngặt giữa 4 Actor chính:
   - Thực hiện nạp dữ liệu Student Master và xem báo cáo kết quả cấp tài khoản (FR-AUTH-03).
   - Xem và truy vết nhật ký kiểm toán bảo mật (`activity_logs`).
   - Đặt lại mật khẩu thủ công cho người dùng khi được xác minh danh tính (đưa tài khoản về trạng thái bắt buộc đổi mật khẩu lần đầu).
+  - Thực hiện **chuyển giao quyền sở hữu tài khoản doanh nghiệp** (`COMPANY_OWNERSHIP_TRANSFER` qua `POST /api/v1/admin/companies/:id/transfer-ownership`) khi nhân sự HR cũ nghỉ việc không bàn giao mật khẩu: khóa tài khoản đăng nhập cũ (`LOCKED`), vô hiệu hóa mềm liên hệ gắn tài khoản cũ, cấp tài khoản `EMPLOYER` mới (`must_change_password = TRUE`) gắn vào doanh nghiệp hiện tại và bảo toàn 100% lịch sử công ty.
 - **Giới hạn:** Không tự ý thay đổi các quyết định nghiệp vụ tuyển dụng của Career Center ngoài quyền hạn kỹ thuật.
 
 ---
@@ -482,10 +483,10 @@ Admin/Career Center     Frontend (Web)                 Import Service / AuthModu
   - Tạo bản ghi tài khoản trên bảng `users` (`status = 'ACTIVE'`, `must_change_password = FALSE`).
   - Tự động gán Role `EMPLOYER` cho người dùng trong bảng `user_roles`.
 - **Trách nhiệm của Module 04 (Company Registration & Verification):**
-  - Tiếp nhận và quản lý hồ sơ pháp nhân doanh nghiệp (`name`, `tax_code`, `email`, `phone`, `address`, `website`).
+  - Tiếp nhận và quản lý hồ sơ pháp nhân doanh nghiệp (`name`, `tax_code` — bắt buộc khi tự đăng ký qua `POST /api/v1/auth/register-company` / alias `POST /api/v1/auth/company/register`, `email`, `phone`, `address`, `website`, `description`). Kiểm tra trùng `tax_code` và trả lỗi `409 Conflict (E02)` kèm email Primary Contact đang hoạt động đã che mờ (dạng `hr***@domain.vn`).
   - Khởi tạo bản ghi trên bảng `companies` với trạng thái thẩm định ban đầu bắt buộc: `verification_status = 'PENDING'` (và `relationship_status = 'NEW'` phục vụ CRM).
-  - Tạo bản ghi người đại diện trên bảng `company_contacts` (`company_id`, `user_id`, `is_primary = true`).
-  - Quản lý vòng đời xét duyệt (`company_verification_requests`: Submit -> Career Center Review -> Approve/Reject -> Resubmit).
+  - Tạo bản ghi người đại diện trên bảng `company_contacts` (`company_id`, `user_id`, `is_primary = true`, `is_active = true`).
+  - Khởi tạo yêu cầu xét duyệt đầu tiên trên bảng `company_verification_requests` (`status = 'PENDING'`, `submitted_by = userId`) và quản lý vòng đời xét duyệt (Submit -> Career Center Review -> Approve/Reject -> Resubmit).
 
 #### 6.4.2. Luồng phối hợp Điều phối và Kiểm soát Giao dịch (Application Orchestration & Transaction)
 
@@ -517,15 +518,18 @@ Admin/Career Center     Frontend (Web)                 Import Service / AuthModu
   1. `STUDENT`: Sinh viên tìm việc.
   2. `EMPLOYER`: Đại diện doanh nghiệp/Nhà tuyển dụng.
   3. `CAREER_CENTER`: Chuyên viên Trung tâm Hướng nghiệp & Quan hệ Doanh nghiệp.
-  4. `SYSTEM_ADMIN`: Quản trị viên kỹ thuật hệ thống.
+  4. `ADMIN` (trong tài liệu đặc tả gọi là System Admin): Quản trị viên kỹ thuật hệ thống.
 - **Bảo vệ System Roles:** Các Role trên được đánh dấu cờ bảo vệ hệ thống. System Admin có quyền cấu hình lại danh sách Permission gán cho Role, nhưng **không được phép xóa hoặc đổi mã (`code`)** của các Role này.
 - Ràng buộc dữ liệu: `roles.code` phải là duy nhất (`UNIQUE`) toàn hệ thống.
 
 #### 6.5.2. Quản lý Danh mục Permission (Quyền hạn)
 
-- Permission đại diện cho quyền thực thi một thao tác cụ thể, tuân theo quy ước đặt tên: `<MODULE>_<RESOURCE>_<ACTION>` (VD: `STUDENT_PROFILE_READ`, `JOB_CREATE`, `COMPANY_APPROVE`, `AUDIT_LOG_READ`, `STUDENT_MASTER_IMPORT`).
+- Permission đại diện cho quyền thực thi một thao tác cụ thể, tuân theo quy ước đặt tên: `<MODULE>_<RESOURCE>_<ACTION>` (VD: `STUDENT_PROFILE_READ`, `JOB_CREATE`, `COMPANY_VERIFY_REVIEW`, `COMPANY_OWNERSHIP_TRANSFER`, `AUDIT_LOG_READ`, `STUDENT_MASTER_IMPORT`).
 - Ràng buộc dữ liệu: `permissions.code` phải là duy nhất (`UNIQUE`) toàn hệ thống.
-- Bảng `permissions` là danh mục tĩnh do mã nguồn Backend quản lý thông qua Seed/Migration dữ liệu. Giao diện quản trị cho phép xem và gán, không hỗ trợ tạo tùy tiện các Permission chưa có mã nguồn xử lý tương ứng.
+- Bảng `permissions` là danh mục tĩnh do mã nguồn Backend quản lý thông qua Seed/Migration dữ liệu (`backend/prisma/seed.ts`). Giao diện quản trị cho phép xem và gán, không hỗ trợ tạo tùy tiện các Permission chưa có mã nguồn xử lý tương ứng.
+- **Permission Catalog đối với nghiệp vụ Chuyển giao quyền sở hữu doanh nghiệp (đã seed cho Role `ADMIN`):**
+  - `COMPANY_OWNERSHIP_TRANSFER` (`module: 'COMPANY'` — *"Chuyển giao quyền sở hữu tài khoản doanh nghiệp"*): gán mặc định cho vai trò `ADMIN` để gọi `POST /api/v1/admin/companies/:id/transfer-ownership` trong tình huống nhân sự HR cũ nghỉ việc không bàn giao mật khẩu.
+  - Phân hệ **P1 (Sprint 6)**: mở rộng thêm quyền quản trị/mời nhiều tài khoản HR đăng nhập (multi-user HR sub-accounts) trong cùng doanh nghiệp.
 
 #### 6.5.3. Gán Role cho User & Permission cho Role
 
@@ -759,7 +763,7 @@ Module 01 sở hữu trực tiếp miền dữ liệu Authentication & RBAC, đ�
 
 - Sử dụng mô hình kiểm toán đa hình (`polymorphic logging`):
   - `actor_user_id`: Khóa ngoại tham chiếu `users(id)`. Với sự kiện cấp tài khoản hàng loạt, `actor_user_id` là ID của Admin/Career Center thực hiện import; với sự kiện kích hoạt lần đầu, là ID của chính sinh viên.
-  - `action`: Tên hành động (VD: `'PROVISION_STUDENT_ACCOUNT'`, `'IMPORT_STUDENT_MASTER_BATCH'`, `'FIRST_LOGIN_PASSWORD_CHANGED'`, `'REJECT_PROVISION_ROW'`, `'REGISTER_COMPANY'`, `'LOCK_ACCOUNT'`, `'ADMIN_RESET_PASSWORD'`, `'ASSIGN_ROLE'`).
+  - `action`: Tên hành động (VD: `'PROVISION_STUDENT_ACCOUNT'`, `'IMPORT_STUDENT_MASTER_BATCH'`, `'FIRST_LOGIN_PASSWORD_CHANGED'`, `'REJECT_PROVISION_ROW'`, `'REGISTER_COMPANY'`, `'TRANSFER_COMPANY_OWNERSHIP'`, `'LOCK_ACCOUNT'`, `'ADMIN_RESET_PASSWORD'`, `'ASSIGN_ROLE'`).
   - `entity_type`: Bảng bị tác động (VD: `'USER'`, `'ROLE'`, `'STUDENT_MASTER'`).
   - `entity_id`: ID của bản ghi bị tác động.
   - `created_at`: Thời điểm ghi log.
@@ -868,7 +872,8 @@ Tất cả các API tuân thủ chuẩn RESTful, trả về dữ liệu định 
 | PATCH  | /api/v1/auth/password                 | Authenticated*      | Đổi mật khẩu cá nhân; cho phép cả phiên hạn chế (*) |
 | POST   | /api/v1/admin/students/import         | STUDENT_MASTER_IMPORT | Nạp file Student Master và cấp tài khoản theo dòng |
 | GET    | /api/v1/admin/students/import/:jobId  | STUDENT_MASTER_IMPORT | Xem báo cáo kết quả import theo từng dòng    |
-| POST   | /api/v1/auth/company/register         | Public              | Đăng ký tài khoản Doanh nghiệp ban đầu      |
+| POST   | /api/v1/auth/register-company         | Public              | Tự đăng ký tài khoản Doanh nghiệp ban đầu (alias: `/api/v1/auth/company/register`) |
+| POST   | /api/v1/admin/companies/:id/transfer-ownership | ADMIN (`COMPANY_OWNERSHIP_TRANSFER`) | Chuyển giao quyền sở hữu doanh nghiệp (khóa user cũ, cấp user EMPLOYER mới với `must_change_password = TRUE`) |
 | GET    | /api/v1/users/me                      | Authenticated       | Lấy thông tin tài khoản và quyền của mình   |
 | GET    | /api/v1/users/:id                     | ADMIN, CAREER_CTR   | Xem thông tin tài khoản theo định danh      |
 | PATCH  | /api/v1/users/:id/status              | SYSTEM_ADMIN        | Khóa, mở khóa, vô hiệu hóa tài khoản        |
@@ -956,7 +961,7 @@ _(Ghi chú: Endpoint `POST /api/v1/auth/student/register` đã bị loại bỏ.
 | **`FR-AUTH-01`** | `BR-AUTH-01`, `BR-AUTH-02`, `BR-AUTH-03`, `BR-AUTH-11`, `BR-AUTH-15`                                           | UC03, UC04                                     | `users` (`email UNIQUE`, `status`, `password_hash`, `must_change_password`)                                                  | `POST /auth/login`, `POST /auth/logout`                                | `TC-AUTH-01` … `TC-AUTH-06`, `TC-AUTH-13`, `TC-AUTH-23` |
 | **`FR-AUTH-02`** | `BR-AUTH-02`, `BR-AUTH-11`, `BR-AUTH-15`                                                                       | UC05, UC06                                     | `users` (`password_hash`, `must_change_password`, `updated_at`), `activity_logs`                                             | `PATCH /auth/password`, `GET /users/me`                                | `TC-AUTH-07`, `TC-AUTH-08`, `TC-AUTH-14`, `TC-AUTH-15`  |
 | **`FR-AUTH-03`** | `BR-AUTH-01`, `BR-AUTH-07`, `BR-AUTH-08`, `BR-AUTH-09`, `BR-AUTH-12`, `BR-AUTH-13`, `BR-AUTH-14`, `BR-AUTH-16` | UC01 (đã thay đổi: Provisioning & First-login) | `users`, `student_masters` (`student_code`, `institutional_email`, `citizen_id`, `user_id` UNIQUE), `students`, `user_roles` | `POST /admin/students/import`, `GET /admin/students/import/:jobId`     | `TC-AUTH-09` … `TC-AUTH-12`, `TC-AUTH-24`, `TC-AUTH-25` |
-| **`FR-AUTH-04`** | `BR-AUTH-01`, `BR-AUTH-09`, `BR-AUTH-10`, `BR-AUTH-12`                                                         | UC02                                           | `users`, `companies` (`verification_status = 'PENDING'`), `company_contacts`                                                 | `POST /auth/company/register`                                          | `TC-AUTH-16`, `TC-AUTH-17`                              |
+| **`FR-AUTH-04`** | `BR-AUTH-01`, `BR-AUTH-09`, `BR-AUTH-10`, `BR-AUTH-12`                                                         | UC02                                           | `users`, `companies` (`verification_status = 'PENDING'`), `company_contacts`, `company_verification_requests`                | `POST /api/v1/auth/register-company` (alias `/company/register`)       | `TC-AUTH-16`, `TC-AUTH-17`                              |
 | **`FR-AUTH-05`** | `BR-AUTH-04`, `BR-AUTH-05`, `BR-AUTH-06`, `BR-AUTH-09`                                                         | UC43                                           | `roles` (`code UNIQUE`), `permissions` (`code UNIQUE`), `user_roles`, `role_permissions`                                     | `/roles`, `/permissions`, `/roles/:id/permissions`, `/users/:id/roles` | `TC-AUTH-18`, `TC-AUTH-19`, `TC-AUTH-20`                |
 | **`FR-AUTH-06`** | `BR-AUTH-03`, `BR-AUTH-06`, `BR-AUTH-16`                                                                       | UC44, UC45                                     | `users` (`status`), `activity_logs`                                                                                          | `PATCH /users/:id/status`, `POST /users/:id/password-reset`            | `TC-AUTH-21`, `TC-AUTH-22`                              |
 

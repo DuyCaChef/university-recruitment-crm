@@ -87,13 +87,14 @@ Module 05 — Company CRM
 |   4 | Xem danh sách Contact của Company                     | `FR-COM-04`                                                                       | Employer/Recruiter, Career Center   | P0                                                                                 |
 |   5 | Tạo Contact thuộc Company mình                        | `FR-COM-04`                                                                       | Employer/Recruiter                  | P0                                                                                 |
 |   6 | Cập nhật Contact thuộc Company mình                   | `FR-COM-04`                                                                       | Employer/Recruiter                  | P0                                                                                 |
-|   7 | Vô hiệu hóa/xóa Contact theo quy tắc bảo toàn lịch sử | `FR-COM-04`                                                                       | Employer/Recruiter                  | P0, phương thức xóa cần chốt                                                       |
+|   7 | Vô hiệu hóa mềm Contact (`is_active = FALSE`) bảo toàn lịch sử CRM | `FR-COM-04`                                                                       | Employer/Recruiter                  | P0 (Đã chuẩn hóa trong CSDL)                                                       |
 |   8 | Quản lý Contact chính (Primary Contact)               | `FR-COM-04`                                                                       | Employer/Recruiter                  | P0                                                                                 |
 |   9 | Career Center xem Contact                             | `FR-COM-04`                                                                       | Career Center                       | P0                                                                                 |
 |  10 | Career Center xem và cập nhật `relationship_status`   | `FR-CRM-03`                                                                       | Career Center                       | P0                                                                                 |
 |  11 | Xem Company 360° tổng hợp và điều hướng               | `FR-COM-05`                                                                       | Career Center                       | P0                                                                                 |
 |  12 | Xem internal/private notes theo quyền nội bộ          | Nhu cầu nghiệp vụ đã thống nhất; liên kết với `FR-CRM-01/02` cần phân định sở hữu | Career Center/người nội bộ có quyền | P0 ở mức kiểm soát truy cập; CRUD note phụ thuộc Module 11 nếu note là Interaction |
 |  13 | Phát Audit Event cho thay đổi quan trọng              | `FR-ADM-01`, `FR-X-04`                                                            | Hệ thống                            | P0                                                                                 |
+|  14 | Chuyển giao quyền sở hữu tài khoản doanh nghiệp       | Bổ sung vận hành Admin (`COMPANY_OWNERSHIP_TRANSFER`)                             | System Admin (`ADMIN`)              | P0 (Đã triển khai)                                                                 |
 
 ### 2.2. Out of Scope
 
@@ -106,7 +107,7 @@ Module 05 — Company CRM
 - Tự động chuyển `relationship_status` theo verification/job/application; CRM workflow automation.
 - Email marketing, chiến dịch chăm sóc tự động, CRM scoring, AI lead scoring, đồng bộ CRM bên ngoài.
 - Suspend/Reactivate Company nếu chưa có actor, permission và FR chính thức; trạng thái `SUSPENDED` vẫn do baseline Module 04 định nghĩa/enforce.
-- Cấp tài khoản đăng nhập cho mọi Contact như một tính năng riêng, trừ khi Module 01 và baseline RBAC được cập nhật để hỗ trợ.
+- **P1 (Sprint 6) — Đa tài khoản HR (Multi-user HR Sub-accounts):** Chức năng mời/tạo thêm nhiều tài khoản đăng nhập (`users` có vai trò `EMPLOYER` gắn vào `company_contacts.user_id`) cho nhiều nhân sự HR cùng quản lý một doanh nghiệp được xếp ở **P1 (Sprint 6)**. Trong phạm vi **P0 hiện tại**, mỗi doanh nghiệp sử dụng tài khoản đại diện đăng ký ban đầu (kèm cơ chế Admin chuyển giao quyền sở hữu `COMPANY_OWNERSHIP_TRANSFER` khi nhân sự HR nghỉ việc) và quản lý không giới hạn các Contact CRM chưa gắn tài khoản (`user_id = NULL`).
 
 ### 2.3. Ranh giới Module 04 và Module 05
 
@@ -146,7 +147,7 @@ Module 05 — Company CRM
 | ---------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | **Employer/Recruiter** | Business Actor      | Xem/sửa Company Profile của Company mình; quản lý Contact thuộc Company mình; không sửa Relationship; không xem private notes nội bộ |
 | **Career Center**      | Business Actor      | Xem Company Profile và Contact; cập nhật Relationship; xem Company 360°; đọc internal notes nếu có permission                        |
-| **System Admin**       | Technical Actor     | Không mặc nhiên có quyền đọc/sửa mọi dữ liệu CRM. Chỉ thao tác nếu được cấp permission hỗ trợ cụ thể và phải audit                   |
+| **System Admin**       | Technical Actor     | Không mặc nhiên đọc/sửa mọi dữ liệu CRM hay ghi chú nội bộ. Chỉ thực hiện quyền chuyển giao quyền sở hữu tài khoản doanh nghiệp (`COMPANY_OWNERSHIP_TRANSFER`) khi nhân sự HR cũ nghỉ việc không bàn giao tài khoản và ghi nhận đầy đủ Audit Log |
 | **Các Module nội bộ**  | System/Module Actor | Đọc dữ liệu qua public contract hoặc truy vấn được thiết kế rõ ràng; không vượt quyền sở hữu dữ liệu                                 |
 
 ### 3.2. Permission matrix đề xuất
@@ -162,6 +163,7 @@ Module 05 — Company CRM
 | Cập nhật Relationship       |                                                       ✗ |                                 ✗ |                   ✓ |                             Không mặc định |
 | Xem Company 360° nội bộ     | Không thuộc baseline P0; chỉ dashboard Company của mình |                                 ✗ |                   ✓ |                             Không mặc định |
 | Xem internal/private notes  |                                                       ✗ |                                 ✗ | ✓ nếu có permission | Chỉ khi permission hỗ trợ được cấp rõ ràng |
+| Chuyển giao quyền sở hữu doanh nghiệp |                                                       ✗ |                                 ✗ |                   ✗ | ✓ (`COMPANY_OWNERSHIP_TRANSFER`)           |
 | Xem Audit Log               |                                                       ✗ |                                 ✗ |      Theo Module 15 |               Theo Module 15 và permission |
 
 > **Quy tắc:** System Admin không được tự động đồng nghĩa với Business Data Administrator. Nếu cần quyền hỗ trợ dữ liệu, phải định nghĩa permission riêng, phạm vi dữ liệu, cơ chế audit và quy trình sử dụng.
@@ -180,16 +182,18 @@ Module 05 — Company CRM
 | `BR-CRM-COMP-06` | `relationship_status` và `verification_status` là hai khái niệm độc lập; không tự động suy ra trạng thái này từ trạng thái kia.                                                              |
 | `BR-CRM-COMP-07` | Giá trị `relationship_status` hợp lệ: `NEW`, `POTENTIAL`, `ACTIVE`, `PARTNER`, `INACTIVE`.                                                                                                         |
 | `BR-CRM-COMP-08` | Contact thuộc về đúng một Company. Employer/Recruiter chỉ thao tác Contact của Company mình.                                                                                                 |
-| `BR-CRM-COMP-09` | Nếu Company sử dụng `is_primary`, mỗi Company chỉ có tối đa một Contact đang được đánh dấu primary tại cùng thời điểm.                                                                       |
-| `BR-CRM-COMP-10` | Contact không đồng nghĩa với Account đăng nhập. Vô hiệu hóa/xóa Contact không được tự động xóa `users` hoặc account của người đó.                                                            |
+| `BR-CRM-COMP-09` | Mỗi Company chỉ có tối đa một Contact đang hoạt động được đánh dấu Primary (`is_primary = TRUE AND is_active = TRUE`), bảo vệ bằng Partial Unique Index `uq_company_contacts_primary_active` và khóa dòng `FOR UPDATE`. Không được vô hiệu hóa trực tiếp Primary Contact khi chưa chuyển quyền Primary sang liên hệ khác. |
+| `BR-CRM-COMP-10` | Contact không đồng nghĩa với Account đăng nhập (`user_id` có thể `NULL`). Vô hiệu hóa mềm Contact (`is_active = FALSE`) không tự động xóa `users` hay lịch sử CRM. |
 | `BR-CRM-COMP-11` | Không xóa dây chuyền Interaction/Follow-up/Recruitment History khi Contact bị vô hiệu hóa hoặc không còn hoạt động.                                                                          |
 | `BR-CRM-COMP-12` | Company 360° chỉ tổng hợp và liên kết dữ liệu. Module 05 không trở thành chủ sở hữu dữ liệu của các module được liên kết.                                                                    |
 | `BR-CRM-COMP-13` | Internal/private notes chỉ trả về cho Career Center hoặc người dùng nội bộ có permission phù hợp; Employer/Recruiter không được xem qua API trực tiếp hoặc endpoint tổng hợp.                |
 | `BR-CRM-COMP-14` | Các thay đổi quan trọng đối với Profile, Contact và Relationship phải phát Audit Event; Module 15 sở hữu việc persist Audit Log.                                                             |
-| `BR-CRM-COMP-15` | Thay đổi Company Profile không tự động đưa Company đã `APPROVED` về `PENDING`. Quy tắc tái xác minh thông tin định danh cần được chốt riêng.                                                 |
+| `BR-CRM-COMP-15` | Employer được phép cập nhật thông tin hồ sơ CRM (`name`, `email`, `phone`, `website`, `address`, `industry`, `company_size`, `description`) và tải lên logo (`POST /api/v1/companies/me/logo`) ngay cả khi Company đang ở trạng thái `APPROVED` mà **không** đẩy ngược về `PENDING` (chỉ chặn khi đang có request `PENDING` chờ duyệt hoặc `SUSPENDED`). Trường `tax_code` bị **khóa cứng** sau khi `APPROVED` (`403 Forbidden` nếu cố tình thay đổi). Nếu doanh nghiệp `APPROVED` thay đổi `name`, hệ thống giữ nguyên `APPROVED` để không gián đoạn tin tuyển dụng đang mở, đồng thời gắn cờ `requiresPostApprovalReview: true` (`alertType: APPROVED_COMPANY_NAME_CHANGED`) vào `activity_logs` và phát thông báo In-app loại `COMPANY_PROFILE_ALERT` tới toàn bộ cán bộ `CAREER_CENTER` đang hoạt động để hậu kiểm. |
 | `BR-CRM-COMP-16` | Không tự động đổi Relationship sau khi Company được Approve hoặc khi Job chuyển sang `PUBLISHED`; chỉ Career Center được cập nhật theo nghiệp vụ hiện tại.                                         |
 | `BR-CRM-COMP-17` | Các endpoint danh sách Company/Contact phải có pagination và giới hạn filter/sort theo allowlist.                                                                                            |
 | `BR-CRM-COMP-18` | Nếu Company chưa được `APPROVED`, Module 05 vẫn có thể cho phép quản lý profile/contact theo quyền, nhưng không được cấp quyền tạo/publish Job; Module 06 phải thực thi Company Status Gate. |
+| `BR-CRM-COMP-19` | **Định tuyến thông báo cho Doanh nghiệp (`user_id IS NOT NULL`):** Tách bạch vai trò đầu mối liên lạc CRM (`is_primary = TRUE`, có thể `user_id = NULL`) với người nhận thông báo hệ thống. Mọi thông báo gửi cho doanh nghiệp (duyệt/từ chối hồ sơ, duyệt/từ chối/hết hạn tin tuyển dụng...) bắt buộc truy vấn danh sách `user_id` từ các `company_contacts` đang hoạt động có gắn tài khoản (`is_active = TRUE AND user_id IS NOT NULL`, ưu tiên `is_primary DESC`), tuyệt đối không gửi theo `primaryContact.userId` nếu contact đó chưa có tài khoản. |
+| `BR-CRM-COMP-20` | **Mã số thuế (`tax_code`) & Lỗi trùng lặp `E02`:** Cột DB `companies.tax_code` giữ `NULL` cho các đối tác nội bộ đặc thù không có MST (cơ quan nhà nước/tổ chức phi chính phủ), nhưng API tự đăng ký bắt buộc nhập `taxCode` và có ràng buộc `UNIQUE`. Khi phát hiện trùng `tax_code` (trả `409 Conflict`, `errorCode: 'E02'`), hệ thống truy vấn Primary Contact đang hoạt động của doanh nghiệp hiện có, che mờ email (dạng `hr***@domain.vn`) và trả thông báo hướng dẫn liên hệ đồng nghiệp này hoặc Career Center AGU để chuyển giao quyền quản trị. |
 
 ---
 
@@ -219,13 +223,14 @@ Module 05 — Company CRM
 | Trường                |           Bắt buộc nghiệp vụ | Nguồn/ghi chú                                                                                   |
 | --------------------- | ---------------------------: | ----------------------------------------------------------------------------------------------- |
 | `name`                |                           Có | Đã có trong `companies`                                                                         |
-| `logo_file_id`        |                        Không | Metadata file; binary nằm ở MinIO/S3-compatible storage                                         |
+| `tax_code`            | Bắt buộc khi tự đăng ký (Mod 04); DB nullable | Đã có trong `companies`; `UNIQUE` nếu có giá trị; **khóa cứng sau khi `APPROVED`**     |
+| `logo_file_id`        |                        Không | Metadata file (`files`); binary nằm trên MinIO (`agu-crm-storage/logos/`)                       |
 | `website`             |                        Không | Đã có trong `companies`                                                                         |
-| `email`               |     Có theo profile baseline | Đã có trong `companies`; cần xác nhận email liên hệ Company có cần UNIQUE hay không             |
+| `email`               |     Có theo profile baseline | Đã có trong `companies`; không ép UNIQUE toàn cục                                               |
 | `phone`               |        Theo baseline profile | Đã có trong `companies`                                                                         |
 | `address`             |        Theo baseline profile | Đã có trong `companies`                                                                         |
-| `industry`            |    Có theo yêu cầu nghiệp vụ | **Chưa có trong schema DB baseline đã nêu ở SRS Module 04; cần cập nhật Database Architecture** |
-| `company_size`        |    Có theo yêu cầu nghiệp vụ | **Chưa có trong schema DB baseline đã nêu ở SRS Module 04; cần cập nhật Database Architecture** |
+| `industry`            |    Có theo yêu cầu nghiệp vụ | **Đã chuẩn hóa & triển khai trong CSDL (`companies.industry`, `VARCHAR(100) NULL`)**            |
+| `company_size`        |    Có theo yêu cầu nghiệp vụ | **Đã chuẩn hóa & triển khai trong CSDL (`companies.company_size`, `VARCHAR(50) NULL`)**         |
 | `description`         |            Không/khuyến nghị | Đã có trong `companies`                                                                         |
 | `recruitment_contact` | Cần mô hình hóa bằng Contact | Không nên duy trì song song một trường text trùng lặp nếu đã có `company_contacts`              |
 | `culture`             |                           P1 | Ngoài MVP P0 nếu chưa có FR riêng                                                               |
@@ -271,33 +276,34 @@ Module 05 — Company CRM
 - Company thuộc quyền người dùng.
 
 **Functional Requirement**
-Employer/Recruiter có thể cập nhật các trường Company Profile được phép trong allowlist, tối thiểu gồm: `name`, `logo_file_id`, `website`, `email`, `phone`, `address`, `industry`, `company_size`, `description` khi schema đã được đồng bộ.
+Employer/Recruiter có thể cập nhật các trường Company Profile được phép trong allowlist qua `PATCH /api/v1/companies/me`: `name`, `logo_file_id` (`logoFileId`), `website`, `email`, `phone`, `address`, `industry`, `company_size` (`companySize`), `description` (và `tax_code` chỉ trước khi `APPROVED`), cũng như tải lên logo qua `POST /api/v1/companies/me/logo`.
 
 **Main Flow**
 
 1. Employer mở trang Profile của Company mình.
 2. Sửa một hoặc nhiều trường được phép.
-3. Frontend gửi `PATCH` đến API Profile.
-4. Backend xác thực, kiểm tra Ownership và validate dữ liệu.
+3. Frontend gửi `PATCH /api/v1/companies/me` (hoặc `POST /api/v1/companies/me/logo` để tải lên logo).
+4. Backend xác thực, kiểm tra Ownership, khóa dòng bản ghi doanh nghiệp (`SELECT ... FOR UPDATE`), kiểm tra trạng thái cho phép sửa (cho phép khi `PENDING` chưa submit, `REJECTED` hoặc `APPROVED`; chặn khi đang có request `PENDING` hoặc `SUSPENDED` với mã `409 Conflict`).
 5. Backend loại bỏ/từ chối trường không được phép như `verification_status`, `relationship_status`, `id`, `created_at`.
-6. Backend cập nhật các trường hợp lệ trong transaction.
-7. Backend phát Audit Event chứa actor, resource, action và các thay đổi phù hợp với chính sách log.
-8. Backend trả Profile mới; Frontend cập nhật dữ liệu hiển thị.
+6. Nếu Company đã `APPROVED` và gửi `taxCode` khác giá trị hiện tại, Backend từ chối với `403 Forbidden`. Nếu chưa `APPROVED` và thay đổi `taxCode`, kiểm tra trùng lặp MST (trả `409 Conflict` `E02` kèm email Primary Contact che mờ nếu trùng).
+7. Backend cập nhật các trường hợp lệ trong transaction và ghi Audit Log `UPDATE_COMPANY_PROFILE` (nếu Company `APPROVED` đổi `name`, gắn cờ `requiresPostApprovalReview: true` và `alertType: 'APPROVED_COMPANY_NAME_CHANGED'` trong `newValues`).
+8. Nếu Company `APPROVED` đổi `name`, sau commit Backend phát thông báo In-app loại `COMPANY_PROFILE_ALERT` tới toàn bộ cán bộ `CAREER_CENTER` đang hoạt động (`status = 'ACTIVE'`) để hậu kiểm (cô lập lỗi thông báo, không làm hỏng kết quả cập nhật).
+9. Backend trả Profile mới (kèm `canEditProfile`, `canEditTaxCode`, `logoUrl`); Frontend cập nhật dữ liệu hiển thị.
 
 **Business Rules**
 
 - Career Center không dùng API này để sửa Company Profile trong Module 05.
-- Profile update không được thay đổi verification state.
-- `tax_code` tồn tại trong DB và có ràng buộc UNIQUE nếu không NULL; nếu cho phép chỉnh sửa qua Module 05, Backend phải kiểm tra uniqueness và chốt quy tắc tái xác minh khi đổi MST.
-- Không tự động reset Company `APPROVED` sang `PENDING` chỉ vì thay đổi profile.
-- Nếu thay đổi thông tin định danh trọng yếu như `name`/`tax_code`, phương án tái xác minh/đánh dấu cần review là Open Question; không tự triển khai ngầm.
-- File logo phải qua File Storage validation; không nhận URL tùy ý để coi là file đã được kiểm duyệt.
+- Profile update không thay đổi `verification_status` hay `relationship_status`.
+- **Chỉnh sửa sau khi `APPROVED`:** Employer được phép cập nhật hồ sơ CRM và tải logo ngay cả khi doanh nghiệp đã `APPROVED` mà **không** đẩy ngược trạng thái về `PENDING`.
+- **Khóa cứng `tax_code` sau `APPROVED`:** Cột DB `companies.tax_code` cho phép `NULL` đối với đối tác đặc thù không có MST, nhưng bắt buộc khi tự đăng ký (Module 04), `UNIQUE` khi có giá trị, và bị khóa cứng sau khi `APPROVED` (`403 Forbidden` nếu cố tình thay đổi).
+- **Cảnh báo hậu kiểm đổi tên (`name`):** Khi doanh nghiệp `APPROVED` đổi `name`, giữ nguyên `APPROVED` để không gián đoạn tin tuyển dụng đang mở, ghi cờ `requiresPostApprovalReview: true` (`alertType: APPROVED_COMPANY_NAME_CHANGED`) vào `activity_logs` và gửi `COMPANY_PROFILE_ALERT` cho toàn bộ `CAREER_CENTER` đang hoạt động.
+- File logo phải qua File Storage validation (PNG/JPG/WEBP $\le$ 5MB, kiểm tra Magic Bytes, lưu MinIO bucket private `agu-crm-storage/logos/`); không nhận URL tùy ý.
 
 **Exception Flow**
 
-- Ownership không hợp lệ: `403`.
-- Trường không hợp lệ hoặc ngoài allowlist: `400`.
-- `tax_code` trùng (nếu endpoint cho phép sửa trường này): `409`.
+- Ownership không hợp lệ hoặc cố tình đổi `taxCode` sau khi `APPROVED`: `403 Forbidden`.
+- Trường không hợp lệ hoặc ngoài allowlist: `400 Bad Request`.
+- Đang có request `PENDING` chờ duyệt, đang `SUSPENDED`, hoặc `tax_code` trùng trước duyệt (`E02` kèm email Primary Contact che mờ): `409 Conflict`.
 - File ID không hợp lệ/không thuộc quyền sử dụng: `400` hoặc `403` theo File Module contract.
 - Concurrent update: dùng optimistic concurrency/version check nếu kiến trúc DB/API hỗ trợ; nếu không, ghi rõ chính sách cập nhật cuối cùng thắng và cân nhắc nâng cấp.
 
@@ -326,7 +332,7 @@ Employer/Recruiter có thể cập nhật các trường Company Profile đượ
 
 - Hiển thị danh sách Contact của Company.
 - Cho phép xem thông tin chi tiết Contact theo quyền.
-- Contact tối thiểu có thể bao gồm `full_name`, `email`, `phone`, `position`, `is_primary` và trạng thái hoạt động nếu schema được mở rộng.
+- Contact tối thiểu bao gồm `full_name`, `email`, `phone`, `position`, `is_primary`, `is_active` và cờ `hasAccount` (`Boolean(user_id)`) — **đã chuẩn hóa & triển khai trong CSDL**.
 - Career Center chỉ xem Contact; không tạo/sửa/xóa trong Module 05 theo baseline hiện tại.
 
 **Main Flow**
@@ -379,8 +385,8 @@ Employer/Recruiter có thể cập nhật các trường Company Profile đượ
 **Business Rules**
 
 - Contact được gắn với Company từ Ownership context; không tin `company_id` bất kỳ từ Client.
-- Tạo Contact không đồng nghĩa tạo User/Account hoặc gán Role.
-- Nếu schema hiện tại bắt buộc `user_id` cho mọi `company_contacts`, cần rà soát Database Architecture: Contact CRM không có account đăng nhập vẫn phải được biểu diễn hợp lệ, hoặc phải có mô hình tách Contact khỏi liên kết User–Company.
+- Tạo Contact không đồng nghĩa tạo User/Account hoặc gán Role (`user_id` luôn là `NULL` ở P0; chức năng mời/cấp tài khoản đăng nhập cho nhiều HR phụ thuộc doanh nghiệp xếp ở **P1 - Sprint 6**).
+- Schema `company_contacts.user_id` đã chuẩn hóa ở dạng `UUID NULL UNIQUE` (`uq_company_contacts_user`), cho phép quản lý nhiều Contact CRM không cần account.
 - Contact chính không được trùng trong cùng Company.
 
 **Acceptance Criteria**
@@ -424,25 +430,25 @@ Employer/Recruiter cập nhật các trường Contact được phép của Cont
 
 ---
 
-### 5.6. `FR-CRM-COMP-06` — Vô hiệu hóa Contact / bảo toàn lịch sử
+### 5.6. `FR-CRM-COMP-06` — Vô hiệu hóa mềm Contact (`is_active = FALSE`) & Bảo toàn lịch sử
 
 **Priority:** P0  
 **Source:** `FR-COM-04` và nguyên tắc bảo toàn CRM history  
 **Actor:** Employer/Recruiter
 
-**Đề xuất baseline:** Ưu tiên **deactivate/soft delete** thay vì xóa vật lý nếu Contact đã có Interaction, Follow-up hoặc recruitment history. Đây là đề xuất cần đồng bộ Database Architecture trước triển khai.
+**Đã chuẩn hóa & triển khai trong CSDL:** Sử dụng **soft-deactivate (`is_active = FALSE`, `is_primary = FALSE`)** qua `DELETE /api/v1/companies/me/contacts/:contactId` thay vì xóa vật lý để bảo toàn 100% lịch sử CRM và tuyển dụng.
 
 **Functional Requirement**
 
-- Employer/Recruiter có thể yêu cầu ngừng sử dụng Contact thuộc Company mình nếu nghiệp vụ cho phép.
-- Hành động này không xóa User/Account liên quan và không xóa lịch sử Interaction/Follow-up.
-- Nếu Contact đang là Primary, hệ thống phải yêu cầu chọn Primary khác hoặc bỏ Primary theo quy tắc đã chốt.
+- Employer/Recruiter vô hiệu hóa mềm Contact thuộc Company mình khi nhân sự ngừng phụ trách.
+- Hành động này **không** xóa bản ghi `users` liên kết (nếu có) và không xóa lịch sử Interaction/Follow-up.
+- Chặn vô hiệu hóa Contact đang là `is_primary = TRUE` (bắt buộc chuyển quyền Primary sang liên hệ hoạt động khác trước) và chặn tự vô hiệu hóa liên hệ gắn với chính tài khoản đang đăng nhập (`user_id === currentUser.id`).
 
 **Exception Flow**
 
-- Contact không tồn tại/không thuộc Company: `404` hoặc `403` theo chính sách bảo vệ tài nguyên.
-- Contact có lịch sử: không hard-delete; chuyển trạng thái inactive theo schema được phê duyệt.
-- Contact là Primary duy nhất: yêu cầu xử lý Primary trước khi deactivate hoặc cho phép Company tạm không có Primary nếu baseline quyết định như vậy.
+- Contact không tồn tại/không thuộc Company: `404 Not Found`.
+- Contact đã ở trạng thái `is_active = FALSE`: `409 Conflict`.
+- Contact đang là Primary Contact hoặc là liên hệ của chính tài khoản đang đăng nhập: `400 Bad Request`.
 
 **Acceptance Criteria**
 
@@ -463,7 +469,8 @@ Cho phép Employer/Recruiter chỉ định một Contact làm đầu mối chín
 
 **Business Rules**
 
-- Ràng buộc cần được bảo vệ ở cả application logic và database nếu PostgreSQL schema cho phép, ví dụ partial unique index trên `company_id` cho Contact active có `is_primary = TRUE`.
+- **Đã chuẩn hóa & triển khai trong CSDL:** Bảo vệ đồng thời bởi Partial Unique Index `uq_company_contacts_primary_active ON company_contacts (company_id) WHERE is_primary = TRUE AND is_active = TRUE` và khóa mức dòng `SELECT id FROM public.companies ... FOR UPDATE` trong transaction.
+- **Tách bạch Primary Contact và Người nhận Thông báo:** Việc chuyển Primary Contact sang một nhân sự CRM chưa có tài khoản (`user_id = NULL`) là hợp lệ; các thông báo hệ thống vẫn được định tuyến chính xác tới các `company_contacts` có `is_active = TRUE AND user_id IS NOT NULL` (ưu tiên `is_primary DESC`).
 - Nếu đổi Primary, thao tác bỏ Primary cũ và đặt Primary mới phải nguyên tử.
 - Không tự động đặt Contact mới thành Primary nếu Company đã có Primary, trừ khi người dùng chọn hoặc nghiệp vụ quy định rõ.
 
@@ -624,6 +631,47 @@ Cung cấp một trang tổng hợp thông tin Company và liên kết đến d�
 
 ---
 
+### 5.12. `FR-CRM-COMP-12` — Chuyển giao Quyền sở hữu Tài khoản Doanh nghiệp (Admin Ownership Transfer)
+
+**Priority:** P0 (Đã triển khai)  
+**Source:** Nghiệp vụ vận hành an toàn tài khoản doanh nghiệp (`AdminCompanyController`)  
+**Actor:** System Admin (`ADMIN` có quyền `COMPANY_OWNERSHIP_TRANSFER`)
+
+**Mục đích**
+Cho phép System Admin chuyển giao quyền quản trị tài khoản doanh nghiệp sang nhân sự đại diện mới trong tình huống nhân sự HR cũ nghỉ việc mà không bàn giao mật khẩu, đồng thời bảo toàn 100% lịch sử xét duyệt, tin tuyển dụng, ứng viên và danh bạ CRM của doanh nghiệp.
+
+**Preconditions**
+- Người gọi API có vai trò `ADMIN` và permission `COMPANY_OWNERSHIP_TRANSFER`.
+- Doanh nghiệp mục tiêu (`companyId`) tồn tại trong CSDL.
+- `newOwnerEmail` chưa tồn tại trong bảng `users`.
+
+**Input (`TransferCompanyOwnershipDto`)**
+
+| Trường | Bắt buộc | Mô tả |
+| --- | :---: | --- |
+| `newOwnerEmail` | Có | Email đăng nhập mới (chuẩn hóa lowercase, `UNIQUE`) |
+| `temporaryPassword` | Có | Mật khẩu khởi tạo tạm thời cho tài khoản mới (đạt chuẩn độ phức tạp) |
+| `fullName` | Có | Họ và tên người đại diện mới tiếp nhận quyền quản lý |
+| `phone` | Không | Số điện thoại liên hệ của người đại diện mới |
+| `position` | Không | Chức vụ tại doanh nghiệp |
+| `reason` | Có | Lý do thực hiện chuyển giao quyền sở hữu (5–500 ký tự, ghi vào Audit Log) |
+| `lockPreviousUsers` | Không | Cờ khóa các tài khoản đăng nhập cũ đang gắn với doanh nghiệp (mặc định `true`) |
+
+**Main Flow (Thực thi nguyên tử trong 1 Database Transaction)**
+1. Khóa dòng bản ghi doanh nghiệp (`SELECT ... FROM public.companies WHERE id = :companyId FOR UPDATE`) để ngăn xung đột đồng thời; nếu không tồn tại trả `404 Not Found`.
+2. Truy vấn toàn bộ `company_contacts` hiện đang gắn tài khoản (`user_id IS NOT NULL`) của doanh nghiệp.
+3. Tạo tài khoản `users` mới với vai trò `EMPLOYER`, `status = 'ACTIVE'`, **`must_change_password = TRUE`** (ép đổi mật khẩu khi đăng nhập lần đầu); nếu `newOwnerEmail` đã tồn tại trả `409 Conflict (E01)`.
+4. Nếu `lockPreviousUsers = true`, cập nhật `users.status = 'LOCKED'` cho toàn bộ tài khoản đăng nhập cũ của doanh nghiệp để thu hồi quyền truy cập ngay lập tức.
+5. Hạ cờ `is_primary = false` trên toàn bộ danh bạ cũ và **vô hiệu hóa mềm** các liên hệ gắn tài khoản cũ (`is_active = false, is_primary = false`); các liên hệ CRM không gắn tài khoản (`user_id IS NULL`) vẫn được bảo toàn trạng thái hoạt động.
+6. Tạo bản ghi `company_contacts` mới gắn `user_id` vừa tạo với `company_id` hiện tại (`is_primary = true, is_active = true`), bảo toàn nguyên vẹn lịch sử và `verification_status` / `relationship_status` của doanh nghiệp.
+7. Ghi nhận Audit Log vào `activity_logs` với `action = 'TRANSFER_COMPANY_OWNERSHIP'`, `resource_type = 'COMPANY'`, `resource_id = companyId`, lưu đầy đủ `oldValues` (danh sách contact/user cũ bị khóa) và `newValues` (`newOwnerUserId`, `newOwnerEmail`, `newOwnerContactId`, `mustChangePassword: true`, `reason`).
+
+**Phân định P0 / P1**
+- **P0 (Đã hoàn thành):** Hỗ trợ chuyển giao quyền sở hữu nguyên tử qua `POST /api/v1/admin/companies/:id/transfer-ownership` và quản lý danh bạ nhiều liên hệ CRM (`user_id = NULL`).
+- **P1 (Sprint 6):** Mở rộng mời/cấp thêm nhiều tài khoản HR đăng nhập (multi-user HR sub-accounts) hoạt động song song trong cùng một doanh nghiệp.
+
+---
+
 ## 6. DATA MODEL VÀ RÀNG BUỘC
 
 ### 6.1. Nguyên tắc dữ liệu
@@ -639,7 +687,7 @@ Cung cấp một trang tổng hợp thông tin Company và liên kết đến d�
 | -------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------- |
 | `id`                       | Primary key              | Hiện hữu                                                                                          |
 | `name`                     | Tên doanh nghiệp         | Hiện hữu                                                                                          |
-| `tax_code`                 | Mã số thuế               | Nullable; UNIQUE nếu có giá trị theo Module 04                                                    |
+| `tax_code`                 | Mã số thuế               | DB nullable (cho đối tác nội bộ đặc thù không MST); bắt buộc khi tự đăng ký; `UNIQUE`; khóa cứng sau `APPROVED` |
 | `email`                    | Email Company            | Hiện hữu                                                                                          |
 | `phone`                    | Điện thoại               | Hiện hữu                                                                                          |
 | `website`                  | Website                  | Hiện hữu                                                                                          |
@@ -647,48 +695,46 @@ Cung cấp một trang tổng hợp thông tin Company và liên kết đến d�
 | `description`              | Mô tả                    | Hiện hữu                                                                                          |
 | `logo_file_id`             | Tham chiếu metadata file | Hiện hữu theo baseline Module 04                                                                  |
 | `verification_status`      | Trạng thái xác minh      | Module 04 sở hữu; Module 05 read-only                                                             |
-| `relationship_status`      | Phân loại quan hệ CRM    | Enum baseline có; Module 05 sở hữu nghiệp vụ cập nhật                                             |
-| `industry`                 | Ngành                    | Được nhắc trong FR/profile nhưng chưa có trong schema đã nêu ở SRS Module 04; cần bổ sung DB spec |
-| `company_size`             | Quy mô doanh nghiệp      | Được nhắc trong FR/profile nhưng chưa có trong schema đã nêu ở SRS Module 04; cần bổ sung DB spec |
+| `relationship_status`      | Phân loại quan hệ CRM    | Enum baseline có (`NEW`, `POTENTIAL`, `ACTIVE`, `PARTNER`, `INACTIVE`); Module 05 sở hữu cập nhật |
+| `industry`                 | Ngành                    | **Đã chuẩn hóa & triển khai trong CSDL** (`VARCHAR(100) NULL` trong `schema.prisma`)              |
+| `company_size`             | Quy mô doanh nghiệp      | **Đã chuẩn hóa & triển khai trong CSDL** (`VARCHAR(50) NULL` trong `schema.prisma`)               |
 | `created_at`, `updated_at` | Audit timestamps         | Hiện hữu                                                                                          |
 
-> Không tự chọn enum/các khoảng quy mô cho `industry` và `company_size` trong tài liệu này. Cần quyết định kiểu dữ liệu và danh mục giá trị ở Database Architecture/API specification để UI, DB và validation dùng cùng một chuẩn.
+> Hai cột `industry` (`VARCHAR(100) NULL`) và `company_size` (`VARCHAR(50) NULL`) đã được triển khai trong PostgreSQL (`schema.prisma` & migration `20261129121538`), chuẩn hóa cho cả API và Frontend Profile.
 
 ### 6.3. `company_contacts` — Contact CRM
 
 Các trường được nhắc trong baseline hiện tại:
 
-| Field                      | Ý nghĩa                              | Ghi chú                                                             |
-| -------------------------- | ------------------------------------ | ------------------------------------------------------------------- |
-| `id`                       | Primary key                          | Cần tồn tại trong bảng triển khai                                   |
-| `company_id`               | Company sở hữu Contact               | FK tới Company                                                      |
-| `user_id`                  | Liên kết User nếu Contact có account | Module 04 hiện tạo liên kết Employer–Company ban đầu qua trường này |
-| `full_name`                | Tên Contact                          | Bắt buộc theo schema hiện tại                                       |
-| `email`                    | Email Contact                        | Bắt buộc theo schema hiện tại                                       |
-| `phone`                    | Số điện thoại                        | Theo schema                                                         |
-| `position`                 | Chức vụ                              | Theo schema                                                         |
-| `is_primary`               | Đầu mối chính                        | Tối đa một Primary/Company                                          |
-| `created_at`, `updated_at` | Timestamps                           | Theo schema                                                         |
+| Field                      | Ý nghĩa                                      | Trạng thái / Ghi chú triển khai                                                                        |
+| -------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `id`                       | Primary key (`UUID`)                         | Đã triển khai trong CSDL                                                                               |
+| `company_id`               | Company sở hữu Contact (`UUID NOT NULL`)     | FK tới `companies.id` (`ON DELETE RESTRICT`)                                                           |
+| `user_id`                  | Liên kết User nếu Contact có account (`UUID NULL UNIQUE`) | **Đã chuẩn hóa & triển khai trong CSDL** (`uq_company_contacts_user`); `NULL` cho Contact CRM chưa có tài khoản |
+| `full_name`                | Tên Contact (`VARCHAR(150) NOT NULL`)        | Đã triển khai trong CSDL                                                                               |
+| `email`                    | Email Contact (`VARCHAR(255) NOT NULL`)      | Đã triển khai trong CSDL                                                                               |
+| `phone`                    | Số điện thoại (`VARCHAR(30) NULL`)           | Đã triển khai trong CSDL                                                                               |
+| `position`                 | Chức vụ (`VARCHAR(100) NULL`)                | Đã triển khai trong CSDL                                                                               |
+| `is_primary`               | Đầu mối chính (`BOOLEAN DEFAULT FALSE`)      | Tối đa một Primary Contact đang hoạt động/Company                                                      |
+| `is_active`                | Trạng thái hoạt động (`BOOLEAN DEFAULT TRUE`) | **Đã chuẩn hóa & triển khai trong CSDL**; phục vụ soft-deactivate bảo toàn lịch sử CRM                 |
+| `created_at`, `updated_at` | Timestamps (`TIMESTAMPTZ`)                   | Đã triển khai trong CSDL                                                                               |
 
-**Điểm cần xử lý trước khi migration:** SRS Module 04 mô tả `company_contacts.user_id` là UNIQUE và dùng bản ghi này cho Ownership; đồng thời Module 05 cần hỗ trợ nhiều Contact, trong đó không phải Contact nào cũng nhất thiết là Account đăng nhập. Nếu schema hiện tại bắt buộc `user_id` NOT NULL và UNIQUE cho mọi Contact thì mô hình này có thể không đáp ứng nhiều Contact không có account. Cần chọn một phương án và cập nhật Database Architecture, ví dụ:
-
-1. Cho phép `user_id` nullable, giữ UNIQUE khi có user liên kết; Contact CRM không có account vẫn hợp lệ; hoặc
-2. Tách bảng liên kết User–Company/Company Membership khỏi bảng `company_contacts`; Contact là hồ sơ liên hệ độc lập.
-
-Không triển khai workaround bằng cách tạo account giả cho mỗi Contact.
+**Mô hình đã chuẩn hóa & triển khai (P0 vs P1):**
+- **P0 (Đã hoàn thành):** Áp dụng `user_id` (`UUID NULL UNIQUE`) kết hợp `is_active` (`BOOLEAN DEFAULT TRUE`). Mỗi Contact CRM thông thường có `user_id = NULL`; chỉ Contact đại diện đăng nhập gắn với `users.id` (tạo lúc tự đăng ký hoặc khi Admin thực hiện `TRANSFER_COMPANY_OWNERSHIP`). Mọi thông báo hệ thống tới doanh nghiệp định tuyến qua `company_contacts` thỏa `is_active = TRUE AND user_id IS NOT NULL` (ưu tiên `is_primary DESC`).
+- **P1 (Sprint 6):** Mở rộng tính năng mời/tạo thêm nhiều tài khoản HR (`EMPLOYER`) đăng nhập song song gắn vào các `company_contacts` của cùng một doanh nghiệp.
 
 ### 6.4. Primary Contact constraint
 
-Đề xuất ràng buộc PostgreSQL (cần đồng bộ DB spec với định nghĩa active/inactive):
+**Đã chuẩn hóa & triển khai trong CSDL (Migration `20261129121538`):**
 
 ```sql
--- Ví dụ nếu bảng có cột is_active và mỗi Company chỉ có một Primary Contact active.
+-- DB-CHK-05: Bảo đảm mỗi Company chỉ có tối đa một Primary Contact đang hoạt động
 CREATE UNIQUE INDEX uq_company_contacts_primary_active
 ON company_contacts (company_id)
 WHERE is_primary = TRUE AND is_active = TRUE;
 ```
 
-Nếu chưa có `is_active`, phải chốt cách biểu diễn deactivation trước khi dùng index này. Có thể dùng transaction để bỏ Primary cũ và đặt Primary mới, nhưng application logic đơn thuần không đủ chống mọi race condition.
+Ràng buộc này được bảo vệ đồng thời ở tầng Database (Partial Unique Index) và tầng Application (`SELECT ... FOR UPDATE` trên `companies` trong transaction khi tạo/sửa/đặt Primary Contact, và chặn vô hiệu hóa mềm Primary Contact hiện tại khi chưa chuyển quyền Primary).
 
 ### 6.5. Relationship history — đề xuất bổ sung
 
@@ -712,33 +758,35 @@ Không khẳng định có bảng note riêng trong DB baseline. Nếu note thu�
 
 ---
 
-## 7. API REQUIREMENTS — PROPOSED BASELINE
+## 7. API REQUIREMENTS — IMPLEMENTED BASELINE
 
-> Các endpoint dưới đây là đề xuất thiết kế để triển khai; cần thống nhất prefix, DTO, error schema và permission code với API Specification/Module 01. Không để endpoint Company CRM làm thay chức năng Module 04 hoặc module khác.
+> Các endpoint và permission code dưới đây đã được đồng bộ 100% với mã nguồn Backend (`EmployerCompanyController`, `CareerCenterCompanyController`, `AdminCompanyController` và `backend/prisma/seed.ts`).
 
-### 7.1. Employer/Recruiter — Company Profile
+### 7.1. Employer/Recruiter — Company Profile & Contacts
 
-| Method & Path                                              | Mục đích                                    | FR               |
-| ---------------------------------------------------------- | ------------------------------------------- | ---------------- |
-| `GET /api/v1/companies/me/profile`                         | Xem Profile Company của người dùng hiện tại | `FR-CRM-COMP-01` |
-| `PATCH /api/v1/companies/me/profile`                       | Cập nhật Profile của Company hiện tại       | `FR-CRM-COMP-02` |
-| `GET /api/v1/companies/me/contacts`                        | Danh sách Contact của Company hiện tại      | `FR-CRM-COMP-03` |
-| `POST /api/v1/companies/me/contacts`                       | Tạo Contact                                 | `FR-CRM-COMP-04` |
-| `GET /api/v1/companies/me/contacts/:contactId`             | Chi tiết Contact của Company hiện tại       | `FR-CRM-COMP-03` |
-| `PATCH /api/v1/companies/me/contacts/:contactId`           | Cập nhật Contact                            | `FR-CRM-COMP-05` |
-| `POST /api/v1/companies/me/contacts/:contactId/deactivate` | Vô hiệu hóa Contact (nếu được chốt)         | `FR-CRM-COMP-06` |
-| `PATCH /api/v1/companies/me/contacts/:contactId/primary`   | Đặt Contact làm Primary                     | `FR-CRM-COMP-07` |
+| Method & Path                                                 | Mục đích                                                                    | FR               |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------- |
+| `GET /api/v1/companies/me`                                    | Xem Profile Company, trạng thái dẫn xuất và lịch sử xét duyệt               | `FR-CRM-COMP-01` |
+| `PATCH /api/v1/companies/me`                                  | Cập nhật Profile Company (cho phép khi chưa submit, `REJECTED` hoặc `APPROVED`) | `FR-CRM-COMP-02` |
+| `POST /api/v1/companies/me/logo`                              | Tải lên logo doanh nghiệp (PNG/JPG/WEBP $\le$ 5MB) lên MinIO                | `FR-CRM-COMP-02` |
+| `GET /api/v1/companies/me/contacts`                           | Danh sách Contact của Company hiện tại (mặc định `status=ACTIVE`)           | `FR-CRM-COMP-03` |
+| `POST /api/v1/companies/me/contacts`                          | Tạo Contact CRM (`user_id = NULL`)                                          | `FR-CRM-COMP-04` |
+| `GET /api/v1/companies/me/contacts/:contactId`                | Chi tiết Contact của Company hiện tại                                       | `FR-CRM-COMP-03` |
+| `PATCH /api/v1/companies/me/contacts/:contactId`              | Cập nhật Contact                                                            | `FR-CRM-COMP-05` |
+| `DELETE /api/v1/companies/me/contacts/:contactId`             | Vô hiệu hóa mềm Contact (`is_active = FALSE`, bảo toàn lịch sử CRM)         | `FR-CRM-COMP-06` |
+| `PATCH /api/v1/companies/me/contacts/:contactId/set-primary`  | Đặt Contact đang hoạt động làm Primary Contact duy nhất                     | `FR-CRM-COMP-07` |
 
-### 7.2. Career Center — Company CRM
+### 7.2. Career Center — Company CRM & System Admin — Ownership Transfer
 
-| Method & Path                                         | Mục đích                                     | FR                                 |
-| ----------------------------------------------------- | -------------------------------------------- | ---------------------------------- |
-| `GET /api/v1/crm/companies`                           | Danh sách/tìm kiếm Company CRM có pagination | `FR-CRM-COMP-01`, `FR-CRM-COMP-10` |
-| `GET /api/v1/crm/companies/:companyId/profile`        | Xem Profile                                  | `FR-CRM-COMP-01`                   |
-| `GET /api/v1/crm/companies/:companyId/contacts`       | Xem Contact                                  | `FR-CRM-COMP-03`                   |
-| `GET /api/v1/crm/companies/:companyId/relationship`   | Xem Relationship                             | `FR-CRM-COMP-08`                   |
-| `PATCH /api/v1/crm/companies/:companyId/relationship` | Cập nhật Relationship                        | `FR-CRM-COMP-09`                   |
-| `GET /api/v1/crm/companies/:companyId/360`            | Company 360° summary + authorized links      | `FR-CRM-COMP-10`                   |
+| Method & Path                                               | Mục đích                                                | FR               |
+| ----------------------------------------------------------- | ------------------------------------------------------- | ---------------- |
+| `GET /api/v1/career-center/companies`                       | Danh sách/tìm kiếm Company CRM có pagination            | `FR-CRM-COMP-01` |
+| `GET /api/v1/career-center/companies/:id`                   | Xem chi tiết hồ sơ CRM và Primary Contact (read-only)   | `FR-CRM-COMP-01` |
+| `GET /api/v1/career-center/companies/:id/contacts`          | Xem danh sách Contact của doanh nghiệp (read-only)      | `FR-CRM-COMP-03` |
+| `GET /api/v1/career-center/companies/:id/contacts/:contactId` | Xem chi tiết Contact của doanh nghiệp (read-only)     | `FR-CRM-COMP-03` |
+| `PATCH /api/v1/career-center/companies/:id/relationship`    | Cập nhật `relationship_status` độc lập                  | `FR-CRM-COMP-09` |
+| `GET /api/v1/career-center/companies/:id/360`               | Company 360° summary + section status + authorized links | `FR-CRM-COMP-10` |
+| `POST /api/v1/admin/companies/:id/transfer-ownership`       | System Admin chuyển giao quyền sở hữu tài khoản doanh nghiệp | `FR-CRM-COMP-12` |
 
 ### 7.3. Internal Notes
 
@@ -762,22 +810,15 @@ Không đề xuất endpoint CRUD note riêng ở Module 05 cho đến khi chố
 | `422 Unprocessable Entity` | Dữ liệu đúng cú pháp nhưng không thỏa business rule                     |
 | `500/503`                  | Lỗi hệ thống/phụ thuộc module; response không được lộ nội bộ            |
 
-### 7.5. Permission code đề xuất
+### 7.5. Permission code chuẩn hóa (đã đồng bộ trong `backend/prisma/seed.ts`)
 
-| Permission code               | Mô tả                                          | Role dự kiến                              |
-| ----------------------------- | ---------------------------------------------- | ----------------------------------------- |
-| `company.profile.read_own`    | Xem Profile Company mình                       | Employer/Recruiter                        |
-| `company.profile.update_own`  | Cập nhật Profile Company mình                  | Employer/Recruiter                        |
-| `company.contact.read_own`    | Xem Contact Company mình                       | Employer/Recruiter                        |
-| `company.contact.manage_own`  | Tạo/sửa/vô hiệu hóa Contact Company mình       | Employer/Recruiter                        |
-| `company.crm.read`            | Xem Company CRM                                | Career Center                             |
-| `company.relationship.read`   | Xem Relationship                               | Career Center; Employer read-only nếu bật |
-| `company.relationship.update` | Cập nhật Relationship                          | Career Center                             |
-| `company.360.read`            | Xem Company 360°                               | Career Center                             |
-| `company.internal_note.read`  | Đọc private note nội bộ                        | Career Center/người nội bộ được cấp quyền |
-| `company.support_access`      | Hỗ trợ truy cập Company CRM nếu được phê duyệt | Không gán mặc định; cần quy trình rõ      |
+| Permission code              | Mô tả                                                        | Role được gán      |
+| ---------------------------- | ------------------------------------------------------------ | ------------------ |
+| `COMPANY_PROFILE_UPDATE`     | Cập nhật hồ sơ, tải logo và quản lý Contact của Company mình | `EMPLOYER`         |
+| `COMPANY_CRM_MANAGE`         | Xem Company CRM, Contact, Company 360° và cập nhật Relationship | `CAREER_CENTER`    |
+| `COMPANY_OWNERSHIP_TRANSFER` | Chuyển giao quyền sở hữu tài khoản doanh nghiệp              | `ADMIN`            |
 
-> Permission code là đề xuất. Cần đồng bộ seed RBAC và naming convention với Module 01 trước khi triển khai.
+> Các quyền đọc mở rộng cho internal notes thuộc Module 11; phân hệ mời/cấp thêm nhiều tài khoản HR (`EMPLOYER`) đăng nhập song song được xếp ở **P1 (Sprint 6)**.
 
 ---
 
@@ -850,15 +891,17 @@ Nguyên tắc:
 
 ### 9.1. Audit actions đề xuất
 
-| Action                        | Resource                           | Dữ liệu audit cần thiết                                                     |
-| ----------------------------- | ---------------------------------- | --------------------------------------------------------------------------- |
-| `UPDATE_COMPANY_PROFILE`      | `COMPANY`                          | Actor, Company ID, danh sách field thay đổi, old/new values theo chính sách |
-| `CREATE_COMPANY_CONTACT`      | `COMPANY_CONTACT`                  | Actor, Company ID, Contact ID                                               |
-| `UPDATE_COMPANY_CONTACT`      | `COMPANY_CONTACT`                  | Actor, Contact ID, field changes                                            |
-| `DEACTIVATE_COMPANY_CONTACT`  | `COMPANY_CONTACT`                  | Actor, Contact ID, thời điểm và trạng thái                                  |
-| `SET_PRIMARY_COMPANY_CONTACT` | `COMPANY_CONTACT`                  | Primary cũ/mới, Company ID                                                  |
-| `UPDATE_COMPANY_RELATIONSHIP` | `COMPANY`                          | Old/new relationship status, actor, timestamp, reason nếu có                |
-| `READ_INTERNAL_NOTE`          | Note resource (nếu policy yêu cầu) | Chỉ ghi metadata cần thiết; tránh log nội dung note                         |
+| Action                        | Resource                           | Dữ liệu audit cần thiết                                                                                                     |
+| ----------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `UPDATE_COMPANY_PROFILE`      | `COMPANY`                          | Actor, Company ID, danh sách field thay đổi, `oldValues`/`newValues`; kèm `requiresPostApprovalReview: true` và `alertType: APPROVED_COMPANY_NAME_CHANGED` nếu `APPROVED` đổi `name` |
+| `UPDATE_COMPANY_LOGO`         | `COMPANY`                          | Actor, Company ID, `oldValues`/`newValues` (`logoFileId`, `originalName`, `mimeType`, `sizeBytes`)                          |
+| `CREATE_COMPANY_CONTACT`      | `COMPANY_CONTACT`                  | Actor, Company ID, Contact ID, `previousPrimaryContactId` (nếu đổi Primary)                                                 |
+| `UPDATE_COMPANY_CONTACT`      | `COMPANY_CONTACT`                  | Actor, Contact ID, field changes                                                                                            |
+| `DEACTIVATE_COMPANY_CONTACT`  | `COMPANY_CONTACT`                  | Actor, Contact ID, `isActive: false`, `isPrimary: false`                                                                    |
+| `SET_PRIMARY_COMPANY_CONTACT` | `COMPANY_CONTACT`                  | Primary cũ/mới, Company ID                                                                                                  |
+| `UPDATE_COMPANY_RELATIONSHIP` | `COMPANY`                          | Old/new `relationshipStatus`, actor, timestamp, `reason` nếu có                                                             |
+| `TRANSFER_COMPANY_OWNERSHIP`  | `COMPANY`                          | Actor (`ADMIN`), Company ID, `oldValues` (`previousAccountContacts`, `lockedPreviousUserIds`), `newValues` (`newOwnerUserId`, `newOwnerEmail`, `newOwnerContactId`, `mustChangePassword: true`, `reason`) |
+| `READ_INTERNAL_NOTE`          | Note resource (nếu policy yêu cầu) | Chỉ ghi metadata cần thiết; tránh log nội dung note                                                                         |
 
 Các action trên là tên đề xuất và cần đồng bộ enum/action catalog của Module 15.
 
@@ -898,6 +941,7 @@ Các action trên là tên đề xuất và cần đồng bộ enum/action catal
 | `UC-CRM-COMP-09` | Update Company Relationship | Career Center                          | `FR-CRM-COMP-09` |
 | `UC-CRM-COMP-10` | View Company 360°           | Career Center                          | `FR-CRM-COMP-10` |
 | `UC-CRM-COMP-11` | View Internal Notes         | Career Center/authorized internal user | `FR-CRM-COMP-11` |
+| `UC-CRM-COMP-12` | Transfer Company Ownership  | System Admin (`ADMIN`)                 | `FR-CRM-COMP-12` |
 
 > Các mã `FR-CRM-COMP-*` và `UC-CRM-COMP-*` là mã phân rã trong SRS Module 05, không thay thế mã FR nguồn của Functional Requirements v1.0.
 
@@ -936,7 +980,12 @@ Các action trên là tên đề xuất và cần đồng bộ enum/action catal
 | `TC-CRM-COMP-27` | Update Profile thành công                                     | Audit Event được phát và Module 15 persist theo contract                                                 |
 | `TC-CRM-COMP-28` | Relationship update thành công                                | Lưu trạng thái mới và có audit; history table nếu đã triển khai                                          |
 | `TC-CRM-COMP-29` | Contact list lớn                                              | Pagination hoạt động, không trả toàn bộ dữ liệu vô hạn                                                   |
-| `TC-CRM-COMP-30` | Schema chưa bổ sung `industry`/`company_size`                 | Không giả định các field đã tồn tại; implementation phải chờ DB contract được đồng bộ                    |
+| `TC-CRM-COMP-30` | Cập nhật `industry`/`company_size` qua `PATCH /api/v1/companies/me` | `200 OK`; lưu vào `companies.industry` và `companies.company_size` đã triển khai trong CSDL |
+| `TC-CRM-COMP-31` | Employer sửa hồ sơ CRM hoặc upload logo khi `APPROVED` | `200 OK`; giữ nguyên `APPROVED` (không đẩy về `PENDING`) |
+| `TC-CRM-COMP-32` | Employer cố tình gửi `taxCode` mới khi Company đã `APPROVED` | `403 Forbidden`; không thay đổi `tax_code` |
+| `TC-CRM-COMP-33` | Employer của Company `APPROVED` đổi `name` | `200 OK`; giữ nguyên `APPROVED`; Audit Log có `requiresPostApprovalReview: true` (`APPROVED_COMPANY_NAME_CHANGED`) và phát `COMPANY_PROFILE_ALERT` tới toàn bộ `CAREER_CENTER` đang `ACTIVE` |
+| `TC-CRM-COMP-34` | `ADMIN` gọi `POST /api/v1/admin/companies/:id/transfer-ownership` | `200 OK`; khóa tài khoản cũ (`LOCKED`), soft-deactivate contact cũ có `user_id`, tạo `EMPLOYER` mới (`must_change_password = TRUE`) + Primary Contact mới, bảo toàn lịch sử/trạng thái công ty và ghi Audit Log `TRANSFER_COMPANY_OWNERSHIP` |
+| `TC-CRM-COMP-35` | Company có Primary Contact không gắn tài khoản (`user_id = NULL`) khi nhận thông báo | Hệ thống định tuyến thông báo qua `company_contacts` có `is_active = TRUE AND user_id IS NOT NULL` (ưu tiên `is_primary DESC`), không gửi theo `primaryContact.userId` bị `NULL` |
 
 ---
 
@@ -949,12 +998,13 @@ Các action trên là tên đề xuất và cần đồng bộ enum/action catal
 | `FR-CRM-COMP-03` View Contacts         | `FR-COM-04`                                                                        | `company_contacts`                                                                             | Employer, Career Center                | P0                  |
 | `FR-CRM-COMP-04` Create Contact        | `FR-COM-04`                                                                        | `company_contacts`                                                                             | Employer                               | P0                  |
 | `FR-CRM-COMP-05` Update Contact        | `FR-COM-04`                                                                        | `company_contacts`                                                                             | Employer                               | P0                  |
-| `FR-CRM-COMP-06` Deactivate Contact    | `FR-COM-04`; đề xuất bảo toàn history                                              | `company_contacts` (cần active/deleted marker nếu chọn soft delete)                            | Employer                               | P0, cần chốt schema |
-| `FR-CRM-COMP-07` Primary Contact       | `FR-COM-04`                                                                        | `company_contacts`, unique constraint/index                                                    | Employer                               | P0                  |
+| `FR-CRM-COMP-06` Deactivate Contact    | `FR-COM-04`; bảo toàn CRM history                                                  | `company_contacts` (`is_active = FALSE`, `is_primary = FALSE`)                                 | Employer                               | P0                  |
+| `FR-CRM-COMP-07` Primary Contact       | `FR-COM-04`                                                                        | `company_contacts`, `uq_company_contacts_primary_active`                                       | Employer                               | P0                  |
 | `FR-CRM-COMP-08` View Relationship     | `FR-CRM-03`                                                                        | `companies.relationship_status`                                                                | Career Center                          | P0                  |
-| `FR-CRM-COMP-09` Update Relationship   | `FR-CRM-03`                                                                        | `companies.relationship_status`, Audit Log/history                                             | Career Center                          | P0                  |
+| `FR-CRM-COMP-09` Update Relationship   | `FR-CRM-03`                                                                        | `companies.relationship_status`, Audit Log                                                     | Career Center                          | P0                  |
 | `FR-CRM-COMP-10` Company 360°          | `FR-COM-05`                                                                        | Company Profile + read contracts từ Module 04, 06, Application, Pipeline, Interview, Module 11 | Career Center                          | P0                  |
 | `FR-CRM-COMP-11` Internal Notes Access | `FR-CRM-01/02` nếu note thuộc Interaction/Follow-up; lựa chọn nội bộ đã thống nhất | Module 11 hoặc entity cần chốt                                                                 | Career Center/authorized internal user | P0 access control   |
+| `FR-CRM-COMP-12` Transfer Ownership    | Vận hành Admin (`COMPANY_OWNERSHIP_TRANSFER`)                                      | `users`, `user_roles`, `company_contacts`, `companies`, `activity_logs`                        | System Admin (`ADMIN`)                 | P0                  |
 | Audit Events                           | `FR-ADM-01`, `FR-X-04`                                                             | Module 15 sở hữu `activity_logs`                                                               | System                                 | P0                  |
 
 ---
@@ -995,23 +1045,23 @@ Module 05 — Company CRM
 
 ## 15. OPEN QUESTIONS / DESIGN DECISIONS CẦN CHỐT
 
-| ID          | Vấn đề                                                                                                                                   | Đề xuất                                                                                                         | Mức ảnh hưởng                                  |
-| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `OQ-CRM-01` | Schema `companies` thiếu `industry`, `company_size` dù FR/profile yêu cầu                                                                | Bổ sung Database Architecture và migration; chốt kiểu dữ liệu/danh mục trước API/UI                             | Cao — cần xử lý trước implementation Profile   |
-| `OQ-CRM-02` | `company_contacts.user_id` hiện được dùng làm ownership link, có thể UNIQUE/NOT NULL, nhưng Module 05 cần nhiều Contact không có account | Tách Company Membership khỏi Contact hoặc cho phép `user_id` nullable + UNIQUE khi có giá trị                   | Cao — ảnh hưởng ERD, Ownership và CRUD Contact |
-| `OQ-CRM-03` | Contact delete policy                                                                                                                    | Khuyến nghị deactivate/soft delete nếu đã có history; cần field/schema active state                             | Trung bình/Cao                                 |
-| `OQ-CRM-04` | Primary Contact constraint                                                                                                               | Dùng DB partial unique index và transaction; cần xác định xử lý khi Contact primary bị deactivate               | Cao — toàn vẹn dữ liệu                         |
-| `OQ-CRM-05` | Company `APPROVED` đổi `name`/`tax_code`                                                                                                 | Không tự reset verification; cần quyết định có flag review, tạo request mới hay Career Center xử lý thủ công    | Cao — liên quan Module 04                      |
-| `OQ-CRM-06` | Relationship history                                                                                                                     | Khuyến nghị bảng history riêng nếu UI cần timeline; nếu không, Audit Log old/new status là tối thiểu            | Trung bình                                     |
-| `OQ-CRM-07` | Relationship transition graph                                                                                                            | MVP cho phép Career Center chọn enum hợp lệ; không áp đặt transition graph/automation cho đến khi có quyết định | Trung bình                                     |
-| `OQ-CRM-08` | Internal notes entity owner                                                                                                              | Nếu note gắn Interaction/Follow-up, Module 11 sở hữu; nếu note độc lập cần chốt owner/schema/retention          | Cao về privacy và ranh giới module             |
-| `OQ-CRM-09` | Employer access vào Company 360°                                                                                                         | P0 chỉ Career Center có Company 360° nội bộ; Employer có Company dashboard riêng                                | Trung bình                                     |
-| `OQ-CRM-10` | Career Center sửa Profile/Contact?                                                                                                       | Đã chốt cho Module 05: chỉ xem; không cấp write permission                                                      | Đã chốt theo lựa chọn nghiệp vụ                |
-| `OQ-CRM-11` | System Admin hỗ trợ truy cập dữ liệu CRM                                                                                                 | Không cấp mặc định; nếu cần, tạo permission, scope, audit và quy trình riêng                                    | Trung bình                                     |
-| `OQ-CRM-12` | Company profile fields P1 (culture/benefits/environment/social links)                                                                    | Để ngoài P0; bổ sung khi scope/DB được cập nhật                                                                 | Thấp cho MVP                                   |
-| `OQ-CRM-13` | Tên permission code và endpoint prefix                                                                                                   | Đồng bộ convention của Module 01 và API Specification                                                           | Trung bình                                     |
-| `OQ-CRM-14` | Quy tắc email Company/Contact uniqueness                                                                                                 | Không tự áp UNIQUE mới ngoài baseline; cần chốt theo nghiệp vụ và DB                                            | Trung bình                                     |
-| `OQ-CRM-15` | Company 360° partial failure/caching                                                                                                     | Định nghĩa timeout, partial response và freshness trong Technical Design                                        | Trung bình                                     |
+| ID          | Vấn đề                                                                                                                                   | Giải pháp / Đề xuất                                                                                             | Trạng thái                                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `OQ-CRM-01` | Schema `companies` thiếu `industry`, `company_size` dù FR/profile yêu cầu                                                                | Đã bổ sung `companies.industry` (`VARCHAR(100) NULL`) và `companies.company_size` (`VARCHAR(50) NULL`) vào `schema.prisma`, DB Architecture & API Profile | **Đã chốt (Resolved)** — Đã triển khai trong CSDL |
+| `OQ-CRM-02` | `company_contacts.user_id` hiện được dùng làm ownership link, nhưng Module 05 cần nhiều Contact không có account                         | Đã chuẩn hóa `company_contacts.user_id` dạng `UUID NULL UNIQUE` (`uq_company_contacts_user`); Contact CRM có `user_id = NULL`. Đa tài khoản HR xếp ở P1 (Sprint 6) | **Đã chốt (Resolved)** — Đã triển khai trong CSDL |
+| `OQ-CRM-03` | Contact delete policy                                                                                                                    | Đã triển khai soft-deactivate qua cột `company_contacts.is_active` (`BOOLEAN DEFAULT TRUE`) và endpoint `DELETE /api/v1/companies/me/contacts/:contactId`, bảo toàn lịch sử CRM và không xóa `users` | **Đã chốt (Resolved)** — Đã triển khai trong CSDL |
+| `OQ-CRM-04` | Primary Contact constraint                                                                                                               | Đã triển khai Partial Unique Index `uq_company_contacts_primary_active ON company_contacts (company_id) WHERE is_primary = TRUE AND is_active = TRUE` kết hợp `FOR UPDATE`; chặn vô hiệu hóa Primary Contact trước khi chuyển quyền Primary | **Đã chốt (Resolved)** — Đã triển khai trong CSDL |
+| `OQ-CRM-05` | Company `APPROVED` đổi `name`/`tax_code`                                                                                                 | Giữ nguyên `APPROVED` khi sửa hồ sơ CRM; khóa cứng `tax_code` (`403 Forbidden`); khi đổi `name` gắn cờ `requiresPostApprovalReview: true` (`APPROVED_COMPANY_NAME_CHANGED`) vào `activity_logs` và phát `COMPANY_PROFILE_ALERT` tới toàn bộ `CAREER_CENTER` đang hoạt động | **Đã chốt (Resolved)** — Đã triển khai         |
+| `OQ-CRM-06` | Relationship history                                                                                                                     | Khuyến nghị bảng history riêng nếu UI cần timeline; hiện tại sử dụng Audit Log `UPDATE_COMPANY_RELATIONSHIP` với `oldValues`/`newValues` | Đang mở P1 (Mức ảnh hưởng: Trung bình; Audit Log đã triển khai) |
+| `OQ-CRM-07` | Relationship transition graph                                                                                                            | MVP cho phép Career Center chọn enum hợp lệ (`NEW`, `POTENTIAL`, `ACTIVE`, `PARTNER`, `INACTIVE`); không áp đặt transition graph/automation | Đang mở (Mức ảnh hưởng: Trung bình)             |
+| `OQ-CRM-08` | Internal notes entity owner                                                                                                              | Nếu note gắn Interaction/Follow-up, Module 11 sở hữu; nếu note độc lập cần chốt owner/schema/retention          | Đang mở (Mức ảnh hưởng: Cao về privacy và ranh giới module) |
+| `OQ-CRM-09` | Employer access vào Company 360°                                                                                                         | P0 chỉ Career Center có Company 360° nội bộ; Employer có Company dashboard riêng                                | Đang mở P1 (Mức ảnh hưởng: Trung bình)          |
+| `OQ-CRM-10` | Career Center sửa Profile/Contact?                                                                                                       | Chỉ xem (`read-only`); không cấp write permission cho Profile/Contact                                           | **Đã chốt (Resolved)** theo lựa chọn nghiệp vụ  |
+| `OQ-CRM-11` | System Admin hỗ trợ truy cập dữ liệu CRM                                                                                                 | Không cấp mặc định quyền đọc/sửa CRM; chỉ cấp quyền `COMPANY_OWNERSHIP_TRANSFER` để chuyển giao quyền sở hữu tài khoản doanh nghiệp và ghi Audit Log | **Đã chốt (Resolved)** — Đã triển khai P0       |
+| `OQ-CRM-12` | Company profile fields P1 (culture/benefits/environment/social links)                                                                    | Để ngoài P0; bổ sung khi scope/DB được cập nhật                                                                 | Hoãn sang P1 (Mức ảnh hưởng: Thấp cho MVP)      |
+| `OQ-CRM-13` | Tên permission code và endpoint prefix                                                                                                   | Đã đồng bộ theo `seed.ts` (`COMPANY_PROFILE_UPDATE`, `COMPANY_CRM_MANAGE`, `COMPANY_OWNERSHIP_TRANSFER`) và các controller `/companies/me`, `/career-center/companies`, `/admin/companies` | **Đã chốt (Resolved)** — Đã đồng bộ mã nguồn    |
+| `OQ-CRM-14` | Quy tắc email Company/Contact uniqueness                                                                                                 | Không tự áp UNIQUE mới ngoài `users.email` và `companies.tax_code`                                              | Đang mở (Mức ảnh hưởng: Trung bình)             |
+| `OQ-CRM-15` | Company 360° partial failure/caching                                                                                                     | Đã chuẩn hóa cấu trúc `sectionsStatus` (`READY` / `NOT_IMPLEMENTED` / `ERROR`) trong API `/career-center/companies/:id/360` | Đang mở tối ưu caching (Mức ảnh hưởng: Trung bình) |
 
 ---
 
@@ -1031,8 +1081,8 @@ Module 05 được coi là sẵn sàng nghiệm thu P0 khi:
 - [ ] Internal/private notes không lộ qua API, Company 360°, search hoặc response của Employer.
 - [ ] Các thay đổi quan trọng phát Audit Event theo contract Module 15.
 - [ ] Unit/integration tests bao phủ RBAC, Ownership, field-level authorization, Primary Contact, Relationship và private-note privacy.
-- [ ] Database Architecture đã giải quyết `industry`, `company_size`, Contact–User relationship, soft delete và Primary Contact constraint trước khi triển khai đầy đủ.
-- [ ] Các Open Questions ảnh hưởng đến schema/permission đã được quyết định hoặc được ghi nhận là chưa thuộc phạm vi nghiệm thu.
+- [x] Database Architecture đã giải quyết `industry`, `company_size`, Contact–User relationship (`user_id` nullable UNIQUE), soft-deactivate (`is_active`) và Primary Contact constraint (`uq_company_contacts_primary_active`).
+- [x] Các Open Questions trọng yếu (`OQ-CRM-01` đến `OQ-CRM-05`, `OQ-CRM-10`, `OQ-CRM-11`, `OQ-CRM-13`) đã được chốt và triển khai đồng bộ trong mã nguồn.
 
 ---
 
@@ -1040,24 +1090,25 @@ Module 05 được coi là sẵn sàng nghiệm thu P0 khi:
 
 | Chủ đề                  | Quyết định baseline                                                                                    |
 | ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| Company Profile         | Employer/Recruiter tự sửa Company của mình; Career Center chỉ xem trong Module 05                      |
+| Company Profile         | Employer/Recruiter tự sửa Company của mình (kể cả sau `APPROVED`); khóa `tax_code` (`403`), đổi `name` phát `COMPANY_PROFILE_ALERT`; Career Center chỉ xem |
 | Verification status     | Module 04 sở hữu; Profile PATCH không được sửa                                                         |
 | Contact                 | Employer/Recruiter quản lý Contact của Company mình; Career Center chỉ xem                             |
-| Contact vs Account      | Là hai khái niệm riêng; Contact không tự động cần Account                                              |
-| Primary Contact         | Tối đa một Contact chính/Company                                                                       |
-| Contact delete          | Khuyến nghị deactivate/soft delete nếu có lịch sử; cần đồng bộ schema                                  |
+| Contact vs Account      | Là hai khái niệm riêng (`user_id` nullable UNIQUE); P0 có 1 account đại diện + Admin transfer ownership; đa tài khoản HR xếp ở P1 (Sprint 6) |
+| Primary Contact         | Tối đa một Contact chính đang hoạt động/Company (`uq_company_contacts_primary_active`)                 |
+| Contact delete          | Đã chuẩn hóa soft-deactivate (`is_active = FALSE`, `is_primary = FALSE`), bảo toàn lịch sử CRM         |
+| Notification routing    | Tách bạch Primary Contact CRM (`user_id` có thể `NULL`) với người nhận thông báo (`is_active = TRUE AND user_id IS NOT NULL`) |
 | Relationship status     | Chỉ Career Center cập nhật                                                                             |
 | Relationship values     | `NEW`, `POTENTIAL`, `ACTIVE`, `PARTNER`, `INACTIVE`                                                    |
 | Relationship automation | Không tự đổi theo verification/job/application                                                         |
 | Company 360°            | Màn hình tổng hợp và liên kết; Career Center là actor P0 chính                                         |
 | Internal notes          | Chỉ Career Center/người nội bộ được cấp quyền; owner là Module 11 nếu note thuộc Interaction/Follow-up |
-| System Admin            | Không mặc nhiên được đọc/sửa mọi business data                                                         |
-| Audit                   | Module 05 phát event; Module 15 persist Audit Log                                                      |
+| System Admin            | Không mặc nhiên đọc/sửa CRM data; chỉ thực hiện `COMPANY_OWNERSHIP_TRANSFER` (`POST /api/v1/admin/companies/:id/transfer-ownership`) khi HR nghỉ việc |
+| Audit                   | Module 05 phát event; Module 15 persist `activity_logs` (`TRANSFER_COMPANY_OWNERSHIP`, `requiresPostApprovalReview`...) |
 | Scope                   | Không thêm AI, CRM automation hoặc tích hợp ngoài vào P0                                               |
 
 ## PHỤ LỤC B — GHI CHÚ TƯƠNG THÍCH BASELINE
 
 1. Mã FR trong tài liệu này là mã phân rã cho SRS Module 05. Traceability về mã nguồn `FR-COM-03`, `FR-COM-04`, `FR-COM-05`, `FR-CRM-01`, `FR-CRM-02`, `FR-CRM-03` được thể hiện ở mục 13.
 2. Module 04 vẫn là nguồn sở hữu verification lifecycle và public company status policy. Module 05 không được dùng Company CRM để bypass Company Status Gate của Module 06.
-3. Database schema có thể cần cập nhật để hỗ trợ đúng nghiệp vụ nhiều Contact, Contact không có Account, `industry`, `company_size`, soft delete và Relationship history. Các thay đổi này phải được phản ánh trong Database Architecture và migrations trước khi coi là implementation baseline.
-4. Endpoint/permission/audit action được nêu là proposed baseline, cần đồng bộ với convention chung của dự án.
+3. Cấu trúc CSDL đã chuẩn hóa và triển khai đầy đủ cho `industry`, `company_size`, `company_contacts.user_id` (`UUID NULL UNIQUE`), `company_contacts.is_active` (`BOOLEAN DEFAULT TRUE`) và Partial Unique Index `uq_company_contacts_primary_active`.
+4. Endpoint, permission code (`COMPANY_PROFILE_UPDATE`, `COMPANY_CRM_MANAGE`, `COMPANY_OWNERSHIP_TRANSFER`) và audit action đã được đồng bộ 100% với mã nguồn Backend (`CompanyService`, `seed.ts`).

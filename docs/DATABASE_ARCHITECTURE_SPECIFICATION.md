@@ -181,6 +181,7 @@ CREATE TABLE users (
     email VARCHAR(255) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     status user_status NOT NULL DEFAULT 'ACTIVE',
+    must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
     last_login_at TIMESTAMPTZ NULL DEFAULT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -194,6 +195,7 @@ CREATE TABLE users (
 | `email` | `VARCHAR(255)` | **NO** | — | Email đăng nhập hệ thống; Ràng buộc UNIQUE toàn cục. |
 | `password_hash` | `VARCHAR(255)` | **NO** | — | Mật khẩu băm an toàn (Argon2id hoặc BCrypt salt rounds $\ge 10$). |
 | `status` | `user_status` | **NO** | `'ACTIVE'` | Trạng thái tài khoản: `ACTIVE, LOCKED, INACTIVE`. |
+| `must_change_password` | `BOOLEAN` | **NO** | `FALSE` | Ép buộc đổi mật khẩu ở lần đăng nhập đầu (VD: tài khoản nhận bàn giao quyền sở hữu doanh nghiệp). |
 | `last_login_at` | `TIMESTAMPTZ` | YES | `NULL` | Thời điểm đăng nhập thành công gần nhất. |
 | `created_at` | `TIMESTAMPTZ` | **NO** | `now()` | Thời điểm tạo bản ghi. |
 | `updated_at` | `TIMESTAMPTZ` | **NO** | `now()` | Thời điểm cập nhật thông tin gần nhất. |
@@ -230,6 +232,7 @@ CREATE TABLE permissions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     code VARCHAR(100) NOT NULL,
     name VARCHAR(150) NOT NULL,
+    module VARCHAR(50) NOT NULL,
     description TEXT NULL DEFAULT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT uq_permissions_code UNIQUE (code)
@@ -239,8 +242,9 @@ CREATE TABLE permissions (
 | Cột | Kiểu dữ liệu | Nullable | Mặc định | Ý nghĩa / Ràng buộc toàn vẹn |
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | **NO** | `gen_random_uuid()` | Khóa chính. |
-| `code` | `VARCHAR(100)` | **NO** | — | Mã quyền hạn (`JOB_CREATE`, `COMPANY_APPROVE`); UNIQUE. |
+| `code` | `VARCHAR(100)` | **NO** | — | Mã quyền hạn (`JOB_CREATE`, `COMPANY_VERIFY_REVIEW`, `COMPANY_OWNERSHIP_TRANSFER`...); UNIQUE. |
 | `name` | `VARCHAR(150)` | **NO** | — | Tên diễn giải quyền hạn. |
+| `module` | `VARCHAR(50)` | **NO** | — | Phân hệ sở hữu quyền (`AUTH`, `STUDENT`, `COMPANY`, `CRM`, `JOB`, `APPLICATION`, `INTERVIEW`, `AUDIT`). |
 | `description` | `TEXT` | YES | `NULL` | Chi tiết hành động được phép thực thi. |
 | `created_at` | `TIMESTAMPTZ` | **NO** | `now()` | Thời điểm tạo. |
 
@@ -1185,7 +1189,7 @@ ON student_cvs (student_id)
 WHERE is_default = TRUE;
 
 -- 2. Bảo đảm duy nhất 01 Primary Contact đang hoạt động cho mỗi công ty
-CREATE UNIQUE INDEX uq_company_primary_contact 
+CREATE UNIQUE INDEX uq_company_contacts_primary_active 
 ON company_contacts (company_id) 
 WHERE is_primary = TRUE AND is_active = TRUE;
 

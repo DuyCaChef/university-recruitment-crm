@@ -133,13 +133,17 @@ Tài liệu này chuẩn hóa và chuyển đổi toàn bộ phạm vi nghiệp 
 - **Priority:** P0
 - **Actor:** Employer / Recruiter
 - **Hành vi hệ thống:**
-  1. Đại diện doanh nghiệp khai báo thông tin tài khoản (email, mật khẩu) và thông tin pháp nhân ban đầu (tên công ty, mã số thuế, địa chỉ).
-  2. Thực thi giao dịch nguyên tử điều phối qua Orchestrator Service:
-     - Tạo bản ghi `users` (`status = 'ACTIVE'`).
+  1. Đại diện doanh nghiệp khai báo thông tin tài khoản (email, mật khẩu, xác nhận mật khẩu) và thông tin pháp nhân ban đầu (tên công ty, **mã số thuế `taxCode` — bắt buộc**, email doanh nghiệp, địa chỉ, website, mô tả và thông tin người đại diện ban đầu).
+  2. Thực thi giao dịch nguyên tử điều phối qua `ApplicationOrchestratorService` (`POST /api/v1/auth/register-company`, alias `POST /api/v1/auth/company/register`):
+     - Tạo bản ghi `users` (`status = 'ACTIVE'`, `must_change_password = FALSE`).
      - Gán Role `EMPLOYER` vào `user_roles`.
      - Tạo bản ghi trong `companies` với trạng thái xét duyệt ban đầu `verification_status = 'PENDING'` và `relationship_status = 'NEW'`.
-     - Tạo bản ghi đại diện trong `company_contacts` liên kết `user_id` với công ty (`is_primary = TRUE`).
-- **Quy tắc / Ràng buộc:** Doanh nghiệp ở trạng thái `PENDING` bị chặn hoàn toàn các quyền nghiệp vụ tuyển dụng (không được tạo tin, duyệt tin hay xem ứng viên).
+     - Tạo bản ghi đại diện trong `company_contacts` liên kết `user_id` với công ty (`is_primary = TRUE`, `is_active = TRUE`).
+     - Khởi tạo bản ghi `company_verification_requests` đầu tiên ở trạng thái `PENDING`.
+- **Quy tắc / Ràng buộc:**
+  - Doanh nghiệp ở trạng thái `PENDING` bị chặn hoàn toàn các quyền nghiệp vụ tuyển dụng (không được tạo tin, duyệt tin hay xem ứng viên).
+  - **Mã số thuế (`taxCode`) là trường bắt buộc** trong luồng tự đăng ký doanh nghiệp nhằm chống tạo trùng pháp nhân (định dạng 10 hoặc 13 chữ số, có ràng buộc `UNIQUE`). Cột CSDL `companies.tax_code` vẫn cho phép `NULL` đối với các đối tác nội bộ đặc thù không có MST (như cơ quan nhà nước/tổ chức phi chính phủ), nhưng API tự đăng ký bắt buộc nhập.
+  - **Lỗi trùng lặp `409 Conflict` (`errorCode: 'E02'`):** Khi phát hiện trùng `tax_code`, hệ thống truy vấn Primary Contact đang hoạt động (hoặc contact hoạt động ưu tiên) của doanh nghiệp hiện có, che mờ địa chỉ email (dạng `hr***@domain.vn`) và trả về thông báo hướng dẫn liên hệ đồng nghiệp này hoặc Trung tâm Hướng nghiệp AGU để được hỗ trợ chuyển giao quyền quản trị.
 
 #### FR-AUTH-05: Quản trị Vai trò và Phân quyền (RBAC)
 
@@ -463,6 +467,10 @@ Tài liệu này chuẩn hóa và chuyển đổi toàn bộ phạm vi nghiệp 
      - Lịch phỏng vấn được tạo mới, đổi lịch hoặc hủy (Module 10 $\rightarrow$ thông báo cho Sinh viên và Recruiter).
   2. Hộp thư thông báo (Notification Inbox): Người dùng xem danh sách thông báo của chính mình, sắp xếp theo thời gian mới nhất, phân biệt thông báo đã đọc và chưa đọc.
   3. Đánh dấu đã đọc: Cung cấp API cập nhật `is_read = TRUE` và `read_at = CURRENT_TIMESTAMP`.
+- **Quy tắc định tuyến thông báo cho Doanh nghiệp (`user_id IS NOT NULL`):**
+  - Tách bạch vai trò đầu mối liên lạc CRM (`is_primary = TRUE`, có thể có `user_id = NULL`) với người nhận thông báo hệ thống.
+  - Mọi thông báo gửi cho doanh nghiệp (duyệt/từ chối hồ sơ `COMPANY_APPROVED`/`COMPANY_REJECTED`, duyệt/từ chối/hết hạn tin tuyển dụng...) bắt buộc truy vấn danh sách `user_id` từ các `company_contacts` đang hoạt động có gắn tài khoản (`is_active = TRUE AND user_id IS NOT NULL`, ưu tiên `is_primary DESC`), tuyệt đối không gửi theo `primaryContact.userId` nếu contact đó chưa có tài khoản.
+  - Khi doanh nghiệp `APPROVED` đổi tên pháp nhân (`name`), hệ thống phát thông báo loại `COMPANY_PROFILE_ALERT` tới toàn bộ cán bộ `CAREER_CENTER` đang hoạt động để hậu kiểm.
 - **Phân tầng mở rộng:** Thông báo qua kênh Email bên ngoài thuộc phân hệ **P1**; không ràng buộc vào tiêu chí nghiệm thu MVP.
 
 ---
@@ -517,8 +525,8 @@ Tài liệu này chuẩn hóa và chuyển đổi toàn bộ phạm vi nghiệp 
 - **Actor:** Hệ thống Backend tự động ghi nhận
 - **Hành vi hệ thống:**
   1. Mọi thao tác làm thay đổi dữ liệu nghiệp vụ quan trọng đều phát sinh bản ghi kiểm toán ghi vào bảng `activity_logs`:
-     - Thao tác tài khoản: Đăng ký, Đổi mật khẩu, Khóa/Mở khóa tài khoản, Gán Role/Permission.
-     - Thẩm định doanh nghiệp: Duyệt, Từ chối, Nộp lại hồ sơ xét duyệt.
+     - Thao tác tài khoản: Đăng ký, Đổi mật khẩu, Khóa/Mở khóa tài khoản, Gán Role/Permission, Chuyển giao quyền sở hữu tài khoản doanh nghiệp (`TRANSFER_COMPANY_OWNERSHIP`).
+     - Thẩm định & Hồ sơ doanh nghiệp: Duyệt (`APPROVE_COMPANY`), Từ chối (`REJECT_COMPANY`), Nộp lại hồ sơ xét duyệt, Cập nhật hồ sơ (kèm cờ `requiresPostApprovalReview: true`, `alertType: APPROVED_COMPANY_NAME_CHANGED` khi doanh nghiệp `APPROVED` đổi tên) và Quản lý danh bạ liên hệ.
      - Quản lý tin tuyển dụng: Duyệt, Từ chối, Công bố, Đóng tin.
      - Điều phối tuyển dụng: Nộp đơn, Rút đơn, Chuyển trạng thái tuyển dụng, Ghi nhận lịch phỏng vấn.
      - Nghiệp vụ CRM: Cập nhật trạng thái đối tác, Thay đổi cán bộ phụ trách nhiệm vụ Follow-up.
@@ -618,7 +626,7 @@ Tài liệu này chuẩn hóa và chuyển đổi toàn bộ phạm vi nghiệp 
 | :-------------- | :--------: | :--------------------------------------------- | :-------------------------------------- | :---------------------------------------------------------------------------- |
 | **FR-AUTH-01**  |    M01     | `users`, `roles`, `permissions`                | `POST /auth/login`, `POST /auth/logout` | Đăng nhập đúng cấp phiên; sai chặn; tài khoản `LOCKED` từ chối `403`.         |
 | **FR-AUTH-03**  |  M01, M02  | `student_masters`, `users`, `students`         | `POST /auth/student/register`           | Đúng MSSV tạo tài khoản; sai/trùng reject; không OTP; transaction an toàn.    |
-| **FR-AUTH-04**  |  M01, M04  | `users`, `companies`, `company_contacts`       | `POST /auth/company/register`           | Tạo User + Company `PENDING`; chặn quyền đăng tin cho đến khi được duyệt.     |
+| **FR-AUTH-04**  |  M01, M04  | `users`, `companies`, `company_contacts`, `company_verification_requests` | `POST /api/v1/auth/register-company` (alias `/company/register`) | Bắt buộc `taxCode`; trùng MST trả `409 (E02)` kèm email Primary Contact che mờ; tạo User + Company `PENDING` + Request `PENDING`. |
 | **FR-STU-02**   |    M02     | `student_skills`, `student_experiences`        | `POST/PUT /students/me/skills`          | Thêm/sửa kỹ năng đúng sinh viên; sinh viên khác không sửa được.               |
 | **FR-STU-03**   |    M02     | `student_cvs`, MinIO Storage                   | `POST /students/me/cvs`                 | Upload CV lên MinIO thành công; DB lưu metadata; kiểm tra MIME/size.          |
 | **FR-SCD-01**   |    M03     | `students`, `student_skills`                   | `GET /students/public`                  | Chỉ tìm thấy sinh viên bật Public Profile; che giấu dữ liệu riêng tư.         |

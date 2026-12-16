@@ -224,7 +224,7 @@ Bảng dữ liệu gốc `student_masters` được chuẩn bị trước cho Tr
 ## 9. LUỒNG ĐĂNG KÝ VÀ THẨM ĐỊNH DOANH NGHIỆP
 
 ### 9.1. Quyết định nghiệp vụ chốt
-* Doanh nghiệp **tự đăng ký tài khoản** và khai báo thông tin pháp nhân ban đầu trên hệ thống Web.
+* Doanh nghiệp **tự đăng ký tài khoản** (`POST /api/v1/auth/register-company`, alias `/api/v1/auth/company/register`) và khai báo thông tin pháp nhân ban đầu trên hệ thống Web (**bắt buộc nhập mã số thuế `taxCode`** để chống tạo trùng pháp nhân; nếu trùng MST, hệ thống trả lỗi `409 Conflict (E02)` kèm email đã che mờ của Primary Contact đang hoạt động để hướng dẫn liên hệ).
 * Sau khi đăng ký, doanh nghiệp chuyển sang trạng thái chờ duyệt `PENDING`.
 * Cán bộ Career Center AGU là chốt chặn duy nhất có thẩm quyền thẩm định và phê duyệt.
 
@@ -309,10 +309,11 @@ Mọi request gửi đến Backend đều phải vượt qua 3 chốt chặn ki�
 ## 12. HỒ SƠ DOANH NGHIỆP (COMPANY PROFILE)
 
 Sau khi doanh nghiệp được duyệt (`APPROVED`), nhà tuyển dụng có thể cập nhật thông tin giới thiệu:
-* **Thông tin cốt lõi (P0):** Tên doanh nghiệp, Logo đại diện (lưu trữ trên MinIO Object Storage), Website, Email liên hệ, Số điện thoại, Địa chỉ trụ sở, Lĩnh vực hoạt động (`industry`), Quy mô nhân sự (`company_size`), Mô tả giới thiệu.
-* **Quy tắc bảo vệ dữ liệu:**
-  * Thông tin giới thiệu thông thường: Doanh nghiệp được tự do chỉnh sửa.
-  * Các trường định danh pháp nhân nhạy cảm (Tên công ty, Mã số thuế): Khi chỉnh sửa lớn, hệ thống có thể yêu cầu Career Center xác nhận lại để chống gian lận thương hiệu.
+* **Thông tin cốt lõi (P0):** Tên doanh nghiệp (`name`), Logo đại diện (tải lên qua `POST /api/v1/companies/me/logo`, lưu trữ trên MinIO Object Storage), Website (`website`), Email liên hệ (`email`), Số điện thoại (`phone`), Địa chỉ trụ sở (`address`), Lĩnh vực hoạt động (`industry`), Quy mô nhân sự (`company_size`), Mô tả giới thiệu (`description`).
+* **Quy tắc chỉnh sửa theo trạng thái & bảo vệ định danh sau duyệt:**
+  * Employer được phép cập nhật các trường hồ sơ CRM (`name`, `email`, `phone`, `website`, `address`, `industry`, `company_size`, `description`) và tải lên logo (`POST /api/v1/companies/me/logo`) ngay cả khi doanh nghiệp đang ở trạng thái `APPROVED` mà **không** đẩy ngược trạng thái về `PENDING` (chỉ chặn sửa khi đang có yêu cầu `PENDING` chờ Career Center thẩm định hoặc khi doanh nghiệp bị `SUSPENDED`).
+  * **Khóa cứng Mã số thuế (`tax_code`) sau khi `APPROVED`:** Sau khi doanh nghiệp đã được xác minh pháp nhân (`APPROVED`), trường `tax_code` bị khóa cứng; nếu cố tình gửi giá trị khác, hệ thống từ chối với mã lỗi `403 Forbidden`.
+  * **Cảnh báo hậu kiểm khi doanh nghiệp `APPROVED` đổi tên (`name`):** Nếu doanh nghiệp `APPROVED` thay đổi `name`, hệ thống vẫn giữ nguyên trạng thái `APPROVED` để không làm gián đoạn các tin tuyển dụng đang mở, đồng thời gắn cờ `requiresPostApprovalReview: true` (`alertType: APPROVED_COMPANY_NAME_CHANGED`) vào `activity_logs` và phát thông báo In-app loại `COMPANY_PROFILE_ALERT` tới toàn bộ cán bộ `CAREER_CENTER` đang hoạt động để hậu kiểm.
 
 ---
 
@@ -321,7 +322,9 @@ Sau khi doanh nghiệp được duyệt (`APPROVED`), nhà tuyển dụng có th
 Một doanh nghiệp có thể khai báo nhiều người liên hệ tuyển dụng:
 * Thông tin: Họ tên, Chức vụ, Email làm việc, Số điện thoại di động, Trạng thái hoạt động.
 * **Quy tắc Primary Contact:** Trong một doanh nghiệp, tại một thời điểm chỉ cho phép **duy nhất 01 người liên hệ giữ vai trò chính (`is_primary = TRUE`)**.
-* **Phân biệt Contact và Account:** Bản ghi Contact trong CRM dùng để quản lý quan hệ đối tác; người liên hệ không bắt buộc phải có tài khoản đăng nhập hệ thống (`user_id` trong bảng `company_contacts` có thể mang giá trị NULL).
+* **Phân biệt Contact và Account:** Bản ghi Contact trong CRM dùng để quản lý quan hệ đối tác; người liên hệ không bắt buộc phải có tài khoản đăng nhập hệ thống (`user_id` trong bảng `company_contacts` có thể mang giá trị `NULL`).
+* **Quy tắc định tuyến thông báo Doanh nghiệp (`user_id IS NOT NULL`):** Tách bạch vai trò đầu mối liên lạc CRM (`is_primary = TRUE`, có thể có `user_id = NULL`) với người nhận thông báo hệ thống. Mọi thông báo gửi cho doanh nghiệp (duyệt/từ chối hồ sơ, duyệt/từ chối/hết hạn tin tuyển dụng...) bắt buộc truy vấn danh sách `user_id` từ các `company_contacts` đang hoạt động có gắn tài khoản (`is_active = TRUE AND user_id IS NOT NULL`, ưu tiên `is_primary DESC`), tuyệt đối không gửi theo `primaryContact.userId` nếu contact đó chưa có tài khoản.
+* **Phân định P0 / P1:** P0 đã hoàn thiện quản trị danh bạ nhiều liên hệ CRM (`user_id = NULL`), 1 Primary Contact duy nhất (`uq_company_contacts_primary_active`) và cơ chế Admin chuyển giao quyền sở hữu (`POST /api/v1/admin/companies/:id/transfer-ownership`); tính năng mời/cấp thêm nhiều tài khoản HR đăng nhập cho cùng doanh nghiệp được xếp ở **P1 (Sprint 6)**.
 
 ---
 
@@ -498,6 +501,8 @@ APPLICATION #1024
   * Sinh viên nộp đơn ứng tuyển mới (Module 08 $\rightarrow$ thông báo cho Recruiter).
   * Đơn ứng tuyển chuyển bước quan trọng: Shortlisted, Interview, Offer, Hired, Rejected (Module 08 $\rightarrow$ thông báo cho Sinh viên).
   * Lịch phỏng vấn được tạo mới, dời lịch hoặc hủy bỏ (Module 10 $\rightarrow$ thông báo cho Sinh viên).
+  * Cảnh báo hậu kiểm (`COMPANY_PROFILE_ALERT`) tới toàn bộ cán bộ `CAREER_CENTER` đang hoạt động khi doanh nghiệp `APPROVED` thay đổi tên pháp nhân (`name`).
+* **Quy tắc định tuyến thông báo Doanh nghiệp:** Tách bạch đầu mối liên lạc CRM (`is_primary = TRUE`, có thể `user_id = NULL`) với người nhận thông báo hệ thống; bắt buộc truy vấn `company_contacts` thỏa `is_active = TRUE AND user_id IS NOT NULL` (ưu tiên `is_primary DESC`).
 * Kênh thông báo mở rộng qua Email bên ngoài được định vị ở phân hệ **P1** và không ràng buộc vào tiêu chí nghiệm thu MVP.
 
 ---
@@ -520,8 +525,8 @@ Hiển thị tức thời trên trang chủ làm việc của từng nhóm ngư�
 ## 27. NHẬT KÝ KIỂM TOÁN HỆ THỐNG (SYSTEM AUDIT LOG — MODULE 15 — P0)
 
 * Bảng `activity_logs` tự động ghi nhận các biến động dữ liệu quan trọng phục vụ tra cứu kiểm toán:
-  * Đăng nhập/Đăng xuất, Đổi mật khẩu, Khóa/Mở khóa tài khoản, Gán Role/Permission.
-  * Thẩm định doanh nghiệp: Duyệt, Từ chối, Nộp lại hồ sơ xét duyệt.
+  * Đăng nhập/Đăng xuất, Đổi mật khẩu, Khóa/Mở khóa tài khoản, Gán Role/Permission, Chuyển giao quyền sở hữu tài khoản doanh nghiệp (`TRANSFER_COMPANY_OWNERSHIP`).
+  * Thẩm định & Hồ sơ doanh nghiệp: Duyệt, Từ chối, Nộp lại hồ sơ xét duyệt, Cập nhật hồ sơ (kèm cờ hậu kiểm `requiresPostApprovalReview: true` / `alertType: APPROVED_COMPANY_NAME_CHANGED` khi doanh nghiệp `APPROVED` đổi tên) và Quản lý danh bạ liên hệ.
   * Vòng đời việc làm: Duyệt tin, Từ chối tin, Công bố, Đóng tin.
   * Diễn biến ứng tuyển: Nộp đơn, Rút đơn, Chuyển trạng thái tuyển dụng, Lên lịch phỏng vấn.
   * Nghiệp vụ CRM: Cập nhật trạng thái quan hệ hợp tác, Thay đổi cán bộ phụ trách nhiệm vụ Follow-up.
@@ -616,6 +621,7 @@ Hiển thị tức thời trên trang chủ làm việc của từng nhóm ngư�
 | **Hộp thư Thông báo In-app** | **✓** | **✓** | **✓** | **✓** |
 | **Bảng điều khiển KPI Dashboard** | Cá nhân | Công ty mình | Toàn trường | Toàn hệ thống |
 | **Quản lý Người dùng & Phân quyền RBAC** | – | – | – | **✓** |
+| **Chuyển giao Quyền sở hữu Doanh nghiệp (`COMPANY_OWNERSHIP_TRANSFER`)** | – | – | – | **✓** |
 | **Tra cứu Nhật ký Kiểm toán (Audit Log)** | – | – | – | **✓** |
 
 ---

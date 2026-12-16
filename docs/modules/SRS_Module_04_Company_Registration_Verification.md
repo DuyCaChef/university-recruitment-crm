@@ -236,18 +236,18 @@ Enum `verification_request_status`: `PENDING`, `APPROVED`, `REJECTED`.
 
 | Nhóm | Trường | Bắt buộc |
 |---|---|:-:|
-| Account | `email`, `password`, `confirm_password` | ✓ |
-| Company | `name`, `email` | ✓ |
-| Company | `tax_code`, `phone`, `website`, `address`, `description`, `logo` | Tùy chọn |
-| Người đại diện đăng ký (dùng cho liên kết Ownership ban đầu) | `full_name`, `phone`, `position` | `full_name` ✓ |
+| Account | `email`, `password`, `confirmPassword` | ✓ |
+| Company | `name`, `companyEmail` (`email`), `taxCode` (`tax_code`) | ✓ |
+| Company | `companyPhone` (`phone`), `website`, `address`, `description` *(logo tải lên sau qua `POST /api/v1/companies/me/logo`)* | Tùy chọn |
+| Người đại diện đăng ký (dùng cho liên kết Ownership ban đầu) | `fullName`, `representativePhone` (`phone`), `position` | `fullName` ✓ |
 
 **Main Flow**
 1. Employer mở màn hình Company Register.
 2. Nhập thông tin account, company và contact chính.
 3. Client gửi request đến Backend.
 4. Backend validate dữ liệu.
-5. Backend kiểm tra `users.email` chưa tồn tại.
-6. Backend kiểm tra `companies.tax_code` chưa tồn tại (nếu có nhập).
+5. Backend kiểm tra `users.email` chưa tồn tại (`409 Conflict`, `errorCode: 'E01'`).
+6. Backend kiểm tra `companies.tax_code` bắt buộc nhập và chưa tồn tại (`409 Conflict`, `errorCode: 'E02'`).
 7. Trong **một transaction nghiệp vụ**: yêu cầu `AuthModule` tạo `users` (password hash, `ACTIVE`) và gán Role Employer → tạo `companies` (`verification_status = PENDING`) → tạo liên kết Employer–Company ban đầu (bản ghi `company_contacts` tối thiểu với `user_id` = user vừa tạo, để thể hiện Ownership) → tạo `company_verification_requests` đầu tiên (`status = PENDING`, `submitted_by` = user vừa tạo).
 8. Sau khi transaction commit, phát Audit Event `REGISTER_COMPANY`.
 9. Backend trả kết quả; Employer được chuyển tới màn hình Verification Status.
@@ -271,14 +271,14 @@ Backend (một transaction)
 | Mã | Trường hợp | Kết quả |
 |---|---|---|
 | `E01` | Email account đã tồn tại | Reject, `409 Conflict` |
-| `E02` | `tax_code` đã tồn tại | Reject, `409 Conflict`; không tạo Company trùng |
+| `E02` | `tax_code` đã tồn tại | Reject, `409 Conflict` (`errorCode: 'E02'`); không tạo Company trùng. Hệ thống truy vấn Primary Contact đang hoạt động (hoặc liên hệ hoạt động ưu tiên) của doanh nghiệp hiện có, che mờ email (dạng `hr***@domain.vn`) và trả về thông báo hướng dẫn liên hệ đồng nghiệp này hoặc Trung tâm Hướng nghiệp AGU để được hỗ trợ chuyển giao quyền quản trị |
 | `E03` | Thiếu trường bắt buộc / confirm password không khớp | `400 Bad Request` |
 | `E04` | Một bước trong transaction thất bại | Rollback; không để lại account/company dở dang |
 
 **Business Rules**
 - Company mới luôn có `verification_status = PENDING`; **không** được nhận `APPROVED` mặc định.
 - Liên kết Employer–Company ban đầu chỉ phục vụ Ownership; thêm/sửa/xóa Contact và nhiều Recruiter thuộc Module 05. Module 04 không cung cấp CRUD Contact.
-- `tax_code` tùy chọn; nếu có nhập phải UNIQUE.
+- **Mã số thuế (`taxCode`) là trường bắt buộc** trong luồng tự đăng ký doanh nghiệp (`POST /api/v1/auth/register-company` / alias `POST /api/v1/auth/company/register`) nhằm chống tạo trùng pháp nhân (định dạng 10 hoặc 13 chữ số, `UNIQUE`). Cột CSDL `companies.tax_code` vẫn cho phép `NULL` đối với các đối tác nội bộ đặc thù không có MST (như cơ quan nhà nước/tổ chức phi chính phủ).
 - Không yêu cầu OTP/email verification/invitation.
 
 **Acceptance Criteria**
@@ -310,27 +310,31 @@ Employer xem được:
 
 ---
 
-### 5.3. FR-CVR-03 — Chỉnh sửa hồ sơ ban đầu
+### 5.3. FR-CVR-03 — Chỉnh sửa hồ sơ doanh nghiệp & Bảo vệ định danh sau duyệt
 
-**Priority:** P0 | **Actor:** Employer/Recruiter | **Source:** `FR-COM-03` (phạm vi trước/trong xét duyệt)
+**Priority:** P0 | **Actor:** Employer/Recruiter | **Source:** `FR-COM-03`
 
-**Preconditions:** Company tồn tại và thuộc quyền Employer.
+**Preconditions:** Company tồn tại và thuộc quyền Employer (qua `company_contacts.user_id` với `is_active = TRUE`).
 
 **Functional Requirement**
-Cho phép Employer cập nhật các trường hồ sơ ban đầu có trong `companies`: `name`, `tax_code`, `email`, `phone`, `website`, `address`, `description`, `logo_file_id`.
+Cho phép Employer cập nhật thông tin hồ sơ CRM (`name`, `email`, `phone`, `website`, `address`, `industry`, `company_size`, `description`, `logo_file_id`) qua `PATCH /api/v1/companies/me` và tải lên logo (`POST /api/v1/companies/me/logo`) ngay cả khi doanh nghiệp đang ở trạng thái `APPROVED` mà **không** đẩy ngược về `PENDING`. Trường `tax_code` chỉ được cập nhật trước khi `APPROVED`.
 
 **Business Rules**
-- Cho phép chỉnh sửa khi Company ở `PENDING` (chưa có request đang chờ) hoặc `REJECTED`.
-- Khi có request `PENDING`, hồ sơ **không được chỉnh sửa** để bảo đảm Career Center đang duyệt đúng nội dung đã gửi (đề xuất thiết kế — xem OQ-03).
-- Khi `APPROVED`, thay đổi thông tin identity/verification quan trọng (`name`, `tax_code`) có thể yêu cầu Career Center kiểm tra lại theo tài liệu nghiệp vụ; cơ chế chi tiết thuộc Module 05/OQ-05.
-- Không thay đổi `verification_status` thông qua API cập nhật hồ sơ.
-- `tax_code` phải giữ UNIQUE.
-- Logo là file metadata trong `files`; binary lưu MinIO, kiểm tra MIME/size theo kiến trúc.
+- Cho phép chỉnh sửa khi Company ở trạng thái `PENDING` (chưa có request `PENDING`), `REJECTED`, hoặc `APPROVED`.
+- Khi đang có request `PENDING` chờ Career Center thẩm định hoặc khi Company đang `SUSPENDED`, hồ sơ **không được chỉnh sửa** (`409 Conflict`) để bảo đảm tính nhất quán trong lúc xét duyệt.
+- **Bảo vệ định danh sau khi `APPROVED`:**
+  - **Khóa cứng trường `tax_code`:** Sau khi `APPROVED`, mọi yêu cầu gửi giá trị `taxCode` khác với giá trị hiện tại sẽ bị từ chối với mã lỗi `403 Forbidden`.
+  - **Cảnh báo hậu kiểm khi đổi tên (`name`):** Nếu doanh nghiệp `APPROVED` thay đổi `name`, hệ thống vẫn giữ nguyên `APPROVED` để không làm gián đoạn các tin tuyển dụng đang mở, đồng thời gắn cờ `requiresPostApprovalReview: true` (`alertType: 'APPROVED_COMPANY_NAME_CHANGED'`) vào `activity_logs` (`UPDATE_COMPANY_PROFILE`) và phát thông báo In-app loại `COMPANY_PROFILE_ALERT` tới toàn bộ cán bộ `CAREER_CENTER` đang hoạt động để hậu kiểm.
+- Không thay đổi `verification_status` hoặc `relationship_status` thông qua API cập nhật hồ sơ.
+- `tax_code` phải giữ UNIQUE; nếu trùng khi cập nhật trước lúc duyệt, trả `409 Conflict (E02)` kèm email Primary Contact che mờ.
+- Logo là tệp ảnh PNG/JPG/WEBP $\le$ 5MB (kiểm tra Magic Bytes), lưu trên MinIO bucket private `agu-crm-storage/logos/`, metadata lưu trong `files`.
 
 **Acceptance Criteria**
-- Employer sửa được hồ sơ khi Company `REJECTED`.
+- Employer sửa được hồ sơ khi Company `PENDING` (chưa submit), `REJECTED` hoặc `APPROVED` (không đẩy ngược `APPROVED` về `PENDING`).
+- Thay đổi `taxCode` khi đã `APPROVED` bị từ chối `403 Forbidden`.
+- Doanh nghiệp `APPROVED` đổi `name` giữ nguyên `APPROVED`, ghi Audit Log có cờ hậu kiểm và phát `COMPANY_PROFILE_ALERT` cho toàn bộ cán bộ `CAREER_CENTER` đang hoạt động.
 - Không thể sửa `verification_status`, `relationship_status` qua API này.
-- Sửa `tax_code` trùng bị từ chối.
+- Sửa `tax_code` trùng bị từ chối `409 Conflict (E02)`.
 
 ---
 
@@ -362,7 +366,7 @@ Cho phép Employer cập nhật các trường hồ sơ ban đầu có trong `co
 | `companies.name` | Không rỗng |
 | `companies.email` | Không rỗng, đúng định dạng |
 | Liên kết Employer–Company | Tồn tại (Employer đang gửi thuộc Company) |
-| `companies.tax_code` | **Không bắt buộc** (DB cho phép NULL); nếu có nhập phải UNIQUE |
+| `companies.tax_code` | Cột DB cho phép `NULL` (áp dụng cho đối tác nội bộ đặc thù không có MST như cơ quan nhà nước/tổ chức phi chính phủ); **bắt buộc nhập** trong luồng tự đăng ký (`POST /api/v1/auth/register-company`) và có ràng buộc `UNIQUE` |
 
 **Exception Flow**
 
@@ -563,12 +567,14 @@ CompanyModule
 |---|---|---|
 | Register Company | — | `REGISTER_COMPANY` (đề xuất) |
 | Submit | Career Center (tùy chọn — OQ-06) | `SUBMIT_COMPANY_VERIFICATION` (đề xuất) |
-| Approve | `COMPANY_APPROVED` → Employer | `APPROVE_COMPANY` |
-| Reject | `COMPANY_REJECTED` (kèm tóm tắt reason) → Employer | `REJECT_COMPANY` |
-| Resubmit | Career Center (tùy chọn — OQ-06) | `RESUBMIT_COMPANY_VERIFICATION` (đề xuất) |
+| Approve | `COMPANY_APPROVED` → các `company_contacts` có `is_active = TRUE AND user_id IS NOT NULL` (ưu tiên `is_primary DESC`) | `APPROVE_COMPANY` |
+| Reject | `COMPANY_REJECTED` (kèm tóm tắt reason) → các `company_contacts` có `is_active = TRUE AND user_id IS NOT NULL` | `REJECT_COMPANY` |
+| Approved Name Changed | `COMPANY_PROFILE_ALERT` → toàn bộ cán bộ `CAREER_CENTER` đang `ACTIVE` | `UPDATE_COMPANY_PROFILE` (`requiresPostApprovalReview: true`, `alertType: APPROVED_COMPANY_NAME_CHANGED`) |
+| Resubmit | — (hiển thị trong Review Queue) | `RESUBMIT_COMPANY_VERIFICATION` |
 
 **Business Rules**
-- `NotificationModule` sở hữu logic lưu/phân phối notification; `AuditLogModule` sở hữu việc persist Activity Log. Module 04 không ghi trực tiếp `notifications`/`activity_logs`.
+- `NotificationModule` sở hữu logic lưu/phân phối notification; `AuditLogModule` sở hữu việc persist Activity Log.
+- **Định tuyến thông báo Doanh nghiệp:** Mọi thông báo gửi cho doanh nghiệp bắt buộc truy vấn danh sách `user_id` từ `company_contacts` thỏa `is_active = TRUE AND user_id IS NOT NULL` (ưu tiên `is_primary DESC`), tuyệt đối không gửi theo `primaryContact.userId` nếu Primary Contact là nhân sự CRM chưa gắn tài khoản (`user_id = NULL`).
 - In-app Notification là ưu tiên; email không phải dependency.
 - Audit Event của hành động quan trọng không được bỏ sót; cơ chế phát (đồng bộ trong cùng transaction hoặc ngay sau commit) do Technical Design quyết định.
 
@@ -600,7 +606,7 @@ CompanyModule
 | `BR-COM-17` | Module 04 chỉ khởi tạo liên kết Employer–Company ban đầu; quản lý Contact đầy đủ thuộc Module 05 | Ranh giới module |
 | `BR-COM-18` | Module 04 cung cấp `CompanyAccessPolicy`; Module 06 thực thi điều kiện tạo/gửi Job | Ranh giới module |
 | `BR-COM-19` | Module 04 phát Notification/Audit Event; `NotificationModule`/`AuditLogModule` sở hữu việc ghi dữ liệu | Ranh giới module |
-| `BR-COM-20` | `tax_code` không bắt buộc khi Register/Submit (DB cho phép NULL); nếu có nhập phải UNIQUE | Database Architecture |
+| `BR-COM-20` | `taxCode` **bắt buộc nhập** khi tự đăng ký doanh nghiệp (`POST /api/v1/auth/register-company`) nhằm chống tạo trùng pháp nhân và có ràng buộc `UNIQUE`; cột DB `companies.tax_code` vẫn giữ `NULL` cho các đối tác nội bộ đặc thù không có MST (cơ quan nhà nước/tổ chức phi chính phủ) | `RegisterCompanyDto` & Database Architecture |
 
 > `BR-COM-01` → `BR-COM-07` bám trực tiếp baseline nghiệp vụ; `BR-COM-08` → `BR-COM-20` là phần thiết kế/kiến trúc suy ra từ ownership, security, database và các quyết định hệ thống đã chốt.
 
@@ -636,9 +642,11 @@ Module 04 **không thêm bảng mới** vào Database Architecture hiện tại.
 |---|---|---|---|---|
 | `id` | UUID | NO | `gen_random_uuid()` | PK |
 | `name` | VARCHAR(200) | NO | — | Không UNIQUE toàn cục |
-| `tax_code` | VARCHAR(50) | YES | NULL | UNIQUE nếu có |
+| `tax_code` | VARCHAR(50) | YES | NULL | UNIQUE nếu có; **bắt buộc** trong API tự đăng ký; khóa cứng sau `APPROVED` |
 | `email` | VARCHAR(255) | NO | — | Email doanh nghiệp |
-| `phone`, `website`, `address`, `description` | — | YES | NULL | Hồ sơ ban đầu |
+| `phone`, `website`, `address`, `description` | — | YES | NULL | Hồ sơ CRM |
+| `industry` | VARCHAR(100) | YES | NULL | Lĩnh vực hoạt động *(Đã chuẩn hóa & triển khai trong CSDL)* |
+| `company_size` | VARCHAR(50) | YES | NULL | Quy mô nhân sự *(Đã chuẩn hóa & triển khai trong CSDL)* |
 | `logo_file_id` | UUID | YES | NULL | FK `files.id` |
 | `verification_status` | `company_verification_status` | NO | `PENDING` | `PENDING/APPROVED/REJECTED/SUSPENDED` |
 | `relationship_status` | `company_relationship_status` | NO | `NEW` | **Không** thay đổi bởi Module 04 |
@@ -657,15 +665,17 @@ Module 04 **không thêm bảng mới** vào Database Architecture hiện tại.
 | `reviewed_at` | TIMESTAMPTZ | YES | NULL | Thời điểm xét duyệt |
 | `created_at` | TIMESTAMPTZ | NO | `now()` | Thời điểm gửi |
 
-### 7.4. Bảng `company_contacts` (chỉ liên kết Ownership — sở hữu bởi Module 05)
+### 7.4. Bảng `company_contacts` (Liên kết Ownership & Danh bạ CRM — sở hữu bởi Module 05)
 
-| Cột | Ghi chú trong Module 04 |
-|---|---|
-| `company_id` | FK `companies.id` |
-| `user_id` | FK `users.id`; UNIQUE; liên kết Employer ↔ Company (cơ sở Ownership) |
-| `is_primary` | Contact chính; tối đa một/Company |
+| Cột / Chỉ mục | Kiểu / Định nghĩa | Ghi chú trạng thái |
+|---|---|---|
+| `company_id` | `UUID NOT NULL` | FK `companies.id` |
+| `user_id` | `UUID NULL UNIQUE` (`uq_company_contacts_user`) | FK `users.id` (`ON DELETE SET NULL`); nullable để hỗ trợ Contact CRM chưa có account *(Đã chuẩn hóa & triển khai trong CSDL)* |
+| `is_primary` | `BOOLEAN NOT NULL DEFAULT FALSE` | Đầu mối liên hệ chính; tối đa một Primary Contact đang hoạt động/Company |
+| `is_active` | `BOOLEAN NOT NULL DEFAULT TRUE` | Phục vụ soft-deactivate bảo toàn lịch sử CRM *(Đã chuẩn hóa & triển khai trong CSDL)* |
+| `uq_company_contacts_primary_active` | `UNIQUE (company_id) WHERE is_primary = TRUE AND is_active = TRUE` | Partial Unique Index bảo vệ duy nhất 01 Primary Contact đang hoạt động *(Đã chuẩn hóa & triển khai trong CSDL)* |
 
-Khi đăng ký, Module 04 chỉ tạo bản ghi tối thiểu thỏa các cột NOT NULL của DB (`company_id`, `user_id`, `full_name`, `email` — dùng email account/người đăng ký, `is_primary = TRUE`). Mọi thao tác thêm/sửa/xóa Contact tiếp theo thuộc Module 05.
+Khi đăng ký, Module 04 tạo bản ghi Initial Primary Contact (`company_id`, `user_id`, `full_name`, `email`, `phone`, `position`, `is_primary = TRUE`, `is_active = TRUE`). Mọi thao tác thêm/sửa/vô hiệu hóa mềm Contact tiếp theo thuộc Module 05; thao tác chuyển giao quyền sở hữu doanh nghiệp (`POST /api/v1/admin/companies/:id/transfer-ownership`) do System Admin thực hiện.
 
 ### 7.5. Ownership: Employer → Company
 
@@ -696,20 +706,23 @@ companies.id   ← chỉ được thao tác Company này
 | `FK ... ON DELETE RESTRICT/NO ACTION` | Company → Verification Requests: bảo toàn lịch sử |
 | `FK reviewed_by ... SET NULL` | Cho phép khi actor bị deactivated |
 
-**Đề xuất bổ sung (chưa có trong Database Architecture v1.0.0):**
+**Đã chuẩn hóa & triển khai trong CSDL (Migration `20261129121538`):**
 
 ```sql
--- Mỗi Company chỉ có tối đa một request PENDING
+-- DB-CHK-05: Bảo đảm mỗi doanh nghiệp chỉ có tối đa 01 Primary Contact đang hoạt động
+CREATE UNIQUE INDEX uq_company_contacts_primary_active
+ON company_contacts (company_id)
+WHERE is_primary = TRUE AND is_active = TRUE;
+
+-- DB-CHK-06: Mỗi Company chỉ có tối đa một request PENDING
 CREATE UNIQUE INDEX uq_company_pending_verification
 ON company_verification_requests (company_id)
 WHERE status = 'PENDING';
 ```
 
-> Nếu chưa bổ sung index này vào DB spec, Backend phải kiểm soát bằng transaction + khóa hàng (`SELECT ... FOR UPDATE` trên `companies`) để chặn Submit đồng thời. Khuyến nghị bổ sung vào migration `add_indexes`.
+### 7.7. Đồng bộ cột `industry` và `company_size` trong `companies`
 
-### 7.7. Dữ liệu chưa có trong `companies`
-
-FR-COM-03 và tài liệu nghiệp vụ nhắc `industry`, `company size`, nhưng schema `companies` hiện **không có** các cột này. Module 04 **không tự thêm** cột vào DB baseline; nếu cần, phải được quyết định ở Module 05/Database Architecture (xem OQ-01).
+Hai cột `companies.industry` (`VARCHAR(100) NULL`) và `companies.company_size` (`VARCHAR(50) NULL`) **đã được chuẩn hóa và triển khai trong CSDL** (`schema.prisma` & migration `20261129121538`), đồng bộ hoàn toàn giữa Module 04, Module 05 và API Profile (`PATCH /api/v1/companies/me`).
 
 ---
 
@@ -740,9 +753,10 @@ Nguyên tắc:
 
 | Method & Path | Mục đích | FR |
 |---|---|---|
-| `POST /api/v1/auth/company/register` | Đăng ký Company (giữ nguyên endpoint của Module 01; ủy quyền use case cho `CompanyModule`) | `FR-CVR-01` |
-| `GET /api/v1/companies/me` | Xem hồ sơ + `verification_status` của Company mình | `FR-CVR-02` |
-| `PATCH /api/v1/companies/me` | Chỉnh sửa hồ sơ ban đầu | `FR-CVR-03` |
+| `POST /api/v1/auth/register-company` *(alias: `/api/v1/auth/company/register`)* | Đăng ký Company (ủy quyền `ApplicationOrchestratorService` → `AuthService` + `CompanyService`) | `FR-CVR-01` |
+| `GET /api/v1/companies/me` | Xem hồ sơ + `verification_status` dẫn xuất + lịch sử request | `FR-CVR-02` |
+| `PATCH /api/v1/companies/me` | Chỉnh sửa hồ sơ doanh nghiệp (cho phép cả khi `APPROVED`; khóa `taxCode` sau duyệt) | `FR-CVR-03` |
+| `POST /api/v1/companies/me/logo` | Tải lên logo doanh nghiệp lên MinIO (PNG/JPG/WEBP $\le$ 5MB) | `FR-CVR-03` |
 | `POST /api/v1/companies/me/verification-requests` | Submit hoặc Resubmit (Backend quyết định theo trạng thái Company) | `FR-CVR-04`, `FR-CVR-08` |
 | `GET /api/v1/companies/me/verification-requests` | Lịch sử request | `FR-CVR-02` |
 
@@ -750,10 +764,10 @@ Nguyên tắc:
 
 | Method & Path | Mục đích | FR |
 |---|---|---|
-| `GET /api/v1/company-verifications?status=PENDING&page=1&limit=20` | Review Queue | `FR-CVR-05` |
-| `GET /api/v1/company-verifications/:requestId` | Chi tiết request + hồ sơ Company + lịch sử | `FR-CVR-05` |
-| `POST /api/v1/company-verifications/:requestId/approve` | Approve | `FR-CVR-06` |
-| `POST /api/v1/company-verifications/:requestId/reject` | Reject (body: `reason`) | `FR-CVR-07` |
+| `GET /api/v1/career-center/company-verifications?status=PENDING&page=1&limit=10` | Review Queue | `FR-CVR-05` |
+| `GET /api/v1/career-center/company-verifications/:requestId` | Chi tiết request + hồ sơ Company + lịch sử | `FR-CVR-05` |
+| `GET /api/v1/career-center/companies/:id/verification-detail` | Chi tiết hồ sơ xét duyệt và lịch sử thẩm định theo `companyId` | `FR-CVR-05` |
+| `PATCH /api/v1/career-center/companies/:id/verify` | Approve hoặc Reject doanh nghiệp (body: `status`, `rejection_reason` khi `REJECTED`) | `FR-CVR-06`, `FR-CVR-07` |
 
 ### 9.3. HTTP Status
 
@@ -768,14 +782,13 @@ Nguyên tắc:
 | `409` | Email/`tax_code` trùng; trạng thái không phù hợp; request đã xử lý; đã có request `PENDING` |
 | `422` | Hồ sơ chưa đủ điều kiện Submit |
 
-### 9.4. Permission đề xuất (cần đồng bộ seed RBAC Module 01)
+### 9.4. Permission chuẩn hóa (đã đồng bộ trong `backend/prisma/seed.ts`)
 
-| Permission code (đề xuất) | Role |
+| Permission code | Role |
 |---|---|
-| `company.profile.manage_own` | Employer |
-| `company.verification.submit` | Employer |
-| `company.verification.review` | Career Center |
-| `company.verification.decide` | Career Center |
+| `COMPANY_PROFILE_UPDATE` | `EMPLOYER` |
+| `COMPANY_VERIFY_REQUEST` | `EMPLOYER` |
+| `COMPANY_VERIFY_REVIEW` | `CAREER_CENTER` |
 
 ---
 
@@ -944,8 +957,9 @@ Employer       CompanyModule        Career Center
 | `TC-CVR-20` | `CompanyAccessPolicy.canRecruit` với Company `APPROVED` | Trả `true` |
 | `TC-CVR-21` | Xem lịch sử request sau 2 lần submit | Hiển thị đủ 2 request, đúng thứ tự và reason |
 | `TC-CVR-22` | Client gửi `verification_status` trong PATCH hồ sơ | Bị bỏ qua/từ chối |
-| `TC-CVR-23` | Register/Submit khi không nhập `tax_code` | Thành công (không ép bắt buộc) |
-| `TC-CVR-24` | Nhập `tax_code` đã tồn tại (Register hoặc PATCH) | `409` |
+| `TC-CVR-23` | Register doanh nghiệp khi thiếu `taxCode` | Bị từ chối `400 Bad Request` (`taxCode` là trường bắt buộc trong API tự đăng ký); Submit khi DB đã có công ty đặc thù không có MST vẫn cho phép nếu đủ `name` & `email` |
+| `TC-CVR-24` | Nhập `tax_code` đã tồn tại (Register hoặc PATCH trước khi `APPROVED`) | `409 Conflict (E02)` kèm email Primary Contact đang hoạt động đã che mờ (`hr***@domain.vn`) |
+| `TC-CVR-25` | Employer sửa hồ sơ CRM hoặc upload logo khi Company đã `APPROVED` | `200 OK`; giữ nguyên `APPROVED`; đổi `taxCode` bị chặn `403 Forbidden`; đổi `name` gắn cờ hậu kiểm Audit Log & phát `COMPANY_PROFILE_ALERT` tới `CAREER_CENTER` |
 
 ---
 
@@ -989,14 +1003,14 @@ Module 04 — Company Registration & Verification
 
 | ID | Vấn đề | Đề xuất hiện tại |
 |---|---|---|
-| `OQ-01` | `industry`, `company size` có trong FR/nghiệp vụ nhưng chưa có cột trong `companies` | Không thêm vào Module 04; chốt ở Module 05 / cập nhật Database Architecture |
-| `OQ-02` | `tax_code` có bắt buộc khi Submit? | **Đã chốt:** không bắt buộc (DB cho phép NULL); nếu có nhập phải UNIQUE; Career Center kiểm tra thủ công. Chỉ đổi thành bắt buộc nếu Database/Business baseline thay đổi |
-| `OQ-03` | Có khóa chỉnh sửa hồ sơ khi request `PENDING`? | Có — chỉnh sửa chỉ khi Company chưa gửi hoặc `REJECTED` |
+| `OQ-01` | `industry`, `company_size` trong bảng `companies` | **Đã chốt & triển khai trong CSDL:** đã bổ sung `industry VARCHAR(100) NULL` và `company_size VARCHAR(50) NULL` vào `companies` (`schema.prisma` & migration) |
+| `OQ-02` | Quy tắc `tax_code` khi đăng ký | **Đã chốt:** `taxCode` **bắt buộc nhập** trong API tự đăng ký (`POST /api/v1/auth/register-company`, `UNIQUE`) để chống tạo trùng pháp nhân; cột DB `companies.tax_code` giữ `NULL` cho các đối tác nội bộ đặc thù không có MST (cơ quan nhà nước/tổ chức phi chính phủ) |
+| `OQ-03` | Có khóa chỉnh sửa hồ sơ khi request `PENDING`? | **Đã chốt:** Chặn sửa khi đang có request `PENDING` chờ duyệt hoặc `SUSPENDED`; cho phép sửa khi `PENDING` (chưa submit), `REJECTED` hoặc `APPROVED` |
 | `OQ-04` | Ai Suspend/Reactivate Company và ở module nào? Baseline có trạng thái `SUSPENDED` nhưng chưa có FR/actor cụ thể | Module 04 chỉ **định nghĩa và enforce** trạng thái; hành động Suspend/Reactivate do Career Center, đặc tả ở Module 05 hoặc bổ sung FR |
-| `OQ-05` | Khi Company `APPROVED` sửa thông tin identity (`name`, `tax_code`) có cần xét duyệt lại? | Theo nghiệp vụ "có thể yêu cầu kiểm tra lại"; chốt cơ chế ở Module 05 |
+| `OQ-05` | Khi Company `APPROVED` sửa thông tin identity (`name`, `tax_code`) | **Đã chốt:** Khóa cứng `tax_code` (`403 Forbidden` nếu thay đổi); khi đổi `name` giữ nguyên `APPROVED`, gắn cờ `requiresPostApprovalReview: true` (`alertType: APPROVED_COMPANY_NAME_CHANGED`) vào `activity_logs` và phát `COMPANY_PROFILE_ALERT` tới toàn bộ `CAREER_CENTER` đang hoạt động |
 | `OQ-06` | Career Center có nhận notification khi có request mới/Resubmit? | Tùy chọn P0/P1; Review Queue là cơ chế chính |
-| `OQ-07` | Bổ sung partial unique index `uq_company_pending_verification` vào Database Architecture | Khuyến nghị bổ sung |
-| `OQ-08` | Đồng bộ Permission code mới (mục 9.4), event contract với `NotificationModule`/`AuditLogModule` và action Activity Log mới vào seed RBAC/Audit | Cần cập nhật khi triển khai |
+| `OQ-07` | Partial unique index `uq_company_pending_verification` và `uq_company_contacts_primary_active` | **Đã chuẩn hóa & triển khai trong CSDL** (migration `20261129121538`) |
+| `OQ-08` | Đồng bộ Permission code mới, event contract và Audit Log action | **Đã chốt & triển khai:** `COMPANY_PROFILE_UPDATE`, `COMPANY_VERIFY_REQUEST`, `COMPANY_VERIFY_REVIEW` đã được seed trong `backend/prisma/seed.ts` |
 
 ---
 
@@ -1059,3 +1073,4 @@ Gate & Governance
 |---|---|
 | `1.0.0` | Bản SRS Module 04 ban đầu |
 | `1.0.1` | Làm rõ ranh giới module: (1) Module 04 chỉ tạo liên kết Employer–Company ban đầu, Contact đầy đủ thuộc Module 05; (2) FR-CVR-09 đổi thành Company Verification Policy, Module 06 thực thi; (3) Notification/Audit do Module 04 phát event, `NotificationModule`/`AuditLogModule` sở hữu ghi dữ liệu; (4) `tax_code` không bắt buộc, nếu có phải UNIQUE; (5) giữ nguyên các nghiệp vụ baseline |
+| `1.0.2` | Đồng bộ 100% với mã nguồn thực tế: (1) `taxCode` bắt buộc trong `POST /api/v1/auth/register-company` và lỗi `409 (E02)` trả kèm email Primary Contact che mờ (`hr***@domain.vn`); (2) đồng bộ bảng `companies` (`industry`, `company_size`) & `company_contacts` (`user_id` nullable UNIQUE, `is_active`, `uq_company_contacts_primary_active`) đã triển khai trong CSDL; (3) cho phép Employer sửa hồ sơ CRM và upload logo khi `APPROVED`, khóa cứng `taxCode` (`403`) và phát cảnh báo hậu kiểm `COMPANY_PROFILE_ALERT` khi đổi `name`; (4) cập nhật endpoint thực tế và permission code trong `seed.ts` |
