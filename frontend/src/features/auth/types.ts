@@ -30,8 +30,8 @@ export type CompanyVerificationStatus =
 export type CompanyRelationshipStatus =
   | "NEW"
   | "POTENTIAL"
-  | "ACTIVE_PARTNER"
-  | "STRATEGIC"
+  | "ACTIVE"
+  | "PARTNER"
   | "INACTIVE";
 
 // ============================================================================

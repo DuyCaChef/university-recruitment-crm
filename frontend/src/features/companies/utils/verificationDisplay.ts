@@ -92,8 +92,8 @@ export const RELATIONSHIP_STATUS_LABELS: Record<
 > = {
   NEW: "Đối tác mới",
   POTENTIAL: "Tiềm năng",
-  ACTIVE_PARTNER: "Đang hợp tác",
-  STRATEGIC: "Đối tác chiến lược",
+  ACTIVE: "Đang hợp tác",
+  PARTNER: "Đối tác chính thức",
   INACTIVE: "Tạm ngừng hợp tác",
 };
 
@@ -115,13 +115,13 @@ export const RELATIONSHIP_STATUS_META: Record<
     variant: "warning",
     dotClass: "bg-warning-ink",
   },
-  ACTIVE_PARTNER: {
+  ACTIVE: {
     label: "Đang hợp tác",
     variant: "success",
     dotClass: "bg-success-ink",
   },
-  STRATEGIC: {
-    label: "Đối tác chiến lược",
+  PARTNER: {
+    label: "Đối tác chính thức",
     variant: "clay",
     dotClass: "bg-clay-600",
   },

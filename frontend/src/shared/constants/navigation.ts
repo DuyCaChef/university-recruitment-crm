@@ -85,7 +85,7 @@ export const NAV_ITEMS: Record<UserRole, NavItem[]> = {
   CAREER_CENTER: [
     { label: "Thẩm định", to: "/career-center/approvals/companies", icon: CheckCircle, primary: true },
     { label: "Duyệt tin", to: "/career-center/approvals/jobs", icon: FileCheck2, primary: true },
-    { label: "Quan hệ đối tác (CRM)", to: "/career-center/crm", icon: MessageSquareCheck, primary: true },
+    { label: "Quan hệ đối tác (CRM)", to: "/career-center/crm/companies", icon: MessageSquareCheck, primary: true },
     { label: "Hồ sơ sinh viên", to: "/career-center/students", icon: Users },
     { label: "Sự kiện", to: "/career-center/events", icon: CalendarDays, primary: true },
     { label: "Báo cáo", to: "/career-center/reports", icon: BarChart3 },
