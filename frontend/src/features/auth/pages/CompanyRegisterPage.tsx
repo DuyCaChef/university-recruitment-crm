@@ -186,9 +186,13 @@ export const CompanyRegisterPage = (): ReactElement => {
           (rawMessage.toLowerCase().includes("tax") ||
             rawMessage.toLowerCase().includes("thuế")))
       ) {
+        const duplicateTaxMessage = rawMessage.includes("đầu mối quản lý")
+          ? rawMessage
+          : ERROR_MESSAGES.E02;
+
         return {
           code: "E02",
-          message: ERROR_MESSAGES.E02,
+          message: duplicateTaxMessage,
           targetField: "taxCode",
         };
       }
@@ -292,10 +296,14 @@ export const CompanyRegisterPage = (): ReactElement => {
                 (msg.toLowerCase().includes("tax") ||
                   msg.toLowerCase().includes("thuế")))
             ) {
+              const duplicateTaxMessage = msg.includes("đầu mối quản lý")
+                ? msg
+                : ERROR_MESSAGES.E02;
+
               setCurrentStep(2);
               setError("taxCode", {
                 type: "server",
-                message: ERROR_MESSAGES.E02,
+                message: duplicateTaxMessage,
               });
             }
           }
@@ -585,6 +593,20 @@ export const CompanyRegisterPage = (): ReactElement => {
               </label>
             </div>
 
+            <Input
+              id="register-tax-code"
+              className="text-mono font-mono"
+              label="Mã số thuế *"
+              placeholder="VD: 1600123456 hoặc 1600123456-001"
+              helperText="Bắt buộc (10 hoặc 13 chữ số). Mỗi doanh nghiệp chỉ đăng ký 01 tài khoản theo mã số thuế."
+              disabled={isFormPending}
+              error={errors.taxCode?.message}
+              rightElement={
+                <Hash className="h-4 w-4 text-ink-3" aria-hidden="true" />
+              }
+              {...register("taxCode")}
+            />
+
             {/* Đường phân tách sang nhóm thông tin bổ sung (Tùy chọn) */}
             <div className="flex items-center gap-3 pt-1">
               <div className="h-px flex-1 bg-line" aria-hidden="true" />
@@ -595,20 +617,6 @@ export const CompanyRegisterPage = (): ReactElement => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Input
-                id="register-tax-code"
-                className="text-mono font-mono"
-                label="Mã số thuế"
-                placeholder="VD: 1600123456 hoặc 1600123456-001"
-                helperText="Gồm 10 hoặc 13 chữ số. Giúp hồ sơ được xét duyệt nhanh hơn."
-                disabled={isFormPending}
-                error={errors.taxCode?.message}
-                rightElement={
-                  <Hash className="h-4 w-4 text-ink-3" aria-hidden="true" />
-                }
-                {...register("taxCode")}
-              />
-
               <Input
                 id="register-company-phone"
                 type="tel"

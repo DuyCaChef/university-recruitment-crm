@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { PasswordService } from './services/password.service';
@@ -14,7 +14,7 @@ import { GoogleStrategy } from './strategies/google.strategy';
 @Module({
   imports: [
     PrismaModule,
-    CompanyModule,
+    forwardRef(() => CompanyModule),
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.register({}),
   ],
@@ -35,4 +35,4 @@ import { GoogleStrategy } from './strategies/google.strategy';
     PassportModule,
   ],
 })
-export class AuthModule {}
+export class AuthModule { }

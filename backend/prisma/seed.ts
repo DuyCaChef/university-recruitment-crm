@@ -125,6 +125,11 @@ const PERMISSIONS = [
     name: 'Quản lý thông tin quan hệ hợp tác CRM',
     module: 'CRM',
   },
+  {
+    code: 'COMPANY_OWNERSHIP_TRANSFER',
+    name: 'Chuyển giao quyền sở hữu tài khoản doanh nghiệp',
+    module: 'COMPANY',
+  },
 
   // Phân hệ APPLICATION & RECRUITMENT PIPELINE (Module 08, 09 & 10)
   {
@@ -200,6 +205,7 @@ const ROLE_PERMISSIONS_MAPPING: Record<string, string[]> = {
     'USER_STATUS_UPDATE',
     'RBAC_MANAGE',
     'STUDENT_MASTER_IMPORT',
+    'COMPANY_OWNERSHIP_TRANSFER',
     'AUDIT_LOG_READ',
   ],
 };

@@ -1,4 +1,5 @@
 import {
+  Inject,
   Injectable,
   ConflictException,
   BadRequestException,
@@ -8,12 +9,14 @@ import {
   InternalServerErrorException,
   HttpException,
   Logger,
+  forwardRef,
 } from '@nestjs/common';
 import {
   Prisma,
   CompanyVerificationStatus,
   CompanyRelationshipStatus,
   VerificationRequestStatus,
+  UserStatus,
 } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import * as path from 'path';
@@ -27,7 +30,9 @@ import { UpdateCompanyContactDto } from '../dto/update-company-contact.dto';
 import { QueryCompanyContactsDto } from '../dto/query-company-contacts.dto';
 import { UpdateCompanyRelationshipDto } from '../dto/update-company-relationship.dto';
 import { QueryCrmCompaniesDto } from '../dto/query-crm-companies.dto';
+import { TransferCompanyOwnershipDto } from '../dto/transfer-company-ownership.dto';
 import { NotificationService } from '../../notification/services/notification.service';
+import { AuthService } from '../../auth/services/auth.service';
 import {
   LOGO_MIME_TO_EXT,
   type AllowedLogoMimeType,
@@ -37,7 +42,7 @@ import {
 // INTERFACES, TYPES & CONSTANTS
 // =====================================================================
 
-// Tạo doanh nghiệp và liên hệ ban đầu 
+// Dữ liệu đầu vào khởi tạo doanh nghiệp và người liên hệ ban đầu
 export interface CreateCompanyWithInitialContactInput {
   userId: string;
   company: {
@@ -59,34 +64,37 @@ export interface CreateCompanyWithInitialContactInput {
   };
 }
 
-// Xác minh doanh nghiệp
+// Ngữ cảnh thực thi thẩm định hồ sơ doanh nghiệp
 export interface VerifyCompanyContext {
   companyId: string;
   reviewerId: string;
   ipAddress?: string;
 }
 
-// Hành động của nhà tuyển dụng
+// Ngữ cảnh thực thi các thao tác của nhà tuyển dụng
 export interface EmployerActionContext {
   userId: string;
   ipAddress?: string;
 }
 
-// Cập nhật quan hệ đối tác doanh nghiệp
+// Ngữ cảnh cập nhật trạng thái quan hệ đối tác CRM
 export interface UpdateCompanyRelationshipContext {
   companyId: string;
   actorUserId: string;
   ipAddress?: string;
 }
 
-export type DerivedVerificationDisplayState =
-  | 'NOT_SUBMITTED'
-  | 'PENDING_REVIEW'
-  | 'REJECTED'
-  | 'APPROVED'
-  | 'SUSPENDED';
+// Ngữ cảnh chuyển giao quyền sở hữu tài khoản doanh nghiệp
+export interface TransferCompanyOwnershipContext {
+  companyId: string;
+  actorUserId: string;
+  ipAddress?: string;
+}
 
-// Nhãn xác định trạng thái xác minh
+export type DerivedVerificationDisplayState =
+  'NOT_SUBMITTED' | 'PENDING_REVIEW' | 'REJECTED' | 'APPROVED' | 'SUSPENDED';
+
+// Nhãn hiển thị dẫn xuất của trạng thái xác minh pháp nhân
 const DERIVED_VERIFICATION_LABELS: Record<
   DerivedVerificationDisplayState,
   string
@@ -98,7 +106,7 @@ const DERIVED_VERIFICATION_LABELS: Record<
   SUSPENDED: 'Tạm ngưng',
 };
 
-// Trạng thái quan hệ đối tác doanh nghiệp
+// Nhãn hiển thị trạng thái quan hệ đối tác CRM
 const COMPANY_RELATIONSHIP_LABELS: Record<CompanyRelationshipStatus, string> = {
   NEW: 'Mới tiếp nhận',
   POTENTIAL: 'Tiềm năng',
@@ -107,11 +115,8 @@ const COMPANY_RELATIONSHIP_LABELS: Record<CompanyRelationshipStatus, string> = {
   INACTIVE: 'Ngừng tương tác',
 };
 
-// Trạng thái của từng phân hệ trong company360
-export type Company360SectionStatus =
-  | 'READY'
-  | 'NOT_IMPLEMENTED'
-  | 'ERROR';
+// Trạng thái sẵn sàng của từng phân hệ trong màn hình Company 360°
+export type Company360SectionStatus = 'READY' | 'NOT_IMPLEMENTED' | 'ERROR';
 
 export interface Company360Section<T> {
   status: Company360SectionStatus;
@@ -149,41 +154,39 @@ export class CompanyService {
     private readonly prisma: PrismaService,
     private readonly storageService: StorageService,
     private readonly notificationService: NotificationService,
-  ) { }
+    @Inject(forwardRef(() => AuthService))
+    private readonly authService: AuthService,
+  ) {}
 
   // =====================================================================
-  // 1. PUBLIC CONTRACTS LIÊN MODULE (AUTH ORCHESTRATOR & JOB POLICY)
+  // 1. PUBLIC CONTRACTS LIÊN MODULE (AUTH, JOB & NOTIFICATION)
   // =====================================================================
 
   /**
-   * Public Contract (Module 04):
    * Khởi tạo hồ sơ pháp nhân PENDING, yêu cầu xét duyệt đầu tiên và Initial Primary Contact
-   * bên trong Database Transaction của Orchestrator.
+   * bên trong Database Transaction của luồng đăng ký doanh nghiệp.
+   * Bắt buộc kiểm tra tính duy nhất của mã số thuế và phản hồi đầu mối liên hệ hiện có nếu bị trùng.
    */
   async createCompanyWithInitialContactInTransaction(
     tx: Prisma.TransactionClient,
     input: CreateCompanyWithInitialContactInput,
   ) {
-    const normalizedTaxCode = input.company.taxCode?.trim() || null;
+    const normalizedTaxCode =
+      input.company.taxCode?.replace(/\s+/g, '').trim() || null;
     const normalizedCompanyEmail = input.company.email.trim().toLowerCase();
     const normalizedContactEmail = input.initialContact.email
       .trim()
       .toLowerCase();
 
-    if (normalizedTaxCode) {
-      const existingCompany = await tx.company.findUnique({
-        where: { taxCode: normalizedTaxCode },
-        select: { id: true },
+    if (!normalizedTaxCode) {
+      throw new BadRequestException({
+        message: 'Mã số thuế doanh nghiệp là bắt buộc khi đăng ký tài khoản.',
+        errorCode: 'E03',
       });
-
-      if (existingCompany) {
-        throw new ConflictException({
-          message:
-            'Mã số thuế này đã được đăng ký bởi một doanh nghiệp khác trong hệ thống.',
-          errorCode: 'E02',
-        });
-      }
     }
+
+    // Kiểm tra trùng mã số thuế và cung cấp thông tin đầu mối quản lý đã che mờ nếu đã tồn tại
+    await this.throwIfTaxCodeExists(tx, normalizedTaxCode);
 
     try {
       const createdCompany = await tx.company.create({
@@ -267,6 +270,8 @@ export class CompanyService {
       };
     } catch (error: unknown) {
       if (this.isPrismaUniqueConstraintError(error)) {
+        // Trường hợp xung đột đồng thời đúng thời điểm ghi DB: ưu tiên trả thông báo chi tiết theo MST
+        await this.throwIfTaxCodeExists(tx, normalizedTaxCode);
         throw new ConflictException({
           message:
             'Mã số thuế hoặc tài khoản đại diện đã tồn tại trong danh bạ doanh nghiệp.',
@@ -278,8 +283,7 @@ export class CompanyService {
   }
 
   /**
-   * Public Policy Contract (Module 04):
-   * Kiểm tra doanh nghiệp đã được duyệt APPROVED hay chưa (dùng cho Module 06 Job).
+   * Kiểm tra doanh nghiệp đã được duyệt APPROVED hay chưa (điều kiện tham gia tuyển dụng).
    */
   async canCompanyRecruit(companyId: string): Promise<boolean> {
     const company = await this.prisma.company.findUnique({
@@ -290,8 +294,36 @@ export class CompanyService {
     return company?.verificationStatus === CompanyVerificationStatus.APPROVED;
   }
 
+  /**
+   * Truy xuất danh sách userId của các nhân sự đang hoạt động có gắn tài khoản đăng nhập
+   * thuộc doanh nghiệp (ưu tiên Primary Contact nếu có tài khoản).
+   * Đảm bảo hệ thống thông báo luôn định tuyến đúng tới người dùng có tài khoản,
+   * tránh bỏ sót khi Primary Contact chỉ là hồ sơ danh bạ CRM (userId = null).
+   */
+  async resolveCompanyNotificationRecipientUserIds(
+    companyId: string,
+  ): Promise<string[]> {
+    const activeAccountContacts = await this.prisma.companyContact.findMany({
+      where: {
+        companyId,
+        isActive: true,
+        userId: { not: null },
+      },
+      orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+      select: { userId: true },
+    });
+
+    return Array.from(
+      new Set(
+        activeAccountContacts
+          .map((c) => c.userId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+  }
+
   // =====================================================================
-  // 2. MODULE 04: LUỒNG EMPLOYER (HỒ SƠ PHÁP NHÂN, LOGO & XÉT DUYỆT)
+  // 2. LUỒNG EMPLOYER (HỒ SƠ PHÁP NHÂN, LOGO & XÉT DUYỆT)
   // =====================================================================
 
   /**
@@ -338,14 +370,16 @@ export class CompanyService {
 
     // Cho phép chỉnh sửa hồ sơ CRM & logo khi PENDING (chưa submit), REJECTED hoặc APPROVED
     const canEditProfile =
-      (company.verificationStatus === CompanyVerificationStatus.PENDING && !hasPendingRequest) ||
-      (company.verificationStatus === CompanyVerificationStatus.REJECTED) ||
-      (company.verificationStatus === CompanyVerificationStatus.APPROVED);
+      (company.verificationStatus === CompanyVerificationStatus.PENDING &&
+        !hasPendingRequest) ||
+      company.verificationStatus === CompanyVerificationStatus.REJECTED ||
+      company.verificationStatus === CompanyVerificationStatus.APPROVED;
 
-    // Chỉ cho phép sửa mã số thuế trước khi APPROVED (phục vụ khóa ô MST trên UI)
+    // Chỉ cho phép sửa mã số thuế trước khi APPROVED (phục vụ khóa ô MST trên giao diện)
     const canEditTaxCode =
-      (company.verificationStatus === CompanyVerificationStatus.PENDING && !hasPendingRequest) ||
-      (company.verificationStatus === CompanyVerificationStatus.REJECTED);
+      (company.verificationStatus === CompanyVerificationStatus.PENDING &&
+        !hasPendingRequest) ||
+      company.verificationStatus === CompanyVerificationStatus.REJECTED;
 
     const { logoFile: _ignoredLogoFile, ...companyFields } = company;
 
@@ -373,14 +407,28 @@ export class CompanyService {
   }
 
   /**
-   * Employer chỉnh sửa hồ sơ ban đầu trước khi gửi duyệt hoặc sau khi bị REJECTED.
-   * Khóa dòng bản ghi công ty (FOR UPDATE) trong transaction để tránh xung đột với Submit đồng thời.
+   * Employer cập nhật hồ sơ doanh nghiệp.
+   * - Khóa dòng bản ghi công ty (FOR UPDATE) trong transaction để tránh xung đột đồng thời.
+   * - Khóa chỉnh sửa mã số thuế sau khi doanh nghiệp đã được duyệt APPROVED.
+   * - Nếu doanh nghiệp đã APPROVED thay đổi tên pháp nhân, giữ nguyên trạng thái APPROVED
+   *   nhưng phát cảnh báo hậu kiểm tới cán bộ Career Center.
    */
   async updateMyCompanyProfile(
     context: EmployerActionContext,
     dto: UpdateCompanyProfileDto,
   ) {
     const company = await this.resolveOwnedCompanyOrThrow(context.userId);
+
+    const normalizedIncomingTaxCode =
+      dto.taxCode !== undefined
+        ? dto.taxCode?.replace(/\s+/g, '').trim() || null
+        : undefined;
+
+    let approvedNameChanged: {
+      oldName: string;
+      newName: string;
+      taxCode: string | null;
+    } | null = null;
 
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -414,9 +462,6 @@ export class CompanyService {
           CompanyVerificationStatus.APPROVED;
 
         // 4. Kiểm tra khóa taxCode sau khi đã APPROVED
-        const normalizedIncomingTaxCode =
-          dto.taxCode !== undefined ? dto.taxCode?.trim() || null : undefined;
-
         if (
           isApproved &&
           normalizedIncomingTaxCode !== undefined &&
@@ -427,27 +472,17 @@ export class CompanyService {
           );
         }
 
-        // 5. Kiểm tra trùng lặp taxCode (khi chưa APPROVED và có truyền giá trị mới)
+        // 5. Kiểm tra trùng lặp taxCode kèm email che mờ của đầu mối hiện tại (khi chưa APPROVED)
         if (
           !isApproved &&
           normalizedIncomingTaxCode !== undefined &&
           normalizedIncomingTaxCode !== null
         ) {
-          const duplicateTaxCode = await tx.company.findFirst({
-            where: {
-              taxCode: normalizedIncomingTaxCode,
-              id: { not: company.id },
-            },
-            select: { id: true },
-          });
-
-          if (duplicateTaxCode) {
-            throw new ConflictException({
-              message:
-                'Mã số thuế này đã được đăng ký bởi một doanh nghiệp khác trong hệ thống.',
-              errorCode: 'E02',
-            });
-          }
+          await this.throwIfTaxCodeExists(
+            tx,
+            normalizedIncomingTaxCode,
+            company.id,
+          );
         }
 
         // 6. Kiểm tra tính hợp lệ và quyền sở hữu tệp logoFileId (nếu có cập nhật)
@@ -475,7 +510,9 @@ export class CompanyService {
         const newValues: Record<string, unknown> = {};
         const updateData: Prisma.CompanyUncheckedUpdateInput = {};
 
-        const trackChange = <K extends keyof Prisma.CompanyUncheckedUpdateInput>(
+        const trackChange = <
+          K extends keyof Prisma.CompanyUncheckedUpdateInput,
+        >(
           field: K,
           currentVal: unknown,
           nextVal: unknown,
@@ -548,6 +585,21 @@ export class CompanyService {
 
         // 8. Thực thi cập nhật và ghi nhật ký kiểm toán nếu có dữ liệu thay đổi
         if (Object.keys(updateData).length > 0) {
+          const isApprovedNameUpdated =
+            isApproved &&
+            updateData.name !== undefined &&
+            typeof oldValues.name === 'string' &&
+            typeof newValues.name === 'string' &&
+            oldValues.name !== newValues.name;
+
+          if (isApprovedNameUpdated) {
+            approvedNameChanged = {
+              oldName: oldValues.name as string,
+              newName: newValues.name as string,
+              taxCode: currentCompany.taxCode,
+            };
+          }
+
           await tx.company.update({
             where: { id: company.id },
             data: updateData,
@@ -560,7 +612,15 @@ export class CompanyService {
               resourceType: 'COMPANY',
               resourceId: company.id,
               oldValues: oldValues as Prisma.InputJsonValue,
-              newValues: newValues as Prisma.InputJsonValue,
+              newValues: {
+                ...newValues,
+                ...(isApprovedNameUpdated
+                  ? {
+                      requiresPostApprovalReview: true,
+                      alertType: 'APPROVED_COMPANY_NAME_CHANGED',
+                    }
+                  : {}),
+              } as Prisma.InputJsonValue,
               ipAddress: context.ipAddress
                 ? context.ipAddress.slice(0, 45)
                 : null,
@@ -570,6 +630,13 @@ export class CompanyService {
       });
     } catch (error: unknown) {
       if (this.isPrismaUniqueConstraintError(error)) {
+        if (normalizedIncomingTaxCode) {
+          await this.throwIfTaxCodeExists(
+            this.prisma,
+            normalizedIncomingTaxCode,
+            company.id,
+          );
+        }
         throw new ConflictException({
           message:
             'Mã số thuế này đã được đăng ký bởi một doanh nghiệp khác trong hệ thống.',
@@ -577,6 +644,51 @@ export class CompanyService {
         });
       }
       throw error;
+    }
+
+    // Phát thông báo cảnh báo hậu kiểm tới Career Center khi doanh nghiệp APPROVED đổi tên pháp nhân
+    if (approvedNameChanged) {
+      const nameChangeSnapshot = approvedNameChanged as {
+        oldName: string;
+        newName: string;
+        taxCode: string | null;
+      };
+
+      try {
+        const careerCenterUsers = await this.prisma.user.findMany({
+          where: {
+            status: UserStatus.ACTIVE,
+            userRoles: {
+              some: {
+                role: { code: 'CAREER_CENTER' },
+              },
+            },
+          },
+          select: { id: true },
+        });
+
+        await Promise.all(
+          careerCenterUsers.map((staff) =>
+            this.notificationService.createNotification({
+              userId: staff.id,
+              type: 'COMPANY_PROFILE_ALERT',
+              title: 'Doanh nghiệp đã xác minh vừa đổi tên pháp nhân',
+              message: `Doanh nghiệp (MST: ${nameChangeSnapshot.taxCode ?? 'N/A'}) đã đổi tên từ "${nameChangeSnapshot.oldName}" sang "${nameChangeSnapshot.newName}". Vui lòng kiểm tra đối chiếu thông tin pháp nhân.`,
+              resourceType: 'COMPANY',
+              resourceId: company.id,
+              eventKey: `COMPANY_NAME_ALERT:${company.id}:${Date.now()}:${staff.id}`,
+            }),
+          ),
+        );
+      } catch (notifyError: unknown) {
+        this.logger.warn(
+          `Không thể gửi cảnh báo đổi tên doanh nghiệp APPROVED [${company.id}]: ${
+            notifyError instanceof Error
+              ? notifyError.message
+              : String(notifyError)
+          }`,
+        );
+      }
     }
 
     return this.getMyCompanyProfileAndVerification(context.userId);
@@ -664,7 +776,9 @@ export class CompanyService {
                 mimeType: createdFile.mimeType,
                 sizeBytes: Number(createdFile.sizeBytes),
               },
-              ipAddress: context.ipAddress ? context.ipAddress.slice(0, 45) : null,
+              ipAddress: context.ipAddress
+                ? context.ipAddress.slice(0, 45)
+                : null,
             },
           });
 
@@ -761,9 +875,8 @@ export class CompanyService {
 
       if (
         currentCompany.verificationStatus !==
-        CompanyVerificationStatus.PENDING &&
-        currentCompany.verificationStatus !==
-        CompanyVerificationStatus.REJECTED
+          CompanyVerificationStatus.PENDING &&
+        currentCompany.verificationStatus !== CompanyVerificationStatus.REJECTED
       ) {
         throw new ConflictException(
           `Không thể gửi yêu cầu xét duyệt khi doanh nghiệp đang ở trạng thái ${currentCompany.verificationStatus}.`,
@@ -853,7 +966,7 @@ export class CompanyService {
   }
 
   // =====================================================================
-  // 3. MODULE 04: LUỒNG CAREER CENTER (HÀNG ĐỢI & THẨM ĐỊNH DOANH NGHIỆP)
+  // 3. LUỒNG CAREER CENTER (HÀNG ĐỢI & THẨM ĐỊNH DOANH NGHIỆP)
   // =====================================================================
 
   /**
@@ -873,14 +986,14 @@ export class CompanyService {
         : {}),
       ...(search
         ? {
-          company: {
-            OR: [
-              { name: { contains: search, mode: 'insensitive' } },
-              { taxCode: { contains: search, mode: 'insensitive' } },
-              { email: { contains: search, mode: 'insensitive' } },
-            ],
-          },
-        }
+            company: {
+              OR: [
+                { name: { contains: search, mode: 'insensitive' } },
+                { taxCode: { contains: search, mode: 'insensitive' } },
+                { email: { contains: search, mode: 'insensitive' } },
+              ],
+            },
+          }
         : {}),
     };
 
@@ -1132,14 +1245,14 @@ export class CompanyService {
     return {
       request: activeRequest
         ? {
-          requestId: activeRequest.id,
-          status: activeRequest.status,
-          reason: activeRequest.reason,
-          submittedAt: activeRequest.createdAt,
-          reviewedAt: activeRequest.reviewedAt,
-          submitter: activeRequest.submitter,
-          reviewer: activeRequest.reviewer,
-        }
+            requestId: activeRequest.id,
+            status: activeRequest.status,
+            reason: activeRequest.reason,
+            submittedAt: activeRequest.createdAt,
+            reviewedAt: activeRequest.reviewedAt,
+            submitter: activeRequest.submitter,
+            reviewer: activeRequest.reviewer,
+          }
         : null,
       company: {
         ...companyBase,
@@ -1166,8 +1279,8 @@ export class CompanyService {
   }
 
   /**
-   * Public Contract (Module 04):
-   * Career Center phê duyệt (APPROVED) hoặc từ chối (REJECTED) hồ sơ doanh nghiệp.
+   * Career Center phê duyệt (APPROVED) hoặc từ chối (REJECTED) hồ sơ doanh nghiệp,
+   * đồng thời phát thông báo In-app tới các đại diện doanh nghiệp có tài khoản hoạt động.
    */
   async verifyCompany(context: VerifyCompanyContext, dto: VerifyCompanyDto) {
     const { companyId, reviewerId, ipAddress } = context;
@@ -1330,25 +1443,10 @@ export class CompanyService {
       };
     });
 
-    // Phát sự kiện thông báo In-app tới đại diện doanh nghiệp sau khi transaction commit
+    // Phát sự kiện thông báo In-app tới các nhân sự có tài khoản hoạt động của doanh nghiệp
     try {
-      const activeContacts = await this.prisma.companyContact.findMany({
-        where: {
-          companyId: company.id,
-          isActive: true,
-          userId: { not: null },
-        },
-        orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
-        select: { userId: true },
-      });
-
-      const recipientUserIds = Array.from(
-        new Set(
-          activeContacts
-            .map((c) => c.userId)
-            .filter((id): id is string => Boolean(id)),
-        ),
-      );
+      const recipientUserIds =
+        await this.resolveCompanyNotificationRecipientUserIds(company.id);
 
       if (recipientUserIds.length === 0) {
         this.logger.warn(
@@ -1382,7 +1480,8 @@ export class CompanyService {
       }
     } catch (error: unknown) {
       this.logger.warn(
-        `Không thể gửi thông báo xét duyệt cho companyId=${company.id}: ${error instanceof Error ? error.message : String(error)
+        `Không thể gửi thông báo xét duyệt cho companyId=${company.id}: ${
+          error instanceof Error ? error.message : String(error)
         }`,
       );
     }
@@ -1395,7 +1494,7 @@ export class CompanyService {
   }
 
   // =====================================================================
-  // 4. MODULE 05: LUỒNG EMPLOYER — QUẢN LÝ DANH BẠ LIÊN HỆ DOANH NGHIỆP
+  // 4. LUỒNG EMPLOYER — QUẢN LÝ DANH BẠ LIÊN HỆ DOANH NGHIỆP
   // =====================================================================
 
   /**
@@ -1431,8 +1530,8 @@ export class CompanyService {
 
   /**
    * Employer tạo mới người liên hệ CRM thuộc doanh nghiệp của mình (userId = null).
-   * - Nếu isPrimary = true (hoặc công ty chưa có Primary Contact hoạt động),
-   *   tự động chuyển Primary Contact cũ sang isPrimary = false trong cùng Transaction.
+   * Nếu isPrimary = true (hoặc công ty chưa có Primary Contact hoạt động),
+   * tự động chuyển Primary Contact cũ sang isPrimary = false trong cùng Transaction.
    */
   async createMyCompanyContact(
     context: EmployerActionContext,
@@ -1501,9 +1600,9 @@ export class CompanyService {
             oldValues:
               shouldBePrimary && currentPrimary
                 ? {
-                  previousPrimaryContactId: currentPrimary.id,
-                  previousPrimaryFullName: currentPrimary.fullName,
-                }
+                    previousPrimaryContactId: currentPrimary.id,
+                    previousPrimaryFullName: currentPrimary.fullName,
+                  }
                 : undefined,
             newValues: {
               companyId: ownedCompany.id,
@@ -1514,7 +1613,9 @@ export class CompanyService {
               isPrimary: newContact.isPrimary,
               isActive: newContact.isActive,
             },
-            ipAddress: context.ipAddress ? context.ipAddress.slice(0, 45) : null,
+            ipAddress: context.ipAddress
+              ? context.ipAddress.slice(0, 45)
+              : null,
           },
         });
 
@@ -1640,7 +1741,9 @@ export class CompanyService {
               position: savedContact.position,
               isPrimary: savedContact.isPrimary,
             },
-            ipAddress: context.ipAddress ? context.ipAddress.slice(0, 45) : null,
+            ipAddress: context.ipAddress
+              ? context.ipAddress.slice(0, 45)
+              : null,
           },
         });
 
@@ -1737,10 +1840,10 @@ export class CompanyService {
             resourceId: nextPrimary.id,
             oldValues: previousPrimary
               ? {
-                previousPrimaryContactId: previousPrimary.id,
-                previousPrimaryFullName: previousPrimary.fullName,
-                previousPrimaryEmail: previousPrimary.email,
-              }
+                  previousPrimaryContactId: previousPrimary.id,
+                  previousPrimaryFullName: previousPrimary.fullName,
+                  previousPrimaryEmail: previousPrimary.email,
+                }
               : { previousPrimaryContactId: null },
             newValues: {
               companyId: ownedCompany.id,
@@ -1749,7 +1852,9 @@ export class CompanyService {
               primaryEmail: nextPrimary.email,
               isPrimary: true,
             },
-            ipAddress: context.ipAddress ? context.ipAddress.slice(0, 45) : null,
+            ipAddress: context.ipAddress
+              ? context.ipAddress.slice(0, 45)
+              : null,
           },
         });
 
@@ -1850,7 +1955,7 @@ export class CompanyService {
   }
 
   // =====================================================================
-  // 5. MODULE 05: LUỒNG CAREER CENTER — XEM DANH BẠ LIÊN HỆ (READ-ONLY)
+  // 5. LUỒNG CAREER CENTER & QUẢN TRỊ HỆ THỐNG (CRM, 360° & CHUYỂN GIAO QUYỀN)
   // =====================================================================
 
   /**
@@ -1877,12 +1982,12 @@ export class CompanyService {
         : {}),
       ...(search
         ? {
-          OR: [
-            { name: { contains: search, mode: 'insensitive' } },
-            { taxCode: { contains: search, mode: 'insensitive' } },
-            { email: { contains: search, mode: 'insensitive' } },
-          ],
-        }
+            OR: [
+              { name: { contains: search, mode: 'insensitive' } },
+              { taxCode: { contains: search, mode: 'insensitive' } },
+              { email: { contains: search, mode: 'insensitive' } },
+            ],
+          }
         : {}),
     };
 
@@ -1964,14 +2069,14 @@ export class CompanyService {
           logoUrl,
           primaryContact: primaryContactRecord
             ? {
-              id: primaryContactRecord.id,
-              fullName: primaryContactRecord.fullName,
-              email: primaryContactRecord.email,
-              phone: primaryContactRecord.phone,
-              position: primaryContactRecord.position,
-              isPrimary: primaryContactRecord.isPrimary,
-              hasAccount: Boolean(primaryContactRecord.userId),
-            }
+                id: primaryContactRecord.id,
+                fullName: primaryContactRecord.fullName,
+                email: primaryContactRecord.email,
+                phone: primaryContactRecord.phone,
+                position: primaryContactRecord.position,
+                isPrimary: primaryContactRecord.isPrimary,
+                hasAccount: Boolean(primaryContactRecord.userId),
+              }
             : null,
           activeContactsCount: company._count.contacts,
           createdAt: company.createdAt,
@@ -2085,30 +2190,29 @@ export class CompanyService {
       relationshipStatus: company.relationshipStatus,
       primaryContact: primaryContactRecord
         ? {
-          id: primaryContactRecord.id,
-          fullName: primaryContactRecord.fullName,
-          email: primaryContactRecord.email,
-          phone: primaryContactRecord.phone,
-          position: primaryContactRecord.position,
-          isPrimary: primaryContactRecord.isPrimary,
-          hasAccount: Boolean(primaryContactRecord.userId),
-        }
+            id: primaryContactRecord.id,
+            fullName: primaryContactRecord.fullName,
+            email: primaryContactRecord.email,
+            phone: primaryContactRecord.phone,
+            position: primaryContactRecord.position,
+            isPrimary: primaryContactRecord.isPrimary,
+            hasAccount: Boolean(primaryContactRecord.userId),
+          }
         : null,
       activeContactsCount: company.contacts.length,
       latestVerificationRequest: latestRequest
         ? {
-          requestId: latestRequest.id,
-          status: latestRequest.status,
-          reason: latestRequest.reason,
-          submittedAt: latestRequest.createdAt,
-          reviewedAt: latestRequest.reviewedAt,
-        }
+            requestId: latestRequest.id,
+            status: latestRequest.status,
+            reason: latestRequest.reason,
+            submittedAt: latestRequest.createdAt,
+            reviewedAt: latestRequest.reviewedAt,
+          }
         : null,
       createdAt: company.createdAt,
       updatedAt: company.updatedAt,
     };
   }
-
 
   /**
    * Career Center xem danh sách người liên hệ của một doanh nghiệp bất kỳ (chỉ đọc) phục vụ màn hình Company 360°.
@@ -2156,7 +2260,7 @@ export class CompanyService {
   }
 
   /**
-   * Career Center cập nhật trạng thái quan hệ hợp tác đối tác (relationship_status) (Module 5)
+   * Career Center cập nhật trạng thái quan hệ hợp tác đối tác (relationship_status).
    * Hoàn toàn độc lập với verification_status và không tự động nhảy trạng thái.
    */
   async updateCompanyRelationship(
@@ -2229,7 +2333,7 @@ export class CompanyService {
         },
       });
 
-      // 4. Ghi nhận nhật ký kiểm toán (Module 15 - activity_logs)
+      // 4. Ghi nhận nhật ký kiểm toán vào bảng activity_logs
       await tx.activityLog.create({
         data: {
           actorUserId,
@@ -2260,14 +2364,13 @@ export class CompanyService {
   }
 
   /**
-   * Career Center xem màn hình tổng hợp Company 360° (Phần 1 — Dữ liệu thật Mod 04 & 05):
+   * Career Center xem màn hình tổng hợp Company 360°:
    * - Truy vấn toàn bộ hồ sơ doanh nghiệp, logo, danh bạ liên hệ và lịch sử thẩm định
-   *   trong 01 lần gọi Prisma duy nhất để tránh triệt để lỗi N+1 query.
-   * - Chuẩn hóa cấu trúc khung response kèm section status cho các module sẽ tích hợp
-   *   ở cuối Sprint 3 (Mod 06), Sprint 4 (Mod 08–10) và Sprint 5 (Mod 11).
+   *   trong 01 lần gọi Prisma duy nhất để tránh lỗi N+1 query.
+   * - Chuẩn hóa cấu trúc khung response kèm section status cho các phân hệ liên quan.
    */
   async getCompany360ForCareerCenter(companyId: string) {
-    // 1. Truy vấn tập trung toàn bộ dữ liệu thuộc quyền sở hữu của Mod 04 & Mod 05
+    // 1. Truy vấn tập trung toàn bộ dữ liệu hồ sơ, danh bạ và lịch sử thẩm định
     const company = await this.prisma.company.findUnique({
       where: { id: companyId },
       select: {
@@ -2334,7 +2437,7 @@ export class CompanyService {
     // 2. Sinh Presigned URL tạm thời cho logo (không để lộ storageKey nội bộ)
     const logoUrl = await this.resolveLogoUrl(company.logoFile?.storageKey);
 
-    // 3. Tổng hợp Khối 2: Thẩm định pháp nhân (Module 04)
+    // 3. Tổng hợp Khối 2: Thẩm định pháp nhân
     const latestRequest = company.verificationRequests[0] ?? null;
     const hasPendingRequest = company.verificationRequests.some(
       (req) => req.status === VerificationRequestStatus.PENDING,
@@ -2356,7 +2459,7 @@ export class CompanyService {
       (req) => req.status === VerificationRequestStatus.PENDING,
     ).length;
 
-    // 4. Tổng hợp Khối 3: Danh bạ người liên hệ (Module 05)
+    // 4. Tổng hợp Khối 3: Danh bạ người liên hệ
     const mappedContacts = company.contacts.map((contact) =>
       this.mapCompanyContactResponse(contact),
     );
@@ -2364,9 +2467,11 @@ export class CompanyService {
     const primaryContact =
       activeContacts.find((c) => c.isPrimary) ?? activeContacts[0] ?? null;
     const inactiveCount = mappedContacts.length - activeContacts.length;
-    const accountLinkedCount = activeContacts.filter((c) => c.hasAccount).length;
+    const accountLinkedCount = activeContacts.filter(
+      (c) => c.hasAccount,
+    ).length;
 
-    // 5. Chuẩn hóa bản đồ trạng thái từng section phục vụ UI & Aggregator Sprint 6
+    // 5. Chuẩn hóa bản đồ trạng thái từng phân vùng phục vụ giao diện Company 360°
     const sectionsStatus: Record<string, Company360SectionStatus> = {
       companySummary: 'READY',
       verification: 'READY',
@@ -2382,7 +2487,7 @@ export class CompanyService {
       generatedAt: new Date().toISOString(),
       sectionsStatus,
 
-      // Khối 1 (Module 05): Thông tin hồ sơ doanh nghiệp
+      // Khối 1: Thông tin hồ sơ doanh nghiệp
       companySummary: {
         status: 'READY' as const,
         ownerModule: 'MODULE_05_COMPANY_CRM',
@@ -2405,7 +2510,7 @@ export class CompanyService {
         },
       },
 
-      // Khối 2 (Module 04): Trạng thái & lịch sử thẩm định pháp nhân
+      // Khối 2: Trạng thái & lịch sử thẩm định pháp nhân
       verification: {
         status: 'READY' as const,
         ownerModule: 'MODULE_04_COMPANY_VERIFICATION',
@@ -2418,14 +2523,14 @@ export class CompanyService {
             company.verificationStatus === CompanyVerificationStatus.APPROVED,
           latestRequest: latestRequest
             ? {
-              requestId: latestRequest.id,
-              status: latestRequest.status,
-              reason: latestRequest.reason,
-              submittedAt: latestRequest.createdAt,
-              reviewedAt: latestRequest.reviewedAt,
-              submitter: latestRequest.submitter,
-              reviewer: latestRequest.reviewer,
-            }
+                requestId: latestRequest.id,
+                status: latestRequest.status,
+                reason: latestRequest.reason,
+                submittedAt: latestRequest.createdAt,
+                reviewedAt: latestRequest.reviewedAt,
+                submitter: latestRequest.submitter,
+                reviewer: latestRequest.reviewer,
+              }
             : null,
           submissionStats: {
             totalSubmissions: company.verificationRequests.length,
@@ -2445,7 +2550,7 @@ export class CompanyService {
         },
       },
 
-      // Khối 3 (Module 05): Danh bạ người liên hệ
+      // Khối 3: Danh bạ người liên hệ
       contacts: {
         status: 'READY' as const,
         ownerModule: 'MODULE_05_COMPANY_CRM',
@@ -2462,7 +2567,7 @@ export class CompanyService {
         },
       },
 
-      // Khối 4 (Module 05): Trạng thái quan hệ hợp tác đối tác
+      // Khối 4: Trạng thái quan hệ hợp tác đối tác
       relationship: {
         status: 'READY' as const,
         ownerModule: 'MODULE_05_COMPANY_CRM',
@@ -2476,7 +2581,7 @@ export class CompanyService {
         },
       },
 
-      // Khung chờ tích hợp Khối 5 (Module 06 — Cuối Sprint 3)
+      // Khung chờ tích hợp Khối 5: Quản lý tin tuyển dụng
       jobs: {
         status: 'NOT_IMPLEMENTED' as const,
         ownerModule: 'MODULE_06_JOB_MANAGEMENT',
@@ -2485,7 +2590,7 @@ export class CompanyService {
         data: null,
       },
 
-      // Khung chờ tích hợp Khối 6 (Module 08–10 — Sprint 4)
+      // Khung chờ tích hợp Khối 6: Phễu ứng tuyển & Phỏng vấn
       recruitment: {
         status: 'NOT_IMPLEMENTED' as const,
         ownerModule: 'MODULE_08_09_10_RECRUITMENT',
@@ -2494,7 +2599,7 @@ export class CompanyService {
         data: null,
       },
 
-      // Khung chờ tích hợp Khối 7 (Module 11 — Sprint 5)
+      // Khung chờ tích hợp Khối 7: Nhật ký tương tác & Nhắc việc CRM
       crmEngagement: {
         status: 'NOT_IMPLEMENTED' as const,
         ownerModule: 'MODULE_11_CRM_INTERACTION',
@@ -2503,6 +2608,180 @@ export class CompanyService {
         data: null,
       },
     };
+  }
+
+  /**
+   * System Admin chuyển giao quyền sở hữu tài khoản doanh nghiệp cho nhân sự đại diện mới
+   * khi nhân sự cũ nghỉ việc / không bàn giao mật khẩu, bảo toàn toàn bộ lịch sử và trạng thái công ty.
+   */
+  async transferCompanyOwnership(
+    context: TransferCompanyOwnershipContext,
+    dto: TransferCompanyOwnershipDto,
+  ) {
+    const { companyId, actorUserId, ipAddress } = context;
+    const normalizedNewEmail = dto.newOwnerEmail.trim().toLowerCase();
+    const shouldLockPreviousUsers = dto.lockPreviousUsers ?? true;
+
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Khóa bản ghi doanh nghiệp mức dòng (FOR UPDATE) để ngăn xung đột đồng thời
+      const lockedCompanies = await tx.$queryRaw<
+        Array<{
+          id: string;
+          name: string;
+          tax_code: string | null;
+          verification_status: CompanyVerificationStatus;
+          relationship_status: CompanyRelationshipStatus;
+        }>
+      >`
+        SELECT id, name, tax_code, verification_status, relationship_status
+        FROM public.companies
+        WHERE id = ${companyId}::uuid
+        FOR UPDATE
+      `;
+
+      if (!lockedCompanies || lockedCompanies.length === 0) {
+        throw new NotFoundException(
+          `Không tìm thấy doanh nghiệp với mã định danh ${companyId}.`,
+        );
+      }
+
+      const company = lockedCompanies[0];
+
+      // 2. Lấy danh sách các liên hệ đang gắn tài khoản đăng nhập của doanh nghiệp
+      const previousAccountContacts = await tx.companyContact.findMany({
+        where: {
+          companyId: company.id,
+          userId: { not: null },
+        },
+        select: {
+          id: true,
+          userId: true,
+          fullName: true,
+          email: true,
+          isPrimary: true,
+          isActive: true,
+        },
+      });
+
+      const previousUserIds = Array.from(
+        new Set(
+          previousAccountContacts
+            .map((c) => c.userId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      );
+
+      // 3. Tạo tài khoản User mới với vai trò EMPLOYER (bắt buộc đổi mật khẩu khi đăng nhập lần đầu)
+      const createdUser =
+        await this.authService.createUserWithRoleInTransaction(tx, {
+          email: normalizedNewEmail,
+          password: dto.temporaryPassword,
+          roleCode: 'EMPLOYER',
+          mustChangePassword: true,
+        });
+
+      // 4. Khóa tài khoản đăng nhập cũ để thu hồi quyền truy cập ngay lập tức
+      if (shouldLockPreviousUsers && previousUserIds.length > 0) {
+        await tx.user.updateMany({
+          where: {
+            id: { in: previousUserIds },
+          },
+          data: {
+            status: UserStatus.LOCKED,
+          },
+        });
+      }
+
+      // 5. Hạ cờ Primary của toàn bộ danh bạ cũ và vô hiệu hóa mềm các liên hệ gắn tài khoản cũ
+      await tx.companyContact.updateMany({
+        where: {
+          companyId: company.id,
+          isPrimary: true,
+        },
+        data: {
+          isPrimary: false,
+        },
+      });
+
+      if (previousAccountContacts.length > 0) {
+        await tx.companyContact.updateMany({
+          where: {
+            id: { in: previousAccountContacts.map((c) => c.id) },
+          },
+          data: {
+            isActive: false,
+            isPrimary: false,
+          },
+        });
+      }
+
+      // 6. Tạo bản ghi Primary Contact mới liên kết với tài khoản EMPLOYER mới
+      const newOwnerContact = await tx.companyContact.create({
+        data: {
+          companyId: company.id,
+          userId: createdUser.id,
+          fullName: dto.fullName.trim(),
+          email: normalizedNewEmail,
+          phone: dto.phone ?? null,
+          position: dto.position ?? null,
+          isPrimary: true,
+          isActive: true,
+        },
+        select: COMPANY_CONTACT_SELECT,
+      });
+
+      // 7. Ghi nhận nhật ký kiểm toán chi tiết thao tác chuyển giao quyền sở hữu
+      await tx.activityLog.create({
+        data: {
+          actorUserId,
+          action: 'TRANSFER_COMPANY_OWNERSHIP',
+          resourceType: 'COMPANY',
+          resourceId: company.id,
+          oldValues: {
+            previousAccountContacts: previousAccountContacts.map((c) => ({
+              contactId: c.id,
+              userId: c.userId,
+              fullName: c.fullName,
+              email: c.email,
+              wasPrimary: c.isPrimary,
+              wasActive: c.isActive,
+            })),
+            lockedPreviousUserIds: shouldLockPreviousUsers
+              ? previousUserIds
+              : [],
+          },
+          newValues: {
+            newOwnerUserId: createdUser.id,
+            newOwnerEmail: createdUser.email,
+            newOwnerContactId: newOwnerContact.id,
+            newOwnerFullName: newOwnerContact.fullName,
+            mustChangePassword: true,
+            reason: dto.reason.trim(),
+          },
+          ipAddress: ipAddress ? ipAddress.slice(0, 45) : null,
+        },
+      });
+
+      return {
+        company: {
+          id: company.id,
+          name: company.name,
+          taxCode: company.tax_code,
+          verificationStatus: company.verification_status,
+          relationshipStatus: company.relationship_status,
+        },
+        newOwnerUser: {
+          id: createdUser.id,
+          email: createdUser.email,
+          status: createdUser.status,
+          mustChangePassword: createdUser.mustChangePassword,
+          roles: createdUser.roles,
+        },
+        newOwnerContact: this.mapCompanyContactResponse(newOwnerContact),
+        lockedPreviousUserIds: shouldLockPreviousUsers ? previousUserIds : [],
+        deactivatedPreviousContactIds: previousAccountContacts.map((c) => c.id),
+      };
+    });
   }
 
   // =====================================================================
@@ -2583,7 +2862,7 @@ export class CompanyService {
 
   /**
    * Kiểm tra hồ sơ có được phép chỉnh sửa hay không.
-   * - Cho phép chỉnh sửa khi PENDING (chưa có request PENDING), REJECT hoặc APPORVED.
+   * - Cho phép chỉnh sửa khi PENDING (chưa có request PENDING), REJECTED hoặc APPROVED.
    * - Chặn chỉnh sửa khi SUSPENDED hoặc PENDING đang có yêu cầu chờ Career Center thẩm định.
    */
   private async ensureCompanyProfileEditable(
@@ -2687,41 +2966,42 @@ export class CompanyService {
           : {}),
       ...(search
         ? {
-          OR: [
-            { fullName: { contains: search, mode: 'insensitive' } },
-            { email: { contains: search, mode: 'insensitive' } },
-            { phone: { contains: search, mode: 'insensitive' } },
-            { position: { contains: search, mode: 'insensitive' } },
-          ],
-        }
+            OR: [
+              { fullName: { contains: search, mode: 'insensitive' } },
+              { email: { contains: search, mode: 'insensitive' } },
+              { phone: { contains: search, mode: 'insensitive' } },
+              { position: { contains: search, mode: 'insensitive' } },
+            ],
+          }
         : {}),
     };
 
-    const [total, records, activePrimaryContact] = await this.prisma.$transaction([
-      this.prisma.companyContact.count({ where }),
-      this.prisma.companyContact.findMany({
-        where,
-        orderBy: [
-          { isPrimary: 'desc' },
-          { isActive: 'desc' },
-          { createdAt: 'asc' },
-          { id: 'asc' },
-        ],
-        skip: (page - 1) * limit,
-        take: limit,
-        select: COMPANY_CONTACT_SELECT,
-      }),
-      this.prisma.companyContact.findFirst({
-        where: {
-          companyId,
-          isActive: true,
-          isPrimary: true,
-        },
-        select: {
-          id: true,
-        },
-      }),
-    ]);
+    const [total, records, activePrimaryContact] =
+      await this.prisma.$transaction([
+        this.prisma.companyContact.count({ where }),
+        this.prisma.companyContact.findMany({
+          where,
+          orderBy: [
+            { isPrimary: 'desc' },
+            { isActive: 'desc' },
+            { createdAt: 'asc' },
+            { id: 'asc' },
+          ],
+          skip: (page - 1) * limit,
+          take: limit,
+          select: COMPANY_CONTACT_SELECT,
+        }),
+        this.prisma.companyContact.findFirst({
+          where: {
+            companyId,
+            isActive: true,
+            isPrimary: true,
+          },
+          select: {
+            id: true,
+          },
+        }),
+      ]);
 
     return {
       items: records.map((item) => this.mapCompanyContactResponse(item)),
@@ -2733,6 +3013,60 @@ export class CompanyService {
         totalPages: Math.ceil(total / limit),
       },
     };
+  }
+
+  /**
+   * Che mờ một phần địa chỉ email để bảo vệ quyền riêng tư khi hướng dẫn liên hệ trùng mã số thuế.
+   * Ví dụ: "hr.companya@techagu.vn" -> "hr***@techagu.vn"
+   */
+  private maskEmailAddress(email: string): string {
+    const [localPart, domain] = email.split('@');
+    if (!localPart || !domain) return '***';
+    const visiblePrefix =
+      localPart.length <= 2 ? localPart.slice(0, 1) : localPart.slice(0, 2);
+    return `${visiblePrefix}***@${domain}`;
+  }
+
+  /**
+   * Kiểm tra trùng lặp Mã số thuế và ném lỗi 409 (E02) kèm email che mờ của đầu mối quản lý hiện tại.
+   */
+  private async throwIfTaxCodeExists(
+    db: PrismaClientOrTx,
+    taxCode: string,
+    excludeCompanyId?: string,
+  ): Promise<void> {
+    const existingCompany = await db.company.findFirst({
+      where: {
+        taxCode,
+        ...(excludeCompanyId ? { id: { not: excludeCompanyId } } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        contacts: {
+          where: { isActive: true },
+          orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+          take: 1,
+          select: { email: true },
+        },
+      },
+    });
+
+    if (!existingCompany) return;
+
+    const rawContactEmail =
+      existingCompany.contacts[0]?.email || existingCompany.email;
+    const maskedContactEmail = this.maskEmailAddress(rawContactEmail);
+
+    throw new ConflictException({
+      message: `Mã số thuế ${taxCode} đã được đăng ký cho doanh nghiệp "${existingCompany.name}" (đầu mối quản lý: ${maskedContactEmail}). Vui lòng liên hệ đồng nghiệp này để sử dụng chung tài khoản hoặc liên hệ Trung tâm Hướng nghiệp AGU để được hỗ trợ chuyển giao quyền quản trị.`,
+      errorCode: 'E02',
+      details: {
+        existingCompanyName: existingCompany.name,
+        maskedContactEmail,
+      },
+    });
   }
 
   /**

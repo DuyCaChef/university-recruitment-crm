@@ -70,9 +70,10 @@ export const companyRegisterSchema = z
     taxCode: z
       .string()
       .trim()
+      .min(1, "Vui lòng nhập mã số thuế doanh nghiệp.")
       .max(50, "Mã số thuế không được vượt quá 50 ký tự.")
       .refine(
-        (val) => val === "" || VN_TAX_CODE_REGEX.test(val.replace(/\s+/g, "")),
+        (val) => VN_TAX_CODE_REGEX.test(val.replace(/\s+/g, "")),
         "Mã số thuế không hợp lệ (gồm 10 hoặc 13 chữ số, VD: 1600123456).",
       ),
     companyPhone: optionalPhoneField,

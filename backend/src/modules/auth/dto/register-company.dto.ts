@@ -29,7 +29,7 @@ export class RegisterCompanyDto {
     example: 'hr@techcorp.vn',
     description: 'Email đăng nhập của tài khoản đại diện doanh nghiệp',
   })
-  @Transform(({ value }) =>
+  @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim().toLowerCase() : value,
   )
   @IsEmail({}, { message: 'Email đăng nhập không đúng định dạng.' })
@@ -79,7 +79,7 @@ export class RegisterCompanyDto {
     example: 'contact@abc-tech.com',
     description: 'Email liên hệ chính thức của doanh nghiệp',
   })
-  @Transform(({ value }) =>
+  @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim().toLowerCase() : value,
   )
   @IsEmail({}, { message: 'Email doanh nghiệp không đúng định dạng.' })
@@ -89,18 +89,20 @@ export class RegisterCompanyDto {
   })
   companyEmail: string;
 
-  @ApiPropertyOptional({
+  @ApiProperty({
     example: '1601234567',
-    description: 'Mã số thuế doanh nghiệp (10 hoặc 13 chữ số, duy nhất nếu có)',
+    description: 'Mã số thuế doanh nghiệp (bắt buộc, 10 hoặc 13 chữ số, duy nhất)',
   })
-  @Transform(trimOrUndefined)
-  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.replace(/\s+/g, '').trim() : value,
+  )
   @IsString({ message: 'Mã số thuế phải là chuỗi ký tự.' })
+  @IsNotEmpty({ message: 'Mã số thuế doanh nghiệp không được để trống.' })
   @Matches(/^(?:\d{10}(?:-\d{3})?|\d{13})$/, {
     message: 'Mã số thuế không hợp lệ (gồm 10 hoặc 13 chữ số).',
   })
-  @MaxLength(50)
-  taxCode?: string;
+  @MaxLength(50, { message: 'Mã số thuế không được vượt quá 50 ký tự.' })
+  taxCode: string;
 
   @ApiPropertyOptional({
     example: '02963841123',
@@ -143,7 +145,9 @@ export class RegisterCompanyDto {
   @Transform(trimOrUndefined)
   @IsOptional()
   @IsString({ message: 'Mô tả doanh nghiệp phải là chuỗi ký tự.' })
-  @MaxLength(1000, { message: 'Mô tả doanh nghiệp không được vượt quá 1000 ký tự.' })
+  @MaxLength(1000, {
+    message: 'Mô tả doanh nghiệp không được vượt quá 1000 ký tự.',
+  })
   description?: string;
 
   // =========================================================================
