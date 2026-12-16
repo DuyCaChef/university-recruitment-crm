@@ -9,7 +9,7 @@ import {
   UserCheck,
   XCircle,
 } from "lucide-react";
-import { Badge, Button } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { cn } from "@/shared/lib/cn";
 import { formatDateTime } from "@/shared/lib/formatDate";
 import type { VerificationQueueItem, VerificationRequestStatus } from "../types";
@@ -47,8 +47,22 @@ export function CompanyLogoThumbnail({
   );
 }
 
+const REQUEST_STATUS_TEXT_CLASS: Record<VerificationRequestStatus, string> = {
+  PENDING: "text-warning-ink",
+  APPROVED: "text-success-ink",
+  REJECTED: "text-danger-ink",
+};
+
+const REQUEST_STATUS_ICON: Record<VerificationRequestStatus, ReactElement> = {
+  PENDING: <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+  APPROVED: (
+    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+  ),
+  REJECTED: <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
+};
+
 /**
- * Nhãn trạng thái yêu cầu xét duyệt kèm chấm màu tinh tế (dùng chung cho bảng & thẻ mobile).
+ * Nhãn trạng thái yêu cầu xét duyệt kèm icon tương ứng (dùng chung cho bảng & thẻ mobile).
  */
 export function RequestStatusPill({
   status,
@@ -58,18 +72,15 @@ export function RequestStatusPill({
   const meta = REQUEST_STATUS_META[status];
 
   return (
-    <Badge
-      variant={meta.variant}
-      className="whitespace-nowrap px-2.5 py-0.5 font-medium normal-case tracking-normal"
-      icon={
-        <span
-          aria-hidden="true"
-          className={cn("h-1.5 w-1.5 shrink-0 rounded-pill", meta.dotClass)}
-        />
-      }
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 whitespace-nowrap text-small font-semibold",
+        REQUEST_STATUS_TEXT_CLASS[status],
+      )}
     >
-      {meta.label}
-    </Badge>
+      {REQUEST_STATUS_ICON[status]}
+      <span>{meta.label}</span>
+    </span>
   );
 }
 

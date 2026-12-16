@@ -368,7 +368,8 @@ Mọi component nằm trong `src/components/ui/` và chỉ dùng token của m�
 - Select dùng component riêng (không dùng `<select>` gốc của trình duyệt) để đồng bộ màu và bo góc.
 
 ### 6.3 Badge và Chip
-- Badge trạng thái: `radius-pill`, `caption`, nền semantic nhạt, chữ đậm. Có icon nhỏ kèm chữ.
+- Badge trạng thái (Header, Card, Banner tổng hợp): `radius-pill`, `caption`, nền semantic nhạt, chữ đậm. Có icon nhỏ kèm chữ.
+- Nhãn trạng thái trong cột bảng & thẻ danh sách (Inline Status Indicator): **không dùng nền và viền bao quanh**, chỉ hiển thị **icon ngữ nghĩa tương ứng** (kích thước `14px`, `aria-hidden="true"`) + **chữ đậm** (`small` / `font-semibold`) mang màu semantic (`success-ink`, `warning-ink`, `danger-ink`, `info-ink`, `clay-ink`, `neutral-ink`), không dùng dấu chấm tròn chung chung để tránh rối mắt khi bảng có nhiều cột trạng thái.
 - Chip lọc: viền `line-strong`, `radius-pill`, khi chọn nền `brand-600`, chữ trắng.
 
 ### 6.4 Card
@@ -379,6 +380,7 @@ Mọi component nằm trong `src/components/ui/` và chỉ dùng token của m�
 ### 6.5 Table
 - Tiêu đề cột: `caption`, uppercase, nền `subtle`, sticky khi cuộn.
 - Hàng: chiều cao tối thiểu 52px, hover nền `brand-50`.
+- Cột trạng thái: áp dụng **Inline Status Indicator** (icon ngữ nghĩa + chữ màu semantic, không nền, không viền) theo mục 6.3 — tham chiếu chuẩn tại `CrmCompaniesPage.tsx` và `CompanyApprovalMobileCard.tsx` (`RequestStatusPill`).
 - Số và mã (MSSV, mã hash): dùng `mono`, căn phải với số.
 - Mobile: chuyển sang danh sách thẻ (xem mục 5.3).
 
@@ -696,5 +698,6 @@ Dải thông báo đầu trang dùng component `Banner` với các biến thể 
 
 | Phiên bản | Ngày | Nội dung |
 | :-- | :-- | :-- |
+| 2.1.0 | 16/12/2026 | Bổ sung quy chuẩn **Inline Status Indicator** cho cột trạng thái trong bảng và thẻ danh sách (icon ngữ nghĩa + chữ màu semantic, bỏ nền và viền bao quanh) tại mục 6.3 và 6.5. |
 | 2.0.0 | 18/11/2026 | Refactor toàn bộ frontend sang kiến trúc feature-based. Thêm `cva`, cập nhật Tailwind config với design tokens đầy đủ (tokens.css), gộp 3 layout thành AppLayout responsive 3 mốc, chốt Google SSO + JIT cho STUDENT, cập nhật mục 1/7.1/10.3/14. |
 | 1.0 | 17/11/2026 | Khởi tạo bản đề xuất: chủ đạo `#1D4E5F`, nhóm đất nung, font Be Vietnam Pro và JetBrains Mono, responsive 3 mốc, theme sáng và tối, quy ước React và Role-Based UI |
