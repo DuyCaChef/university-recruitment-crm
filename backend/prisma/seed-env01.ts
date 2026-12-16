@@ -155,7 +155,72 @@ async function main() {
   }
 
   // 4. EMPLOYER
-  await ensureUserWithRole('employer@company.vn', defaultHash, 'EMPLOYER', 'ACTIVE');
+  const employerUser = await ensureUserWithRole('employer@company.vn', defaultHash, 'EMPLOYER', 'ACTIVE');
+
+  // 4b. Hồ sơ doanh nghiệp + Primary Contact gắn với tài khoản EMPLOYER
+  // (resolveOwnedCompanyOrThrow yêu cầu company_contacts.user_id = user và is_active = true)
+  const employerTaxCode = '1601234567';
+  const company = await prisma.company.upsert({
+    where: { taxCode: employerTaxCode },
+    update: {},
+    create: {
+      name: 'Công ty TNHH Công nghệ AGU Demo',
+      taxCode: employerTaxCode,
+      email: 'employer@company.vn',
+      phone: '02963841123',
+      website: 'https://agu-demo.vn',
+      address: 'Số 18 Ung Văn Khiêm, P. Đông Xuyên, TP. Long Xuyên, An Giang',
+      industry: 'Công nghệ thông tin',
+      companySize: '51-200 nhân viên',
+      description: 'Doanh nghiệp mẫu phục vụ kiểm thử luồng Employer.',
+      // PENDING chưa gửi duyệt: cho phép chỉnh sửa hồ sơ và gửi xét duyệt
+      verificationStatus: 'PENDING',
+    },
+  });
+
+  const ownerContact = await prisma.companyContact.findUnique({
+    where: { userId: employerUser.id },
+  });
+  if (ownerContact) {
+    await prisma.companyContact.update({
+      where: { id: ownerContact.id },
+      data: { companyId: company.id, isActive: true },
+    });
+  } else {
+    const hasPrimary = await prisma.companyContact.findFirst({
+      where: { companyId: company.id, isActive: true, isPrimary: true },
+      select: { id: true },
+    });
+    await prisma.companyContact.create({
+      data: {
+        companyId: company.id,
+        userId: employerUser.id,
+        fullName: 'Nhà Tuyển Dụng',
+        email: 'employer@company.vn',
+        phone: '0912345678',
+        position: 'Trưởng phòng Nhân sự',
+        isPrimary: !hasPrimary,
+        isActive: true,
+      },
+    });
+  }
+
+  // Danh bạ mẫu để thử lọc/phân trang: 1 contact thường, 1 contact inactive (không có tài khoản)
+  const sampleContacts = [
+    { email: 'hr.recruiter@company.vn', fullName: 'Trần Thị Tuyển', position: 'Chuyên viên Tuyển dụng', isActive: true },
+    { email: 'old.hr@company.vn', fullName: 'Lê Văn Cũ', position: 'Nhân sự (đã nghỉ)', isActive: false },
+  ];
+  for (const sample of sampleContacts) {
+    const exists = await prisma.companyContact.findFirst({
+      where: { companyId: company.id, email: sample.email },
+      select: { id: true },
+    });
+    if (!exists) {
+      await prisma.companyContact.create({
+        data: { companyId: company.id, isPrimary: false, ...sample },
+      });
+    }
+  }
 
   // 5. CAREER_CENTER
   await ensureUserWithRole('careercenter@agu.edu.vn', defaultHash, 'CAREER_CENTER', 'ACTIVE');

@@ -97,6 +97,41 @@ export const RELATIONSHIP_STATUS_LABELS: Record<
   INACTIVE: "Tạm ngừng hợp tác",
 };
 
+export const RELATIONSHIP_STATUS_META: Record<
+  CompanyRelationshipStatus,
+  {
+    label: string;
+    variant: NonNullable<BadgeProps["variant"]>;
+    dotClass: string;
+  }
+> = {
+  NEW: {
+    label: "Đối tác mới",
+    variant: "info",
+    dotClass: "bg-info-ink",
+  },
+  POTENTIAL: {
+    label: "Tiềm năng",
+    variant: "warning",
+    dotClass: "bg-warning-ink",
+  },
+  ACTIVE_PARTNER: {
+    label: "Đang hợp tác",
+    variant: "success",
+    dotClass: "bg-success-ink",
+  },
+  STRATEGIC: {
+    label: "Đối tác chiến lược",
+    variant: "clay",
+    dotClass: "bg-clay-600",
+  },
+  INACTIVE: {
+    label: "Tạm ngừng hợp tác",
+    variant: "neutral",
+    dotClass: "bg-neutral-ink",
+  },
+};
+
 const FREE_EMAIL_DOMAINS = new Set([
   "gmail.com",
   "googlemail.com",

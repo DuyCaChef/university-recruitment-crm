@@ -1,9 +1,10 @@
 import { useRef, useState, type ChangeEvent, type ReactElement } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { isAxiosError } from "axios";
 import {
   AlertCircle,
+  BadgeCheck,
   Ban,
   Building2,
   Camera,
@@ -15,6 +16,8 @@ import {
   RefreshCw,
   Save,
   Send,
+  ShieldCheck,
+  Users,
 } from "lucide-react";
 import {
   Alert,
@@ -28,6 +31,8 @@ import { ERROR_MESSAGES } from "@/shared/constants/errors";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import { cn } from "@/shared/lib/cn";
 import { formatDateTime } from "@/shared/lib/formatDate";
+import { CompanyContactsPanel } from "../components/CompanyContactsPanel";
+import { CompanySizeField } from "../components/CompanySizeField";
 import {
   useMyCompany,
   useSubmitCompanyVerification,
@@ -36,7 +41,6 @@ import {
 } from "../hooks/useCompanyQueries";
 import {
   ALLOWED_COMPANY_LOGO_TYPES,
-  COMPANY_SIZE_OPTIONS,
   companyProfileSchema,
   MAX_COMPANY_LOGO_BYTES,
   type CompanyProfileFormValues,
@@ -44,14 +48,31 @@ import {
 import type { DerivedVerificationDisplayState, MyCompanyProfile } from "../types";
 import {
   DERIVED_VERIFICATION_UI,
-  RELATIONSHIP_STATUS_LABELS,
+  RELATIONSHIP_STATUS_META,
   REQUEST_STATUS_META,
 } from "../utils/verificationDisplay";
+
+function renderBadgeStateIcon(
+  state: DerivedVerificationDisplayState,
+): ReactElement {
+  switch (state) {
+    case "APPROVED":
+      return <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+    case "REJECTED":
+      return <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+    case "SUSPENDED":
+      return <Ban className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+    case "NOT_SUBMITTED":
+    case "PENDING_REVIEW":
+    default:
+      return <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+  }
+}
 
 function renderStateIcon(state: DerivedVerificationDisplayState): ReactElement {
   switch (state) {
     case "APPROVED":
-      return <CheckCircle2 className="h-6 w-6" aria-hidden="true" />;
+      return <BadgeCheck className="h-6 w-6" aria-hidden="true" />;
     case "REJECTED":
       return <AlertCircle className="h-6 w-6" aria-hidden="true" />;
     case "SUSPENDED":
@@ -80,6 +101,7 @@ function EmployerProfileContent({
   const [notice, setNotice] = useState<string | null>(null);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"profile" | "contacts">("profile");
 
   const updateMutation = useUpdateMyCompany();
   const uploadLogoMutation = useUploadCompanyLogo();
@@ -111,6 +133,12 @@ function EmployerProfileContent({
     useWatch({ control, name: "description" }) ?? "";
 
   const stateUi = DERIVED_VERIFICATION_UI[company.displayVerificationState];
+  const relationshipMeta = RELATIONSHIP_STATUS_META[company.relationshipStatus];
+  const isApproved = company.displayVerificationState === "APPROVED";
+  const latestRequest = company.verificationRequests[0] ?? null;
+  const approvedAt =
+    company.verificationRequests.find((req) => req.status === "APPROVED")
+      ?.reviewedAt ?? null;
   const isEditable = company.canEditProfile;
   const isResubmit = company.displayVerificationState === "REJECTED";
   const isAnyMutationPending =
@@ -236,7 +264,11 @@ function EmployerProfileContent({
       {/* Header trang & Huy hiệu trạng thái dẫn xuất */}
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
-          <h1 className="text-h1 text-ink">
+          <span className="inline-flex items-center gap-1.5 rounded-pill border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-caption font-semibold text-brand-700">
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Hồ sơ đối tác doanh nghiệp</span>
+          </span>
+          <h1 className="mt-2 text-h1 text-ink">
             Hồ sơ Doanh nghiệp &amp; Xác thực
           </h1>
           <p className="mt-1 text-small text-ink-2">
@@ -245,12 +277,28 @@ function EmployerProfileContent({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={stateUi.badgeVariant} className="px-3 py-1">
+        <div className="flex flex-wrap items-center gap-2 md:pt-1">
+          <Badge
+            variant={stateUi.badgeVariant}
+            className="px-3 py-1 shadow-sm"
+            icon={renderBadgeStateIcon(company.displayVerificationState)}
+          >
             {company.displayVerificationLabel || stateUi.badgeLabel}
           </Badge>
-          <Badge variant="neutral" className="px-3 py-1">
-            CRM: {RELATIONSHIP_STATUS_LABELS[company.relationshipStatus]}
+          <Badge
+            variant={relationshipMeta.variant}
+            className="px-3 py-1 shadow-sm"
+            icon={
+              <span
+                className={cn(
+                  "h-2 w-2 shrink-0 rounded-full",
+                  relationshipMeta.dotClass,
+                )}
+                aria-hidden="true"
+              />
+            }
+          >
+            CRM: {relationshipMeta.label}
           </Badge>
         </div>
       </div>
@@ -267,380 +315,529 @@ function EmployerProfileContent({
         </Alert>
       )}
 
-      {/* Thẻ trạng thái xác thực & Hành động Submit / Resubmit */}
-      <section
-        aria-label="Trạng thái xét duyệt doanh nghiệp"
-        className="rounded-panel border border-line bg-surface p-5 shadow-sm md:p-6"
+      {/* Tab điều hướng: Hồ sơ & xác thực / Danh bạ liên hệ */}
+      <div
+        role="tablist"
+        aria-label="Phần hồ sơ doanh nghiệp"
+        className="flex gap-1.5 border-b border-line"
       >
-        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-          <div className="flex items-start gap-4">
-            <div
-              className={cn(
-                "flex h-12 w-12 shrink-0 items-center justify-center rounded-card border",
-                company.displayVerificationState === "APPROVED" &&
-                  "border-success-border bg-success-bg text-success-ink",
-                (company.displayVerificationState === "NOT_SUBMITTED" ||
-                  company.displayVerificationState === "PENDING_REVIEW") &&
-                  "border-warning-border bg-warning-bg text-warning-ink",
-                (company.displayVerificationState === "REJECTED" ||
-                  company.displayVerificationState === "SUSPENDED") &&
-                  "border-danger-border bg-danger-bg text-danger-ink",
-              )}
-            >
-              {renderStateIcon(company.displayVerificationState)}
-            </div>
-
-            <div className="space-y-1.5">
-              <h2 className="text-h3 font-bold text-ink">{stateUi.title}</h2>
-              <p className="max-w-2xl text-small leading-relaxed text-ink-2">
-                {stateUi.description}
-              </p>
-            </div>
-          </div>
-
-          {company.canSubmit && (
-            <div className="flex shrink-0 flex-col items-start gap-1.5 md:items-end">
-              <Button
-                type="button"
-                variant="primary"
-                size="md"
-                isLoading={submitVerificationMutation.isPending}
-                disabled={isDirty || isAnyMutationPending}
-                onClick={() => setConfirmSubmitOpen(true)}
-              >
-                <Send className="h-4 w-4" aria-hidden="true" />
-                <span>
-                  {isResubmit ? "Nộp lại hồ sơ" : "Gửi yêu cầu xét duyệt"}
-                </span>
-              </Button>
-              {isDirty && (
-                <span className="text-small font-medium text-warning-ink">
-                  Hãy lưu thay đổi hồ sơ trước khi gửi xét duyệt
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Khung lý do từ chối khi REJECTED */}
-        {company.displayVerificationState === "REJECTED" && (
-          <Alert
-            variant="danger"
-            title="Lý do từ chối từ Career Center AGU"
-            className="mt-4"
-          >
-            <p className="text-small font-medium leading-relaxed text-danger-ink">
-              {company.latestRejectionReason ??
-                "Career Center chưa ghi chú chi tiết. Vui lòng kiểm tra lại thông tin pháp nhân và nộp lại hồ sơ."}
-            </p>
-          </Alert>
-        )}
-
-        {/* Thông báo khóa chỉnh sửa khi canEditProfile === false */}
-        {!isEditable && (
-          <div className="mt-4 flex items-center gap-2.5 rounded-card border border-line bg-subtle px-4 py-3 text-small text-ink-2">
-            <Lock className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
-            <span>
-              {company.displayVerificationState === "PENDING_REVIEW"
-                ? "Các trường thông tin và chức năng thay đổi logo đang được khóa trong lúc Career Center thẩm định hồ sơ."
-                : company.displayVerificationState === "APPROVED"
-                  ? "Hồ sơ pháp nhân đã được xác minh (APPROVED), biểu mẫu tiền thẩm định được khóa để bảo toàn thông tin đã duyệt."
-                  : "Tài khoản đang tạm ngưng hoạt động (SUSPENDED), chức năng chỉnh sửa hồ sơ hiện đang bị khóa."}
-            </span>
-          </div>
-        )}
-      </section>
-
-      {/* Khối Logo & Form cập nhật hồ sơ doanh nghiệp */}
-      <div className="grid grid-cols-1 gap-6 desktop:grid-cols-3">
-        {/* Cột Logo doanh nghiệp */}
-        <section
-          aria-label="Logo doanh nghiệp"
-          className="rounded-panel border border-line bg-surface p-5 shadow-sm md:p-6"
-        >
-          <h2 className="text-h3 font-bold text-ink">Logo doanh nghiệp</h2>
-          <p className="mt-1 text-small text-ink-2">
-            Hiển thị trên hồ sơ đối tác và các tin tuyển dụng tại Cổng Việc làm
-            AGU. Hỗ trợ PNG, JPG, WEBP tối đa 5MB.
-          </p>
-
-          <div className="mt-5 flex flex-col items-center gap-4 rounded-card border border-dashed border-line-strong bg-subtle/60 p-6 text-center">
-            <input
-              ref={logoInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              disabled={!isEditable || uploadLogoMutation.isPending}
-              onChange={handleLogoFileChange}
-              className="sr-only"
-            />
-
-            <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-card border border-line bg-surface shadow-sm">
-              {company.logoUrl ? (
-                <img
-                  src={company.logoUrl}
-                  alt={`Logo ${company.name}`}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <span className="text-h2 font-bold text-brand-600">
-                  {companyInitial}
-                </span>
-              )}
-            </div>
-
-            <div className="space-y-1">
-              <p className="text-small font-semibold text-ink">
-                {company.logoUrl ? "Logo hiện tại" : "Chưa có logo đại diện"}
-              </p>
-              <p className="text-small text-ink-3">
-                Ảnh tỉ lệ vuông (VD: 512×512px) sẽ hiển thị sắc nét nhất
-              </p>
-            </div>
-
-            <Button
+        {(
+          [
+            {
+              key: "profile",
+              label: "Hồ sơ & Xác thực",
+              Icon: Building2,
+            },
+            {
+              key: "contacts",
+              label: "Danh bạ liên hệ",
+              Icon: Users,
+            },
+          ] as const
+        ).map(({ key, label, Icon }) => {
+          const isSelected = activeTab === key;
+          return (
+            <button
+              key={key}
               type="button"
-              variant="outline"
-              size="sm"
-              isLoading={uploadLogoMutation.isPending}
-              disabled={!isEditable || isAnyMutationPending}
-              onClick={() => logoInputRef.current?.click()}
+              role="tab"
+              aria-selected={isSelected}
+              onClick={() => setActiveTab(key)}
+              className={cn(
+                "-mb-px inline-flex items-center gap-2 rounded-t-button border-b-2 px-4 py-2.5 text-small font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                isSelected
+                  ? "border-brand-600 bg-brand-50/80 text-brand-700"
+                  : "border-transparent text-ink-2 hover:bg-subtle/60 hover:text-ink",
+              )}
             >
-              <Camera className="h-4 w-4" aria-hidden="true" />
-              <span>
-                {company.logoUrl ? "Thay đổi logo" : "Tải lên logo"}
-              </span>
-            </Button>
-          </div>
-        </section>
-
-        {/* Cột Form thông tin pháp nhân */}
-        <section
-          aria-label="Thông tin pháp nhân doanh nghiệp"
-          className="rounded-panel border border-line bg-surface p-5 shadow-sm md:p-6 desktop:col-span-2"
-        >
-          <div className="mb-5 flex items-center gap-2 border-b border-line pb-3">
-            <Building2 className="h-5 w-5 text-brand-600" aria-hidden="true" />
-            <div>
-              <h2 className="text-h3 font-bold text-ink">
-                Thông tin pháp nhân &amp; Liên hệ
-              </h2>
-              <p className="text-small text-ink-2">
-                Các trường có dấu (*) là thông tin bắt buộc để gửi xét duyệt
-              </p>
-            </div>
-          </div>
-
-          <form
-            onSubmit={handleSubmit(handleSaveProfile)}
-            noValidate
-            className="space-y-4"
-          >
-            <Input
-              id="company-name"
-              label="Tên pháp nhân doanh nghiệp *"
-              placeholder="VD: Công ty Cổ phần Công nghệ ABC An Giang"
-              disabled={!isEditable || isAnyMutationPending}
-              error={errors.name?.message}
-              {...register("name")}
-            />
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Input
-                id="company-email"
-                type="email"
-                label="Email doanh nghiệp *"
-                placeholder="VD: contact@doanhnghiep.vn"
-                disabled={!isEditable || isAnyMutationPending}
-                error={errors.email?.message}
-                {...register("email")}
+              <Icon
+                className={cn(
+                  "h-4 w-4 shrink-0",
+                  isSelected ? "text-brand-600" : "text-ink-3",
+                )}
+                aria-hidden="true"
               />
-
-              <Input
-                id="company-tax-code"
-                className="text-mono font-mono"
-                label="Mã số thuế"
-                placeholder="VD: 1601234567 hoặc 1601234567-001"
-                helperText="Không bắt buộc; nếu nhập gồm 10 hoặc 13 chữ số và duy nhất."
-                disabled={!isEditable || isAnyMutationPending}
-                error={errors.taxCode?.message}
-                {...register("taxCode")}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Input
-                id="company-phone"
-                type="tel"
-                label="Số điện thoại tổng đài"
-                placeholder="VD: 02963841123"
-                disabled={!isEditable || isAnyMutationPending}
-                error={errors.phone?.message}
-                {...register("phone")}
-              />
-
-              <Input
-                id="company-website"
-                type="url"
-                label="Website"
-                placeholder="VD: https://doanhnghiep.vn"
-                disabled={!isEditable || isAnyMutationPending}
-                error={errors.website?.message}
-                {...register("website")}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Input
-                id="company-industry"
-                label="Lĩnh vực hoạt động"
-                placeholder="VD: Công nghệ thông tin, Nông nghiệp công nghệ cao..."
-                disabled={!isEditable || isAnyMutationPending}
-                error={errors.industry?.message}
-                {...register("industry")}
-              />
-
-              <div className="flex flex-col gap-1.5">
-                <Input
-                  id="company-size"
-                  label="Quy mô nhân sự"
-                  placeholder="VD: 51-200 nhân viên"
-                  list="agu-company-size-presets"
-                  disabled={!isEditable || isAnyMutationPending}
-                  error={errors.companySize?.message}
-                  {...register("companySize")}
-                />
-                <datalist id="agu-company-size-presets">
-                  {COMPANY_SIZE_OPTIONS.map((option) => (
-                    <option key={option} value={option} />
-                  ))}
-                </datalist>
-              </div>
-            </div>
-
-            <Input
-              id="company-address"
-              label="Địa chỉ trụ sở / Chi nhánh"
-              placeholder="VD: Số 18 Ung Văn Khiêm, P. Đông Xuyên, TP. Long Xuyên, An Giang"
-              disabled={!isEditable || isAnyMutationPending}
-              error={errors.address?.message}
-              {...register("address")}
-            />
-
-            <div className="space-y-1">
-              <Textarea
-                id="company-description"
-                label="Giới thiệu doanh nghiệp"
-                placeholder="Mô tả về lĩnh vực, văn hóa làm việc và nhu cầu tuyển dụng sinh viên AGU..."
-                rows={4}
-                disabled={!isEditable || isAnyMutationPending}
-                error={errors.description?.message}
-                {...register("description")}
-              />
-              <div className="flex justify-end text-caption text-ink-3 tabular-nums">
-                {watchedDescription.length}/1000 ký tự
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-4">
-              <Button
-                type="submit"
-                variant="primary"
-                size="md"
-                isLoading={updateMutation.isPending}
-                disabled={!isEditable || !isDirty || isAnyMutationPending}
-              >
-                <Save className="h-4 w-4" aria-hidden="true" />
-                <span>Lưu thay đổi</span>
-              </Button>
-            </div>
-          </form>
-        </section>
+              <span>{label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Lịch sử các lần gửi yêu cầu xét duyệt */}
-      <section
-        aria-label="Lịch sử xét duyệt doanh nghiệp"
-        className="rounded-panel border border-line bg-surface p-5 shadow-sm md:p-6"
-      >
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <History className="h-5 w-5 text-brand-600" aria-hidden="true" />
-            <h2 className="text-h3 font-bold text-ink">
-              Lịch sử gửi yêu cầu xét duyệt
-            </h2>
-          </div>
-          <span className="text-caption font-medium text-ink-3 tabular-nums">
-            Tổng số lần gửi: {company.verificationRequests.length}
-          </span>
-        </div>
+      {activeTab === "contacts" ? (
+        <CompanyContactsPanel
+          canManage={company.verificationStatus !== "SUSPENDED"}
+        />
+      ) : (
+        <>
+          {/* Thẻ trạng thái xác thực & Hành động Submit / Resubmit (Trust Seal Banner) */}
+          <section
+            aria-label="Trạng thái xét duyệt doanh nghiệp"
+            className={cn(
+              "relative overflow-hidden rounded-panel border p-5 shadow-sm transition-colors md:p-6",
+              isApproved
+                ? "agu-signature-hero border-brand-700/20 text-white shadow-md"
+                : company.displayVerificationState === "NOT_SUBMITTED" ||
+                  company.displayVerificationState === "PENDING_REVIEW"
+                  ? "border-warning-border bg-warning-bg/75"
+                  : "border-danger-border bg-danger-bg/75",
+            )}
+          >
+            <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+              <div className="flex items-start gap-4">
+                <div
+                  className={cn(
+                    "flex h-12 w-12 shrink-0 items-center justify-center rounded-card",
+                    isApproved
+                      ? "bg-sand/15 text-sand"
+                      : company.displayVerificationState === "NOT_SUBMITTED" ||
+                        company.displayVerificationState === "PENDING_REVIEW"
+                        ? "border border-warning-border bg-surface text-warning-ink shadow-sm"
+                        : "border border-danger-border bg-surface text-danger-ink shadow-sm",
+                  )}
+                >
+                  {renderStateIcon(company.displayVerificationState)}
+                </div>
 
-        {company.verificationRequests.length === 0 ? (
-          <div className="rounded-card border border-line bg-subtle/60 p-6 text-center">
-            <FileCheck2
-              className="mx-auto h-8 w-8 text-ink-3"
-              aria-hidden="true"
-            />
-            <p className="mt-2 text-small font-semibold text-ink">
-              Chưa có yêu cầu xét duyệt nào được gửi
-            </p>
-            <p className="mt-1 text-small text-ink-2">
-              Hãy kiểm tra kỹ thông tin pháp nhân phía trên và bấm &ldquo;Gửi
-              yêu cầu xét duyệt&rdquo; để Career Center tiếp nhận hồ sơ.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-small">
-              <thead>
-                <tr className="border-b border-line text-caption uppercase text-ink-3">
-                  <th className="py-2.5 pr-4 font-semibold">Lần gửi</th>
-                  <th className="py-2.5 pr-4 font-semibold">Thời điểm gửi</th>
-                  <th className="py-2.5 pr-4 font-semibold">Trạng thái</th>
-                  <th className="py-2.5 pr-4 font-semibold">Đơn vị xử lý</th>
-                  <th className="py-2.5 pr-4 font-semibold">Thời điểm duyệt</th>
-                  <th className="py-2.5 font-semibold">Lý do / Ghi chú</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {company.verificationRequests.map((req, index) => {
-                  const attemptNumber =
-                    company.verificationRequests.length - index;
-                  const meta = REQUEST_STATUS_META[req.status];
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2
+                      className={cn(
+                        "text-h3 font-bold",
+                        isApproved ? "text-white" : "text-ink",
+                      )}
+                    >
+                      {stateUi.title}
+                    </h2>
+                    {stateUi.canRecruit && (
+                      <span className="inline-flex items-center gap-1 rounded-pill bg-sand/20 px-2.5 py-0.5 text-caption font-semibold text-sand">
+                        <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Đã mở khóa tuyển dụng</span>
+                      </span>
+                    )}
+                  </div>
+                  <p
+                    className={cn(
+                      "max-w-2xl text-small leading-relaxed",
+                      isApproved ? "text-white/85" : "text-ink-2",
+                    )}
+                  >
+                    {stateUi.description}
+                  </p>
+                </div>
+              </div>
 
-                  return (
-                    <tr key={req.id} className="align-top">
-                      <td className="py-3 pr-4 text-small font-semibold text-ink tabular-nums">
-                        #{attemptNumber}
-                      </td>
-                      <td className="py-3 pr-4 text-small text-ink-2 tabular-nums">
-                        {formatDateTime(req.createdAt)}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <Badge variant={meta.variant}>{meta.label}</Badge>
-                      </td>
-                      <td className="py-3 pr-4 text-small text-ink-2">
-                        {req.reviewedBy ?? "—"}
-                      </td>
-                      <td className="py-3 pr-4 text-small text-ink-2 tabular-nums">
-                        {req.reviewedAt ? formatDateTime(req.reviewedAt) : "—"}
-                      </td>
-                      <td className="py-3 text-small text-ink">
-                        {req.reason ? (
-                          <span className="text-danger-ink font-medium">
-                            {req.reason}
-                          </span>
-                        ) : (
-                          <span className="text-ink-3">—</span>
-                        )}
-                      </td>
+              {company.canSubmit ? (
+                <div className="flex shrink-0 flex-col items-start gap-1.5 md:items-end">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="md"
+                    isLoading={submitVerificationMutation.isPending}
+                    disabled={isDirty || isAnyMutationPending}
+                    onClick={() => setConfirmSubmitOpen(true)}
+                  >
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {isResubmit ? "Nộp lại hồ sơ" : "Gửi yêu cầu xét duyệt"}
+                    </span>
+                  </Button>
+                  {isDirty && (
+                    <span className="text-small font-medium text-warning-ink">
+                      Hãy lưu thay đổi hồ sơ trước khi gửi xét duyệt
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <div className="flex shrink-0 flex-col items-start gap-2 md:items-end">
+                  {(isApproved ? approvedAt : latestRequest?.createdAt) && (
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-pill border px-3 py-1 text-caption font-medium tabular-nums",
+                        isApproved
+                          ? "border-white/20 bg-white/10 text-white/90"
+                          : "border-line bg-surface/80 text-ink-2",
+                      )}
+                    >
+                      <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        {isApproved && approvedAt
+                          ? `Đã duyệt: ${formatDateTime(approvedAt)}`
+                          : `Gửi lúc: ${formatDateTime(latestRequest.createdAt)}`}
+                      </span>
+                    </span>
+                  )}
+                  {company.verificationRequests.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        document
+                          .getElementById("verification-history-section")
+                          ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                      }
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-button border px-3 py-1.5 text-caption font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                        isApproved
+                          ? "border-white/20 bg-white/10 text-white hover:bg-white/20"
+                          : "border-line-strong bg-surface text-ink hover:bg-subtle",
+                      )}
+                    >
+                      <History className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Xem lịch sử duyệt</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Khung lý do từ chối khi REJECTED */}
+            {company.displayVerificationState === "REJECTED" && (
+              <Alert
+                variant="danger"
+                title="Lý do từ chối từ Career Center AGU"
+                className="mt-4"
+              >
+                <p className="text-small font-medium leading-relaxed text-danger-ink">
+                  {company.latestRejectionReason ??
+                    "Career Center chưa ghi chú chi tiết. Vui lòng kiểm tra lại thông tin pháp nhân và nộp lại hồ sơ."}
+                </p>
+              </Alert>
+            )}
+
+            {/* Thông báo khóa chỉnh sửa khi canEditProfile === false */}
+            {!isEditable && (
+              <div
+                className={cn(
+                  "mt-4 flex items-center gap-2.5 rounded-card border px-4 py-2.5 text-small",
+                  isApproved
+                    ? "border-white/15 bg-white/10 text-white/90"
+                    : "border-line bg-surface/85 text-ink-2",
+                )}
+              >
+                <Lock
+                  className={cn(
+                    "h-4 w-4 shrink-0",
+                    isApproved ? "text-sand" : "text-ink-3",
+                  )}
+                  aria-hidden="true"
+                />
+                <span>
+                  {company.displayVerificationState === "PENDING_REVIEW"
+                    ? "Các trường thông tin và chức năng thay đổi logo đang được khóa trong lúc Career Center thẩm định hồ sơ."
+                    : company.displayVerificationState === "APPROVED"
+                      ? "Hồ sơ pháp nhân đã được xác minh (APPROVED), biểu mẫu tiền thẩm định được khóa để bảo toàn thông tin đã duyệt."
+                      : "Tài khoản đang tạm ngưng hoạt động (SUSPENDED), chức năng chỉnh sửa hồ sơ hiện đang bị khóa."}
+                </span>
+              </div>
+            )}
+          </section>
+
+          {/* Khối Logo & Form cập nhật hồ sơ doanh nghiệp */}
+          <div className="grid grid-cols-1 gap-6 desktop:grid-cols-3">
+            {/* Cột Logo doanh nghiệp */}
+            <section
+              aria-label="Logo doanh nghiệp"
+              className="rounded-panel border border-line bg-surface p-5 shadow-sm md:p-6"
+            >
+              <h2 className="text-h3 font-bold text-ink">Logo doanh nghiệp</h2>
+              <p className="mt-1 text-small text-ink-2">
+                Hiển thị trên hồ sơ đối tác và các tin tuyển dụng tại Cổng Việc làm
+                AGU. Hỗ trợ PNG, JPG, WEBP tối đa 5MB.
+              </p>
+
+              <div className="mt-5 flex flex-col items-center gap-4 rounded-card border border-dashed border-line-strong bg-subtle/60 p-6 text-center">
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={!isEditable || uploadLogoMutation.isPending}
+                  onChange={handleLogoFileChange}
+                  className="sr-only"
+                />
+
+                <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-card border border-line bg-surface shadow-sm">
+                  {company.logoUrl ? (
+                    <img
+                      src={company.logoUrl}
+                      alt={`Logo ${company.name}`}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-h2 font-bold text-brand-600">
+                      {companyInitial}
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <p className="text-small font-semibold text-ink">
+                    {company.logoUrl ? "Logo hiện tại" : "Chưa có logo đại diện"}
+                  </p>
+                  <p className="text-small text-ink-3">
+                    Ảnh tỉ lệ vuông (VD: 512×512px) sẽ hiển thị sắc nét nhất
+                  </p>
+                </div>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  isLoading={uploadLogoMutation.isPending}
+                  disabled={!isEditable || isAnyMutationPending}
+                  onClick={() => logoInputRef.current?.click()}
+                >
+                  <Camera className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {company.logoUrl ? "Thay đổi logo" : "Tải lên logo"}
+                  </span>
+                </Button>
+              </div>
+            </section>
+
+            {/* Cột Form thông tin pháp nhân */}
+            <section
+              aria-label="Thông tin pháp nhân doanh nghiệp"
+              className="rounded-panel border border-line bg-surface p-5 shadow-sm md:p-6 desktop:col-span-2"
+            >
+              <div className="mb-5 flex items-center gap-2 border-b border-line pb-3">
+                <Building2 className="h-5 w-5 text-brand-600" aria-hidden="true" />
+                <div>
+                  <h2 className="text-h3 font-bold text-ink">
+                    Thông tin pháp nhân &amp; Liên hệ
+                  </h2>
+                  <p className="text-small text-ink-2">
+                    Các trường có dấu (*) là thông tin bắt buộc để gửi xét duyệt
+                  </p>
+                </div>
+              </div>
+
+              <form
+                onSubmit={handleSubmit(handleSaveProfile)}
+                noValidate
+                className="space-y-4"
+              >
+                <Input
+                  id="company-name"
+                  label="Tên pháp nhân doanh nghiệp *"
+                  placeholder="VD: Công ty Cổ phần Công nghệ ABC An Giang"
+                  disabled={!isEditable || isAnyMutationPending}
+                  error={errors.name?.message}
+                  {...register("name")}
+                />
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <Input
+                    id="company-email"
+                    type="email"
+                    label="Email doanh nghiệp *"
+                    placeholder="VD: contact@doanhnghiep.vn"
+                    disabled={!isEditable || isAnyMutationPending}
+                    error={errors.email?.message}
+                    {...register("email")}
+                  />
+
+                  <Input
+                    id="company-tax-code"
+                    className="text-mono font-mono"
+                    label="Mã số thuế"
+                    placeholder="VD: 1601234567 hoặc 1601234567-001"
+                    helperText="Không bắt buộc; nếu nhập gồm 10 hoặc 13 chữ số và duy nhất."
+                    disabled={!isEditable || isAnyMutationPending}
+                    error={errors.taxCode?.message}
+                    {...register("taxCode")}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <Input
+                    id="company-phone"
+                    type="tel"
+                    label="Số điện thoại tổng đài"
+                    placeholder="VD: 02963841123"
+                    disabled={!isEditable || isAnyMutationPending}
+                    error={errors.phone?.message}
+                    {...register("phone")}
+                  />
+
+                  <Input
+                    id="company-website"
+                    type="url"
+                    label="Website"
+                    placeholder="VD: https://doanhnghiep.vn"
+                    disabled={!isEditable || isAnyMutationPending}
+                    error={errors.website?.message}
+                    {...register("website")}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <Input
+                    id="company-industry"
+                    label="Lĩnh vực hoạt động"
+                    placeholder="VD: Công nghệ thông tin, Nông nghiệp công nghệ cao..."
+                    disabled={!isEditable || isAnyMutationPending}
+                    error={errors.industry?.message}
+                    {...register("industry")}
+                  />
+
+                  <Controller
+                    name="companySize"
+                    control={control}
+                    render={({ field }) => (
+                      <CompanySizeField
+                        id="company-size"
+                        label="Quy mô nhân sự"
+                        placeholder="Chọn mức quy mô hoặc tự nhập..."
+                        value={field.value ?? ""}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        disabled={!isEditable || isAnyMutationPending}
+                        error={errors.companySize?.message}
+                      />
+                    )}
+                  />
+                </div>
+
+                <Input
+                  id="company-address"
+                  label="Địa chỉ trụ sở / Chi nhánh"
+                  placeholder="VD: Số 18 Ung Văn Khiêm, P. Đông Xuyên, TP. Long Xuyên, An Giang"
+                  disabled={!isEditable || isAnyMutationPending}
+                  error={errors.address?.message}
+                  {...register("address")}
+                />
+
+                <div className="space-y-1">
+                  <Textarea
+                    id="company-description"
+                    label="Giới thiệu doanh nghiệp"
+                    placeholder="Mô tả về lĩnh vực, văn hóa làm việc và nhu cầu tuyển dụng sinh viên AGU..."
+                    rows={4}
+                    disabled={!isEditable || isAnyMutationPending}
+                    error={errors.description?.message}
+                    {...register("description")}
+                  />
+                  <div className="flex justify-end text-caption text-ink-3 tabular-nums">
+                    {watchedDescription.length}/1000 ký tự
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-4">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="md"
+                    isLoading={updateMutation.isPending}
+                    disabled={!isEditable || !isDirty || isAnyMutationPending}
+                  >
+                    <Save className="h-4 w-4" aria-hidden="true" />
+                    <span>Lưu thay đổi</span>
+                  </Button>
+                </div>
+              </form>
+            </section>
+          </div>
+
+          {/* Lịch sử các lần gửi yêu cầu xét duyệt */}
+          <section
+            id="verification-history-section"
+            aria-label="Lịch sử xét duyệt doanh nghiệp"
+            className="rounded-panel border border-line bg-surface p-5 shadow-sm md:p-6"
+          >
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <History className="h-5 w-5 text-brand-600" aria-hidden="true" />
+                <h2 className="text-h3 font-bold text-ink">
+                  Lịch sử gửi yêu cầu xét duyệt
+                </h2>
+              </div>
+              <span className="text-caption font-medium text-ink-3 tabular-nums">
+                Tổng số lần gửi: {company.verificationRequests.length}
+              </span>
+            </div>
+
+            {company.verificationRequests.length === 0 ? (
+              <div className="rounded-card border border-line bg-subtle/60 p-6 text-center">
+                <FileCheck2
+                  className="mx-auto h-8 w-8 text-ink-3"
+                  aria-hidden="true"
+                />
+                <p className="mt-2 text-small font-semibold text-ink">
+                  Chưa có yêu cầu xét duyệt nào được gửi
+                </p>
+                <p className="mt-1 text-small text-ink-2">
+                  Hãy kiểm tra kỹ thông tin pháp nhân phía trên và bấm &ldquo;Gửi
+                  yêu cầu xét duyệt&rdquo; để Career Center tiếp nhận hồ sơ.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-small">
+                  <thead>
+                    <tr className="border-b border-line text-caption uppercase text-ink-3">
+                      <th className="py-2.5 pr-4 font-semibold">Lần gửi</th>
+                      <th className="py-2.5 pr-4 font-semibold">Thời điểm gửi</th>
+                      <th className="py-2.5 pr-4 font-semibold">Trạng thái</th>
+                      <th className="py-2.5 pr-4 font-semibold">Đơn vị xử lý</th>
+                      <th className="py-2.5 pr-4 font-semibold">Thời điểm duyệt</th>
+                      <th className="py-2.5 font-semibold">Lý do / Ghi chú</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {company.verificationRequests.map((req, index) => {
+                      const attemptNumber =
+                        company.verificationRequests.length - index;
+                      const meta = REQUEST_STATUS_META[req.status];
+
+                      return (
+                        <tr key={req.id} className="align-top">
+                          <td className="py-3 pr-4 text-small font-semibold text-ink tabular-nums">
+                            #{attemptNumber}
+                          </td>
+                          <td className="py-3 pr-4 text-small text-ink-2 tabular-nums">
+                            {formatDateTime(req.createdAt)}
+                          </td>
+                          <td className="py-3 pr-4">
+                            <Badge
+                              variant={meta.variant}
+                              icon={
+                                <span
+                                  className={cn(
+                                    "h-1.5 w-1.5 shrink-0 rounded-full",
+                                    meta.dotClass,
+                                  )}
+                                  aria-hidden="true"
+                                />
+                              }
+                            >
+                              {meta.label}
+                            </Badge>
+                          </td>
+                          <td className="py-3 pr-4 text-small text-ink-2">
+                            {req.reviewedBy ?? "—"}
+                          </td>
+                          <td className="py-3 pr-4 text-small text-ink-2 tabular-nums">
+                            {req.reviewedAt ? formatDateTime(req.reviewedAt) : "—"}
+                          </td>
+                          <td className="py-3 text-small text-ink">
+                            {req.reason ? (
+                              <span className="text-danger-ink font-medium">
+                                {req.reason}
+                              </span>
+                            ) : (
+                              <span className="text-ink-3">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+        </>
+      )}
 
       {/* Dialog xác nhận gửi / nộp lại hồ sơ xét duyệt */}
       <FormDialog
