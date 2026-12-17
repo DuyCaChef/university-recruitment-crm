@@ -47,6 +47,10 @@ model User {
   submittedVerificationRequests CompanyVerificationRequest[] @relation("SubmittedVerificationRequests")
   reviewedVerificationRequests  CompanyVerificationRequest[] @relation("ReviewedVerificationRequests")
 
+  // Quan hệ Tin tuyển dụng (Module 06)
+  createdJobs  Job[] @relation("CreatedJobs")
+  reviewedJobs Job[] @relation("ReviewedJobs")
+
   // Quan hệ Tệp & Nhật ký hệ thống
   files        File[]
   activityLogs ActivityLog[]
@@ -321,6 +325,9 @@ model Company {
   contacts             CompanyContact[]
   verificationRequests CompanyVerificationRequest[]
 
+  // Nghề nghiệp (Module 6)
+  jobs Job[]
+
   @@index([verificationStatus])
   @@index([relationshipStatus])
   @@map("companies")
@@ -368,6 +375,87 @@ model CompanyVerificationRequest {
   @@index([status, createdAt(sort: Desc)])
   @@map("company_verification_requests")
 }
+
+// ===================================================================
+// ENUMS - MODULE 06 (JOB LIFECYCLE)
+// ===================================================================
+enum JobStatus {
+  DRAFT
+  PENDING_APPROVAL
+  PUBLISHED
+  REJECTED
+  CLOSED
+
+  @@map("job_status")
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  INTERNSHIP
+  CONTRACT
+
+  @@map("employment_type")
+}
+
+enum WorkMode {
+  ONSITE
+  REMOTE
+  HYBRID
+
+  @@map("work_mode")
+}
+
+// ===================================================================
+// MODULE 06: QUẢN LÝ VÒNG ĐỜI TIN TUYỂN DỤNG (JOBS & JOB SKILLS)
+// ===================================================================
+
+/// Tin tuyển dụng do doanh nghiệp tạo và Career Center kiểm duyệt
+model Job {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId       String         @map("company_id") @db.Uuid
+  createdBy       String         @map("created_by") @db.Uuid
+  title           String         @db.VarChar(200)
+  description     String         @db.Text
+  location        String?        @db.VarChar(255)
+  employmentType  EmploymentType @map("employment_type")
+  workMode        WorkMode?      @map("work_mode")
+  salaryMin       Decimal?       @map("salary_min") @db.Decimal(15, 2)
+  salaryMax       Decimal?       @map("salary_max") @db.Decimal(15, 2)
+  deadline        DateTime?      @db.Date
+  status          JobStatus      @default(DRAFT)
+  rejectionReason String?        @map("rejection_reason") @db.Text
+  reviewedBy      String?        @map("reviewed_by") @db.Uuid
+  reviewedAt      DateTime?      @map("reviewed_at") @db.Timestamptz(6)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Ràng buộc quan hệ & bảo toàn lịch sử tuyển dụng
+  company  Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  creator  User       @relation("CreatedJobs", fields: [createdBy], references: [id], onDelete: Restrict)
+  reviewer User?      @relation("ReviewedJobs", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  skills   JobSkill[]
+
+  // Chỉ mục tối ưu truy vấn
+  @@index([companyId], map: "idx_jobs_company_id")
+  @@index([status, deadline], map: "idx_jobs_status_deadline")
+  @@index([createdAt(sort: Desc), id(sort: Desc)], map: "idx_jobs_created_id_desc")
+  @@map("jobs")
+}
+
+/// Kỹ năng yêu cầu gắn với từng tin tuyển dụng
+/// Ghi chú: Unique case-insensitive (uq_job_skills_name) và expression index được tạo qua migration.sql
+model JobSkill {
+  id            String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId         String  @map("job_id") @db.Uuid
+  skillName     String  @map("skill_name") @db.VarChar(100)
+  requiredLevel String? @map("required_level") @db.VarChar(30)
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@map("job_skills")
+}
+
 
 // ===================================================================
 // HỆ THỐNG LƯU TRỮ TỆP (MINIO) & NHẬT KÝ KIỂM TOÁN (AUDIT LOG)
