@@ -19,6 +19,7 @@ export interface UpdateRelationshipModalProps {
   companyId: string;
   companyName: string;
   currentStatus: CompanyRelationshipStatus;
+  initialStatus?: CompanyRelationshipStatus;
   availableStatuses?: CompanyRelationshipStatus[];
   onClose: () => void;
   onUpdated: (result: UpdateCompanyRelationshipResponse) => void;
@@ -33,12 +34,13 @@ export function UpdateRelationshipModal({
   companyId,
   companyName,
   currentStatus,
+  initialStatus,
   availableStatuses,
   onClose,
   onUpdated,
 }: UpdateRelationshipModalProps): ReactElement | null {
   const [selectedStatus, setSelectedStatus] =
-    useState<CompanyRelationshipStatus>(currentStatus);
+    useState<CompanyRelationshipStatus>(initialStatus ?? currentStatus);
   const [reason, setReason] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 

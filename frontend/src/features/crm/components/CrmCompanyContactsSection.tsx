@@ -144,23 +144,7 @@ export function CrmCompanyContactsSection({
         </span>
       </div>
 
-      {/* 4 chip thống kê nhanh từ /360 */}
-      <div className="mt-4 flex flex-wrap items-center gap-2 text-caption">
-        <span className="rounded-pill border border-line bg-canvas px-2.5 py-1 font-semibold tabular-nums text-ink-2">
-          Tổng: {summary.totalContacts}
-        </span>
-        <span className="rounded-pill border border-success-border/60 bg-success-bg/40 px-2.5 py-1 font-semibold tabular-nums text-success-ink">
-          Đang hoạt động: {summary.activeCount}
-        </span>
-        <span className="rounded-pill border border-danger-border/60 bg-danger-bg/40 px-2.5 py-1 font-semibold tabular-nums text-danger-ink">
-          Ngừng hoạt động: {summary.inactiveCount}
-        </span>
-        <span className="rounded-pill border border-info-border/60 bg-info-bg/40 px-2.5 py-1 font-semibold tabular-nums text-info-ink">
-          Có tài khoản: {summary.accountLinkedCount}
-        </span>
-      </div>
-
-      {/* Bộ lọc trạng thái & tìm kiếm */}
+      {/* Bộ lọc trạng thái tích hợp số lượng & tìm kiếm */}
       <div className="mt-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div
           role="tablist"
@@ -169,6 +153,13 @@ export function CrmCompanyContactsSection({
         >
           {STATUS_TABS.map((tab) => {
             const selected = status === tab.value;
+            const tabCount =
+              tab.value === "ACTIVE"
+                ? summary.activeCount
+                : tab.value === "INACTIVE"
+                  ? summary.inactiveCount
+                  : summary.totalContacts;
+
             return (
               <button
                 key={tab.value}
@@ -194,41 +185,60 @@ export function CrmCompanyContactsSection({
                   )}
                 />
                 <span>{tab.label}</span>
+                <span
+                  className={cn(
+                    "rounded-pill px-1.5 py-0.5 text-[11px] leading-none tabular-nums",
+                    selected
+                      ? tab.value === "ALL"
+                        ? "bg-white/20 text-white"
+                        : "bg-surface/80 text-ink"
+                      : "bg-subtle text-ink-3",
+                  )}
+                >
+                  {tabCount}
+                </span>
               </button>
             );
           })}
         </div>
 
-        <div className="relative w-full md:max-w-xs">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchInput}
-            maxLength={100}
-            onChange={(e) => {
-              setSearchInput(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Tìm theo tên, email, SĐT, chức vụ..."
-            aria-label="Tìm người liên hệ"
-            className="h-10 w-full rounded-input border border-line bg-canvas/75 pl-9 pr-8 text-small text-ink placeholder:text-ink-3 transition-colors hover:border-brand-500 hover:bg-surface focus:border-brand-600 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand-100 [&::-webkit-search-cancel-button]:appearance-none"
-          />
-          {searchInput && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchInput("");
+        <div className="flex flex-col gap-2 md:flex-row md:items-center">
+          <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-pill border border-info-border/60 bg-info-bg/40 px-2.5 py-1 text-caption font-semibold tabular-nums text-info-ink">
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{summary.accountLinkedCount} có tài khoản</span>
+          </span>
+
+          <div className="relative w-full md:w-64">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchInput}
+              maxLength={100}
+              onChange={(e) => {
+                setSearchInput(e.target.value);
                 setPage(1);
               }}
-              aria-label="Xóa từ khóa tìm kiếm"
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-xs p-1 text-ink-3 transition-colors hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
+              placeholder="Tìm theo tên, email, SĐT, chức vụ..."
+              aria-label="Tìm người liên hệ"
+              className="h-10 w-full rounded-input border border-line bg-canvas/75 pl-9 pr-8 text-small text-ink placeholder:text-ink-3 transition-colors hover:border-brand-500 hover:bg-surface focus:border-brand-600 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand-100 [&::-webkit-search-cancel-button]:appearance-none"
+            />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchInput("");
+                  setPage(1);
+                }}
+                aria-label="Xóa từ khóa tìm kiếm"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-xs p-1 text-ink-3 transition-colors hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

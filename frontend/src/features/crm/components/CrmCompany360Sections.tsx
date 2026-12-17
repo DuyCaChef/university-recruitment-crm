@@ -24,7 +24,7 @@ import { Alert, Button } from "@/components/ui";
 import { RequestStatusPill } from "@/features/companies/components/CompanyApprovalMobileCard";
 import { getSafeExternalUrl } from "@/features/companies/utils/verificationDisplay";
 import { cn } from "@/shared/lib/cn";
-import { formatDate, formatDateTime } from "@/shared/lib/formatDate";
+import { formatDateTime } from "@/shared/lib/formatDate";
 import {
   RELATIONSHIP_FILTER_OPTIONS,
   RELATIONSHIP_STATUS_META_MAP,
@@ -234,7 +234,7 @@ export function CrmRelationshipSection({
   onOpenUpdate,
 }: {
   relationship: CrmCompany360Response["relationship"]["data"];
-  onOpenUpdate: () => void;
+  onOpenUpdate: (presetStatus?: CompanyRelationshipStatus) => void;
 }): ReactElement {
   const currentStatus = relationship.relationshipStatus;
   const currentMeta = RELATIONSHIP_STATUS_META_MAP[currentStatus];
@@ -266,7 +266,7 @@ export function CrmRelationshipSection({
           variant="primary"
           size="sm"
           className="w-fit"
-          onClick={onOpenUpdate}
+          onClick={() => onOpenUpdate()}
         >
           <PencilLine className="h-4 w-4" aria-hidden="true" />
           <span>Cập nhật quan hệ</span>
@@ -305,15 +305,18 @@ export function CrmRelationshipSection({
             idx < activePipelineIdx;
 
           return (
-            <div
+            <button
               key={opt.value}
+              type="button"
+              onClick={() => onOpenUpdate(opt.value)}
+              title={`Chuyển nhanh sang "${opt.label}"`}
               className={cn(
-                "rounded-card border p-3 transition-colors",
+                "rounded-card border p-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
                 isCurrent
-                  ? "border-brand-500 bg-brand-50/80 ring-2 ring-brand-100"
+                  ? "border-brand-500 bg-brand-50/80 ring-2 ring-brand-100 hover:bg-brand-50"
                   : isPassed
-                    ? "border-success-border/60 bg-success-bg/35"
-                    : "border-line bg-surface",
+                    ? "border-success-border/60 bg-success-bg/35 hover:border-brand-400 hover:bg-brand-50/40"
+                    : "border-line bg-surface hover:border-brand-400 hover:bg-brand-50/40 hover:shadow-sm",
               )}
             >
               <div className="flex items-center justify-between gap-1.5">
@@ -344,7 +347,7 @@ export function CrmRelationshipSection({
               <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-ink-3">
                 {opt.description}
               </p>
-            </div>
+            </button>
           );
         })}
       </div>
@@ -527,8 +530,7 @@ export function CrmCompanyVerificationSection({
                             {item.submitter?.email ?? "—"}
                           </p>
                           <p className="text-caption tabular-nums text-ink-3">
-                            {formatDate(item.submittedAt)} ·{" "}
-                            {formatDateTime(item.submittedAt).split(" ")[1] ?? ""}
+                            {formatDateTime(item.submittedAt)}
                           </p>
                         </td>
                         <td className="px-3.5 py-3">

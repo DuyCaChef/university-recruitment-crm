@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -13,6 +13,7 @@ import {
   Sparkles,
   UserCheck,
   Users,
+  X,
 } from "lucide-react";
 import { Alert, Button } from "@/components/ui";
 import { getSafeExternalUrl } from "@/features/companies/utils/verificationDisplay";
@@ -35,6 +36,7 @@ import { UpdateRelationshipModal } from "../components/UpdateRelationshipModal";
 import { useCrmCompany360 } from "../hooks/useCrmCompanies";
 import {
   RELATIONSHIP_STATUS_META_MAP,
+  type CompanyRelationshipStatus,
   type UpdateCompanyRelationshipResponse,
 } from "../types";
 
@@ -52,8 +54,44 @@ export default function CrmCompany360Page(): ReactElement {
   const [selectedContactId, setSelectedContactId] = useState<string | null>(
     null,
   );
-  const [relationshipModalOpen, setRelationshipModalOpen] = useState(false);
+  const [relationshipModalState, setRelationshipModalState] = useState<{
+    open: boolean;
+    presetStatus?: CompanyRelationshipStatus;
+  }>({ open: false });
   const [notice, setNotice] = useState<string | null>(null);
+  const [activeSectionId, setActiveSectionId] =
+    useState<string>("section-summary");
+
+  // Tự động đánh dấu mục đang xem khi người dùng cuộn trang
+  useEffect(() => {
+    if (!query.data) return;
+
+    const elements = SECTION_LINKS.map((s) =>
+      document.getElementById(s.id),
+    ).filter((el): el is HTMLElement => el !== null);
+
+    if (elements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort(
+            (a, b) => a.boundingClientRect.top - b.boundingClientRect.top,
+          );
+        if (visible.length > 0) {
+          setActiveSectionId(visible[0].target.id);
+        }
+      },
+      {
+        rootMargin: "-140px 0px -55% 0px",
+        threshold: 0,
+      },
+    );
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [query.data]);
 
   if (!companyId) {
     return (
@@ -121,10 +159,14 @@ export default function CrmCompany360Page(): ReactElement {
   const relationship = data.relationship.data;
   const safeWebsite = getSafeExternalUrl(summary.website);
 
+  const openRelationshipModal = (presetStatus?: CompanyRelationshipStatus): void => {
+    setRelationshipModalState({ open: true, presetStatus });
+  };
+
   const handleRelationshipUpdated = (
     res: UpdateCompanyRelationshipResponse,
   ): void => {
-    setRelationshipModalOpen(false);
+    setRelationshipModalState({ open: false });
     const nextLabel = RELATIONSHIP_STATUS_META_MAP[res.relationshipStatus].label;
     setNotice(
       res.isChanged
@@ -134,6 +176,7 @@ export default function CrmCompany360Page(): ReactElement {
   };
 
   const scrollToSection = (sectionId: string): void => {
+    setActiveSectionId(sectionId);
     document
       .getElementById(sectionId)
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -175,9 +218,19 @@ export default function CrmCompany360Page(): ReactElement {
       </div>
 
       {notice && (
-        <Alert variant="success" title="Đã cập nhật">
-          {notice}
-        </Alert>
+        <div className="relative">
+          <Alert variant="success" title="Đã cập nhật" className="pr-11">
+            {notice}
+          </Alert>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            aria-label="Đóng thông báo"
+            className="absolute right-3 top-3 rounded-button p-1 text-success-ink/80 transition-colors hover:bg-success-ink/10 hover:text-success-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       )}
 
       {/* Hero Header 360° mang dấu ấn AGU */}
@@ -256,7 +309,7 @@ export default function CrmCompany360Page(): ReactElement {
               type="button"
               variant="primary"
               size="sm"
-              onClick={() => setRelationshipModalOpen(true)}
+              onClick={() => openRelationshipModal()}
               className="h-10 bg-sand px-4 text-small text-[var(--c-signature-hero-from)] shadow-sm hover:bg-sand-100 hover:text-[var(--c-signature-hero-from)] active:bg-sand"
             >
               <PencilLine className="h-4 w-4" aria-hidden="true" />
@@ -326,31 +379,48 @@ export default function CrmCompany360Page(): ReactElement {
         </div>
       </section>
 
-      {/* Thanh nhảy nhanh giữa 4 section READY */}
-      <nav
-        aria-label="Điều hướng nhanh các phần hồ sơ 360 độ"
-        className="flex flex-nowrap items-center gap-1.5 overflow-x-auto rounded-card border border-line bg-surface p-1.5 shadow-sm no-scrollbar"
-      >
-        {SECTION_LINKS.map(({ id, label, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => scrollToSection(id)}
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-button px-3 py-2 text-small font-semibold text-ink-2 transition-colors hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          >
-            <Icon className="h-4 w-4 text-brand-600" aria-hidden="true" />
-            <span>{label}</span>
-          </button>
-        ))}
-      </nav>
+      {/* Thanh nhảy nhanh Sticky tự động đánh dấu mục đang xem */}
+      <div className="sticky top-14 z-10 -mx-1 bg-canvas/90 px-1 py-1.5 backdrop-blur-sm md:top-16">
+        <nav
+          aria-label="Điều hướng nhanh các phần hồ sơ 360 độ"
+          className="flex flex-nowrap items-center gap-1.5 overflow-x-auto rounded-card border border-line bg-surface p-1.5 shadow-sm no-scrollbar"
+        >
+          {SECTION_LINKS.map(({ id, label, Icon }) => {
+            const isActive = activeSectionId === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-current={isActive ? "true" : undefined}
+                onClick={() => scrollToSection(id)}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-button px-3 py-2 text-small font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                  isActive
+                    ? "bg-brand-600 text-white shadow-sm"
+                    : "text-ink-2 hover:bg-brand-50 hover:text-brand-700",
+                )}
+              >
+                <Icon
+                  className={cn(
+                    "h-4 w-4",
+                    isActive ? "text-white" : "text-brand-600",
+                  )}
+                  aria-hidden="true"
+                />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
 
       {/* Khối 1: Company Summary (Chỉ đọc) */}
       <CrmCompanySummarySection summary={summary} />
 
-      {/* Khối 2: Relationship CRM (Cho phép cập nhật) */}
+      {/* Khối 2: Relationship CRM (Cho phép cập nhật hoặc bấm trực tiếp vào nấc) */}
       <CrmRelationshipSection
         relationship={relationship}
-        onOpenUpdate={() => setRelationshipModalOpen(true)}
+        onOpenUpdate={openRelationshipModal}
       />
 
       {/* Khối 3: Verification & Lịch sử thẩm định */}
@@ -393,14 +463,15 @@ export default function CrmCompany360Page(): ReactElement {
       />
 
       {/* Modal cập nhật trạng thái quan hệ đối tác CRM */}
-      {relationshipModalOpen && (
+      {relationshipModalState.open && (
         <UpdateRelationshipModal
-          open={relationshipModalOpen}
+          open={relationshipModalState.open}
           companyId={companyId}
           companyName={summary.name}
           currentStatus={relationship.relationshipStatus}
+          initialStatus={relationshipModalState.presetStatus}
           availableStatuses={relationship.availableStatuses}
-          onClose={() => setRelationshipModalOpen(false)}
+          onClose={() => setRelationshipModalState({ open: false })}
           onUpdated={handleRelationshipUpdated}
         />
       )}
