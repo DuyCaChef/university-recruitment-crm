@@ -221,7 +221,7 @@ Xây dựng một hệ thống Web CRM tập trung, hỗ trợ trường đại 
 * Tin tuyển dụng bị từ chối phải ghi rõ lý do. Tin tuyển dụng hết hạn (Deadline) hoặc đóng thủ công sẽ không tiếp nhận thêm hồ sơ mới.
 
 ### 8.7. Khám phá cơ hội việc làm (Module 07)
-* Cung cấp cổng tra cứu công khai dành cho sinh viên: Tìm kiếm từ khóa theo vị trí tuyển dụng, mô tả; lọc theo kỹ năng yêu cầu, địa điểm, hình thức làm việc (Full-time, Part-time, Internship).
+* Cung cấp cổng tra cứu công khai dành cho sinh viên: Tìm kiếm từ khóa theo vị trí tuyển dụng, mô tả; lọc theo kỹ năng yêu cầu, địa điểm, loại hình công việc (`FULL_TIME`, `PART_TIME`, `INTERNSHIP`, `CONTRACT`), chế độ làm việc (`work_mode`: `ONSITE`, `REMOTE`, `HYBRID`).
 * Chỉ hiển thị các tin tuyển dụng đang ở trạng thái `PUBLISHED`, chưa hết hạn và thuộc các doanh nghiệp đang hoạt động hợp lệ.
 * Sinh viên có thể lưu lại các công việc quan tâm (Bookmark Job - Phân hệ P1).
 

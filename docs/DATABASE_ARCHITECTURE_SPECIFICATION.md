@@ -84,7 +84,7 @@ Cơ sở dữ liệu PostgreSQL tuyệt đối không lưu trữ file nhị phâ
 
 ### 1.5. Danh mục Enum Baseline
 
-Hệ thống thiết lập 17 kiểu dữ liệu Enums chuẩn hóa trên PostgreSQL 16:
+Hệ thống thiết lập 18 kiểu dữ liệu Enums chuẩn hóa trên PostgreSQL 16:
 
 | Tên Enum PostgreSQL | Danh mục giá trị hợp lệ | Phạm vi ứng dụng |
 | :--- | :--- | :--- |
@@ -95,6 +95,7 @@ Hệ thống thiết lập 17 kiểu dữ liệu Enums chuẩn hóa trên Postgr
 | `verification_request_status` | `PENDING, APPROVED, REJECTED` | Lịch sử yêu cầu xét duyệt (`company_verification_requests`) |
 | `job_status` | `DRAFT, PENDING_APPROVAL, PUBLISHED, REJECTED, CLOSED` | Vòng đời tin tuyển dụng (`jobs`) |
 | `employment_type` | `FULL_TIME, PART_TIME, INTERNSHIP, CONTRACT` | Hình thức làm việc (`jobs`, `recruitment_results`) |
+| `work_mode` | `ONSITE, REMOTE, HYBRID` | Hình thức địa điểm làm việc (`jobs`) |
 | `application_status` | `APPLIED, REVIEWING, SHORTLISTED, INTERVIEW, OFFER, HIRED, REJECTED, WITHDRAWN` | Phễu trạng thái ứng tuyển (`applications`) |
 | `recruitment_result_type` | `HIRED, REJECTED` | Quyết định tuyển dụng cuối cùng (`recruitment_results`) |
 | `interview_type` | `ONSITE, ONLINE, PHONE` | Hình thức gặp mặt phỏng vấn (`interviews`) |
@@ -641,20 +642,28 @@ CREATE TABLE jobs (
     description TEXT NOT NULL,
     location VARCHAR(255) NULL DEFAULT NULL,
     employment_type employment_type NOT NULL,
-    salary_min NUMERIC(15,2) NULL DEFAULT NULL,
-    salary_max NUMERIC(15,2) NULL DEFAULT NULL,
+    work_mode work_mode NULL DEFAULT NULL,
+    salary_min DECIMAL(15,2) NULL DEFAULT NULL,
+    salary_max DECIMAL(15,2) NULL DEFAULT NULL,
     deadline DATE NULL DEFAULT NULL,
     status job_status NOT NULL DEFAULT 'DRAFT',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT fk_jobs_company FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_jobs_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
+    rejection_reason TEXT NULL DEFAULT NULL,
+    reviewed_by UUID NULL DEFAULT NULL,
+    reviewed_at TIMESTAMPTZ(6) NULL DEFAULT NULL,
+    created_at TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT jobs_company_id_fkey FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE RESTRICT,
+    CONSTRAINT jobs_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT jobs_reviewed_by_fkey FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL,
     CONSTRAINT chk_jobs_salary_non_negative CHECK (
-        (salary_min IS NULL OR salary_min >= 0) AND 
+        (salary_min IS NULL OR salary_min >= 0) AND
         (salary_max IS NULL OR salary_max >= 0)
     ),
     CONSTRAINT chk_jobs_salary_range CHECK (
         salary_min IS NULL OR salary_max IS NULL OR salary_max >= salary_min
+    ),
+    CONSTRAINT chk_jobs_rejection_reason_required CHECK (
+        status <> 'REJECTED' OR (rejection_reason IS NOT NULL AND btrim(rejection_reason) <> '')
     )
 );
 ```
@@ -663,17 +672,21 @@ CREATE TABLE jobs (
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | **NO** | `gen_random_uuid()` | Khóa chính. |
 | `company_id` | `UUID` | **NO** | — | FK tham chiếu `companies(id)` ON DELETE RESTRICT. |
-| `created_by` | `UUID` | **NO** | — | FK tham chiếu `users(id)` của Recruiter tạo tin. |
-| `title` | `VARCHAR(200)` | **NO** | — | Tiêu đề vị trí tuyển dụng (ví dụ: "Lập trình viên ReactJS"). |
-| `description` | `TEXT` | **NO** | — | Mô tả chi tiết yêu cầu, trách nhiệm và quyền lợi. |
+| `created_by` | `UUID` | **NO** | — | FK tham chiếu `users(id)` của Recruiter tạo tin; ON DELETE RESTRICT. |
+| `title` | `VARCHAR(200)` | **NO** | — | Tiêu đề vị trí tuyển dụng (bắt buộc ngay khi tạo `DRAFT`). |
+| `description` | `TEXT` | **NO** | — | Mô tả chi tiết yêu cầu, trách nhiệm và quyền lợi (bắt buộc ngay khi tạo `DRAFT`). |
 | `location` | `VARCHAR(255)` | YES | `NULL` | Địa điểm làm việc (An Giang, Cần Thơ, TP.HCM...). |
-| `employment_type` | `employment_type` | **NO** | — | Hình thức: `FULL_TIME, PART_TIME, INTERNSHIP, CONTRACT`. |
-| `salary_min` | `NUMERIC(15,2)` | YES | `NULL` | Mức lương tối thiểu (VNĐ); CHECK $\ge 0$. |
-| `salary_max` | `NUMERIC(15,2)` | YES | `NULL` | Mức lương tối đa (VNĐ); CHECK `salary_max >= salary_min`. |
-| `deadline` | `DATE` | YES | `NULL` | Hạn chót nhận hồ sơ ứng tuyển. |
+| `employment_type` | `employment_type` | **NO** | — | Hình thức: `FULL_TIME, PART_TIME, INTERNSHIP, CONTRACT` (bắt buộc ngay khi tạo `DRAFT`). |
+| `work_mode` | `work_mode` | YES | `NULL` | Chế độ làm việc: `ONSITE, REMOTE, HYBRID` (không đặt default). |
+| `salary_min` | `DECIMAL(15,2)` | YES | `NULL` | Mức lương tối thiểu (VNĐ); CHECK $\ge 0$. |
+| `salary_max` | `DECIMAL(15,2)` | YES | `NULL` | Mức lương tối đa (VNĐ); CHECK `salary_max >= salary_min`. |
+| `deadline` | `DATE` | YES | `NULL` | Hạn chót nhận hồ sơ ứng tuyển (hết hạn sau `23:59:59` UTC+7 `Asia/Ho_Chi_Minh`). |
 | `status` | `job_status` | **NO** | `'DRAFT'` | Trạng thái: `DRAFT, PENDING_APPROVAL, PUBLISHED, REJECTED, CLOSED`. |
-| `created_at` | `TIMESTAMPTZ` | **NO** | `now()` | Thời điểm tạo tin tuyển dụng. |
-| `updated_at` | `TIMESTAMPTZ` | **NO** | `now()` | Thời điểm cập nhật tin tuyển dụng. |
+| `rejection_reason` | `TEXT` | YES | `NULL` | Lý do từ chối; CHECK bắt buộc không rỗng khi `status = 'REJECTED'`; xóa về `NULL` khi `APPROVE` (ẩn khỏi API công khai M07). |
+| `reviewed_by` | `UUID` | YES | `NULL` | FK tham chiếu `users(id)` người duyệt/từ chối gần nhất; ON DELETE SET NULL (ẩn khỏi API công khai M07). |
+| `reviewed_at` | `TIMESTAMPTZ(6)` | YES | `NULL` | Thời điểm duyệt/từ chối gần nhất (ẩn khỏi API công khai M07). |
+| `created_at` | `TIMESTAMPTZ(6)` | **NO** | `CURRENT_TIMESTAMP` | Thời điểm tạo tin tuyển dụng. |
+| `updated_at` | `TIMESTAMPTZ(6)` | **NO** | `CURRENT_TIMESTAMP` | Thời điểm cập nhật tin tuyển dụng. |
 
 #### 3.17. Bảng `job_skills`
 Danh mục kỹ năng yêu cầu gắn với tin tuyển dụng.
@@ -684,16 +697,23 @@ CREATE TABLE job_skills (
     job_id UUID NOT NULL,
     skill_name VARCHAR(100) NOT NULL,
     required_level VARCHAR(30) NULL DEFAULT NULL,
-    CONSTRAINT fk_job_skills_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
-    CONSTRAINT uq_job_skills_name UNIQUE (job_id, skill_name)
+    CONSTRAINT job_skills_job_id_fkey FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
+    CONSTRAINT chk_job_skills_name_not_blank CHECK (btrim(skill_name) <> '')
 );
+
+-- Đồng bộ quy ước với student_skills: chống trùng không phân biệt hoa/thường và khoảng trắng đầu/cuối
+CREATE UNIQUE INDEX uq_job_skills_name
+ON job_skills (job_id, LOWER(btrim(skill_name)));
+
+CREATE INDEX idx_job_skills_lower_skill_name
+ON job_skills (LOWER(btrim(skill_name)));
 ```
 
 | Cột | Kiểu dữ liệu | Nullable | Mặc định | Ý nghĩa / Ràng buộc toàn vẹn |
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | **NO** | `gen_random_uuid()` | Khóa chính. |
 | `job_id` | `UUID` | **NO** | — | FK tham chiếu `jobs(id)` ON DELETE CASCADE. |
-| `skill_name` | `VARCHAR(100)` | **NO** | — | Kỹ năng yêu cầu (TypeScript, PostgreSQL...); UNIQUE theo job. |
+| `skill_name` | `VARCHAR(100)` | **NO** | — | Kỹ năng yêu cầu (TypeScript, PostgreSQL...); CHECK `btrim(skill_name) <> ''`; UNIQUE theo `(job_id, LOWER(btrim(skill_name)))` qua `uq_job_skills_name`. |
 | `required_level` | `VARCHAR(30)` | YES | `NULL` | Trình độ mong muốn (Cơ bản, Thành thạo). |
 
 #### 3.18. Bảng `saved_jobs`
@@ -1165,8 +1185,8 @@ Hệ thống thiết lập chiến lược đánh chỉ mục toàn diện, ưu 
 | `companies` | `UNIQUE(tax_code)`<br>`INDEX(verification_status)`<br>`INDEX(relationship_status)` | Review Queue xét duyệt pháp nhân; lọc đối tác CRM theo phân loại. |
 | `company_contacts` | `INDEX(company_id)`<br>`UNIQUE(user_id)` | Tải danh bạ liên hệ trong Company 360°; đối soát quyền đại diện. |
 | `company_verification_requests` | `INDEX(company_id)`<br>`INDEX(status, created_at DESC)` | Truy vấn lịch sử thẩm định; sắp xếp hàng đợi xét duyệt của Career Center. |
-| `jobs` | `INDEX(company_id)`<br>`INDEX(status, deadline)`<br>`INDEX(created_at DESC)` | Cổng tìm việc sinh viên (Job Discovery Hot Path); quản lý tin doanh nghiệp. |
-| `job_skills` | `UNIQUE(job_id, skill_name)` | Khớp kỹ năng tin tuyển dụng; chống trùng kỹ năng yêu cầu. |
+| `jobs` | `idx_jobs_company_id` (`company_id`)<br>`idx_jobs_status_deadline` (`status, deadline`)<br>`idx_jobs_created_id_desc` (`created_at DESC, id DESC`)<br>`idx_jobs_published_recent` (Partial Index: `created_at DESC, id DESC WHERE status = 'PUBLISHED'`) | Cổng tìm việc sinh viên (Job Discovery Hot Path); phân trang ổn định keyset/offset; quản lý tin doanh nghiệp. |
+| `job_skills` | `uq_job_skills_name` (`UNIQUE(job_id, LOWER(btrim(skill_name)))`)<br>`idx_job_skills_lower_skill_name` (`INDEX(LOWER(btrim(skill_name)))`) | Chống trùng kỹ năng yêu cầu không phân biệt hoa/thường; tối ưu bộ lọc kỹ năng (OR logic) ở Module 07. |
 | `saved_jobs` | `UNIQUE(student_id, job_id)`<br>`INDEX(student_id, created_at DESC)` | Truy vấn danh sách việc làm đã lưu của sinh viên. |
 | `applications`| `UNIQUE(job_id, student_id)`<br>`INDEX(job_id, status)`<br>`INDEX(student_id, status)`<br>`INDEX(applied_at DESC)` | Quản lý bảng Kanban phễu tuyển dụng (Module 09); chống nộp trùng hồ sơ. |
 | `application_cv_snapshots` | `UNIQUE(application_id)`<br>`UNIQUE(storage_key)` | Tải xem bản CV đóng băng bất biến của đơn ứng tuyển. |

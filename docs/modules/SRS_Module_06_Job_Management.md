@@ -7,7 +7,7 @@
 | **Module** | `06 — Job Management` |
 | **Module Code** | `MOD-JOB` |
 | **Priority** | `P0` |
-| **Phiên bản** | `1.0.0 (MVP Baseline)` |
+| **Phiên bản** | `1.1.0` |
 | **Trạng thái** | `IN REVIEW` |
 | **Architecture** | Modular Monolith |
 | **Backend** | NestJS + TypeScript (`JobModule`) |
@@ -109,9 +109,9 @@ PUBLISHED → CLOSED                    (Close hoặc Auto-close khi hết hạn
 ```
 
 Quy tắc:
-1. Approve chuyển trực tiếp `PENDING_APPROVAL → PUBLISHED`; không có trạng thái `APPROVED`.
-2. Reject bắt buộc có reason không rỗng.
-3. Khi sửa Job `REJECTED`, status vẫn `REJECTED`; chỉ Resubmit mới chuyển sang `PENDING_APPROVAL`.
+1. Approve chuyển trực tiếp `PENDING_APPROVAL → PUBLISHED`; không có trạng thái `APPROVED`; xóa `rejection_reason = NULL`, cập nhật `reviewed_by` và `reviewed_at` mới.
+2. Reject bắt buộc có `rejection_reason` không rỗng (`btrim(rejection_reason) <> ''`); ghi `rejection_reason`, `reviewed_by`, `reviewed_at`.
+3. Khi sửa Job `REJECTED`, status vẫn `REJECTED`; chỉ Resubmit mới chuyển sang `PENDING_APPROVAL`, đồng thời giữ tạm `rejection_reason` cũ để Career Center đối chiếu khi duyệt lại (lịch sử đầy đủ nằm ở `activity_logs` của Module 15).
 4. Khi `PUBLISHED`, chỉ được sửa trực tiếp `description`; không sửa trực tiếp field khác.
 5. Job `PUBLISHED` có thể được đóng bởi actor có permission hoặc scheduler khi hết hạn.
 6. Không reopen `CLOSED` trong P0.
@@ -123,10 +123,10 @@ Quy tắc:
 |---|---|---|---|
 | Không tồn tại | Create | `DRAFT` | Employer; Company đủ điều kiện và thuộc quyền |
 | `DRAFT` | Submit | `PENDING_APPROVAL` | Employer; dữ liệu hợp lệ; Company eligible |
-| `PENDING_APPROVAL` | Approve | `PUBLISHED` | Career Center có permission |
-| `PENDING_APPROVAL` | Reject | `REJECTED` | Career Center; reason bắt buộc |
+| `PENDING_APPROVAL` | Approve | `PUBLISHED` | Career Center có permission; xóa `rejection_reason = NULL`, cập nhật `reviewed_by`, `reviewed_at` |
+| `PENDING_APPROVAL` | Reject | `REJECTED` | Career Center; `rejection_reason` bắt buộc không rỗng; ghi `reviewed_by`, `reviewed_at` |
 | `REJECTED` | Edit | `REJECTED` | Employer có ownership |
-| `REJECTED` | Resubmit | `PENDING_APPROVAL` | Employer; dữ liệu và Company hợp lệ |
+| `REJECTED` | Resubmit | `PENDING_APPROVAL` | Employer; dữ liệu và Company hợp lệ; giữ tạm `rejection_reason` cũ để đối chiếu |
 | `PUBLISHED` | Edit description | `PUBLISHED` | Employer có quyền; chỉ field description |
 | `PUBLISHED` | Close | `CLOSED` | Actor có permission |
 | `PUBLISHED` | Expire | `CLOSED` | Scheduler khi deadline đến/hết hạn |
@@ -283,7 +283,7 @@ Career Center được xác thực và có permission; Backend trả danh sách 
 
 1. Career Center chọn Approve.
 2. Backend kiểm tra permission và status hiện tại.
-3. Cập nhật có điều kiện `PENDING_APPROVAL → PUBLISHED`.
+3. Cập nhật có điều kiện `PENDING_APPROVAL → PUBLISHED`: xóa `rejection_reason = NULL`, cập nhật `reviewed_by` và `reviewed_at` mới.
 4. Phát Audit Event và Notification Event theo contract.
 
 Nếu Job đã được xử lý hoặc status thay đổi đồng thời → `409`; không ghi nhận chuyển trạng thái thứ hai.
@@ -291,8 +291,8 @@ Nếu Job đã được xử lý hoặc status thay đổi đồng thời → `4
 ### UC-JOB-06 — Reject Job with Reason
 
 1. Career Center nhập reason.
-2. Backend validate reason không rỗng.
-3. Cập nhật `PENDING_APPROVAL → REJECTED`.
+2. Backend validate `rejection_reason` không rỗng (`btrim(rejection_reason) <> ''`).
+3. Cập nhật `PENDING_APPROVAL → REJECTED`: ghi `rejection_reason`, `reviewed_by`, `reviewed_at`.
 4. Phát Audit Event ghi trạng thái cũ/mới và reason.
 5. Thông báo Employer theo Notification contract.
 
@@ -300,7 +300,7 @@ Reason thiếu → `400`; status không đổi.
 
 ### UC-JOB-07 — Edit and Resubmit Rejected Job
 
-Employer mở Job `REJECTED`, chỉnh sửa field được phép (status vẫn `REJECTED`), sau đó Resubmit. Backend kiểm tra ownership, Company eligibility và dữ liệu rồi chuyển `REJECTED → PENDING_APPROVAL`.
+Employer mở Job `REJECTED`, chỉnh sửa field được phép (status vẫn `REJECTED`), sau đó Resubmit. Backend kiểm tra ownership, Company eligibility và dữ liệu rồi chuyển `REJECTED → PENDING_APPROVAL`, giữ tạm `rejection_reason` cũ trên bảng `jobs` để Career Center đối chiếu khi duyệt lại (lịch sử đầy đủ nằm ở `activity_logs` của Module 15).
 
 ### UC-JOB-08 — Close Published Job / Auto-close
 
@@ -333,36 +333,50 @@ Module 06 gọi public contract Module 04; nhận kết quả eligibility; cho p
 
 **Không thêm bảng `job_status_histories`.** Audit trạng thái Job dùng `activity_logs` do Module 15 sở hữu.
 
-### 8.2. `jobs` theo Database Architecture hiện tại
+### 8.2. `jobs` theo Database Architecture hiện tại (đã triển khai ở TASK-S3-04)
 
 | Cột | Kiểu/ý nghĩa | Quy tắc |
 |---|---|---|
-| `id` | UUID, PK | Sinh ở Backend/Database |
-| `company_id` | UUID tham chiếu Company | Bắt buộc; kiểm tra ownership ở Backend |
-| `created_by` | UUID người tạo | Lấy từ user đã xác thực |
-| `title` | `VARCHAR(200)` | Bắt buộc khi Submit |
-| `description` | `TEXT` | Chỉ field được sửa trực tiếp khi `PUBLISHED` |
-| `location` | `VARCHAR(255) NULL` | Tùy chọn theo schema hiện tại |
-| `employment_type` | Enum `FULL_TIME`, `PART_TIME`, `INTERNSHIP`, `CONTRACT` | Phải thuộc enum |
-| `salary_min` | `NUMERIC(15,2)` theo quy ước DB | Không âm nếu có |
-| `salary_max` | `NUMERIC(15,2)` | Không âm; max >= min khi cả hai có giá trị |
-| `deadline` | `DATE NULL` | Dùng cho hết hạn; quy ước deadline cần chốt |
-| `status` | Enum `job_status`, default `DRAFT` | `DRAFT/PENDING_APPROVAL/PUBLISHED/REJECTED/CLOSED` |
-| `created_at` | `TIMESTAMPTZ` | Thời điểm tạo |
-| `updated_at` | `TIMESTAMPTZ` | Thời điểm cập nhật |
+| `id` | `UUID`, PK | Default `gen_random_uuid()` |
+| `company_id` | `UUID NOT NULL` tham chiếu `companies(id)` | Bắt buộc; `ON DELETE RESTRICT`; kiểm tra ownership ở Backend |
+| `created_by` | `UUID NOT NULL` tham chiếu `users(id)` | Lấy từ user đã xác thực; `ON DELETE RESTRICT` |
+| `title` | `VARCHAR(200) NOT NULL` | Bắt buộc ngay khi tạo `DRAFT` |
+| `description` | `TEXT NOT NULL` | Bắt buộc ngay khi tạo `DRAFT`; chỉ field được sửa trực tiếp khi `PUBLISHED` |
+| `location` | `VARCHAR(255) NULL` | Tùy chọn |
+| `employment_type` | Enum `employment_type NOT NULL` (`FULL_TIME`, `PART_TIME`, `INTERNSHIP`, `CONTRACT`) | Bắt buộc ngay khi tạo `DRAFT`; phải thuộc enum |
+| `work_mode` | Enum `work_mode NULL` (`ONSITE`, `REMOTE`, `HYBRID`) | Tùy chọn, không đặt default `ONSITE` (phục vụ lọc P0 Module 07) |
+| `salary_min` | `DECIMAL(15,2) NULL` (VNĐ) | Không âm nếu có (`chk_jobs_salary_non_negative`) |
+| `salary_max` | `DECIMAL(15,2) NULL` (VNĐ) | Không âm; `salary_max >= salary_min` khi cả hai có giá trị (`chk_jobs_salary_range`) |
+| `deadline` | `DATE NULL` | Tin không có `deadline` vẫn hiển thị bình thường khi `PUBLISHED` và Company đủ điều kiện. Tin có `deadline` hết hạn sau cuối ngày `deadline` (`23:59:59`) theo múi giờ `Asia/Ho_Chi_Minh` (UTC+7): còn hạn khi `deadline >= today_vn`, hết hạn khi `deadline < today_vn` |
+| `status` | Enum `job_status NOT NULL`, default `DRAFT` | `DRAFT`, `PENDING_APPROVAL`, `PUBLISHED`, `REJECTED`, `CLOSED` (không có `APPROVED`) |
+| `rejection_reason` | `TEXT NULL` | Bắt buộc không rỗng khi `status = 'REJECTED'` (`chk_jobs_rejection_reason_required`); xóa về `NULL` khi `APPROVE` |
+| `reviewed_by` | `UUID NULL` tham chiếu `users(id)` | `ON DELETE SET NULL`; cập nhật khi `APPROVE` / `REJECT` |
+| `reviewed_at` | `TIMESTAMPTZ(6) NULL` | Thời điểm duyệt/từ chối gần nhất |
+| `created_at` | `TIMESTAMPTZ(6) NOT NULL` | Thời điểm tạo (`DEFAULT CURRENT_TIMESTAMP`) |
+| `updated_at` | `TIMESTAMPTZ(6) NOT NULL` | Thời điểm cập nhật (`DEFAULT CURRENT_TIMESTAMP`) |
 
-Database Architecture hiện tại nêu index theo `company_id`, `(status, deadline)` và `created_at`. Đối chiếu kiểu dữ liệu/constraint cuối với Prisma schema và migrations thực tế trước khi triển khai.
+**Ràng buộc kiểm tra (`CHECK` constraints):**
+- `chk_jobs_salary_non_negative`: `(salary_min IS NULL OR salary_min >= 0) AND (salary_max IS NULL OR salary_max >= 0)`
+- `chk_jobs_salary_range`: `salary_min IS NULL OR salary_max IS NULL OR salary_max >= salary_min`
+- `chk_jobs_rejection_reason_required`: `status <> 'REJECTED' OR (rejection_reason IS NOT NULL AND btrim(rejection_reason) <> '')`
+
+**Hệ thống Index thực tế trên `jobs`:**
+- `idx_jobs_company_id` trên `(company_id)`
+- `idx_jobs_status_deadline` trên `(status, deadline)`
+- `idx_jobs_created_id_desc` trên `(created_at DESC, id DESC)`
+- `idx_jobs_published_recent` (Partial Index) trên `(created_at DESC, id DESC) WHERE status = 'PUBLISHED'`
 
 ### 8.3. `job_skills`
 
 | Cột | Kiểu/ý nghĩa | Quy tắc |
 |---|---|---|
-| `id` | UUID, PK | — |
-| `job_id` | UUID tham chiếu `jobs.id` | Bắt buộc |
-| `skill_name` | `VARCHAR(100)` | Không trùng trong cùng Job |
+| `id` | `UUID`, PK | Default `gen_random_uuid()` |
+| `job_id` | `UUID NOT NULL` tham chiếu `jobs(id)` | Bắt buộc; `ON DELETE CASCADE` |
+| `skill_name` | `VARCHAR(100) NOT NULL` | Không rỗng (`chk_job_skills_name_not_blank`: `btrim(skill_name) <> ''`); không trùng không phân biệt hoa/thường và khoảng trắng đầu/cuối |
 | `required_level` | `VARCHAR(30) NULL` | Tùy chọn |
 
-Unique constraint `(job_id, skill_name)` ngăn kỹ năng trùng trong cùng Job.
+- **Expression Unique Index `uq_job_skills_name`:** `UNIQUE` trên `(job_id, LOWER(btrim(skill_name)))` (đồng bộ quy ước với `student_skills`; `schema.prisma` chủ động không khai báo `@@unique` để dùng Expression Unique Index ở SQL).
+- **Expression Index `idx_job_skills_lower_skill_name`:** Index trên `LOWER(btrim(skill_name))` tối ưu cho bộ lọc kỹ năng (OR logic) ở Module 07.
 
 ### 8.4. Audit bằng `activity_logs`
 
@@ -484,14 +498,15 @@ Nguyên tắc:
 
 ## 11. SCHEDULED JOB — AUTO-CLOSE
 
-- Chỉ xử lý Job đang `PUBLISHED` và deadline đã hết hạn theo quy ước được chốt.
+- Chỉ xử lý Job đang `PUBLISHED`, có `deadline IS NOT NULL` và `deadline < today_vn`, trong đó tin có `deadline` hết hạn **sau cuối ngày `deadline` (`23:59:59`)** theo múi giờ **`Asia/Ho_Chi_Minh` (UTC+7)**.
+- Lưu ý kỹ thuật: container PostgreSQL thường chạy UTC nên không dùng `CURRENT_DATE` trực tiếp — dùng `(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date` hoặc truyền ngày hiện tại theo múi giờ `Asia/Ho_Chi_Minh` từ Backend.
 - Cập nhật có điều kiện để không ghi đè Job đã đóng thủ công.
 - Phát `AUTO_CLOSE_EXPIRED_JOB` qua Audit contract.
 - Có logging, retry an toàn; lỗi một Job không chặn toàn bộ batch.
 - Không phát notification trùng khi scheduler retry.
 - Module 08 từ chối Application khi deadline qua dù scheduler chưa chạy.
 
-**Cần chốt:** deadline `DATE` hết hạn đầu ngày hay sau cuối ngày; timezone scheduler; hành vi khi Company `SUSPENDED`. Baseline hiện chưa quyết định tự động chuyển Job sang `CLOSED` chỉ vì Company bị suspend.
+**Cần chốt:** hành vi khi Company `SUSPENDED`. Baseline hiện chưa quyết định tự động chuyển Job sang `CLOSED` chỉ vì Company bị suspend.
 
 ---
 
@@ -537,7 +552,7 @@ Không bắt buộc email nếu baseline chưa yêu cầu.
 | `SEC-JOB-08` | Company eligibility được kiểm tra qua Module 04 contract |
 | `SEC-JOB-09` | Job `CLOSED`/hết deadline không nhận Application mới; Module 08 kiểm tra độc lập |
 | `SEC-JOB-10` | Audit payload không chứa credential/PII không cần thiết |
-| `SEC-JOB-11` | Reason từ chối chỉ hiển thị cho actor liên quan có quyền |
+| `SEC-JOB-11` | Reason từ chối chỉ hiển thị cho actor liên quan có quyền; 3 cột nội bộ (`rejection_reason`, `reviewed_by`, `reviewed_at`) phải bị loại khỏi DTO/select allowlist của API công khai Module 07 |
 | `SEC-JOB-12` | System Admin không mặc nhiên có business permission duyệt Job |
 
 ---
@@ -630,14 +645,14 @@ Required: Module 01, Module 04 eligibility contract và Module 15 Audit contract
 
 | ID | Vấn đề | Trạng thái |
 |---|---|---|
-| `OQ-JOB-01` | `deadline DATE` hết hạn đầu ngày hay sau cuối ngày? | Cần chốt trong API/Business Rule |
-| `OQ-JOB-02` | Timezone scheduler | Cần chốt theo môi trường triển khai |
+| `OQ-JOB-01` | `deadline DATE` hết hạn đầu ngày hay sau cuối ngày? | **Đã chốt (Resolved):** Tin có `deadline` hết hạn sau cuối ngày `deadline` (`23:59:59`) theo múi giờ `Asia/Ho_Chi_Minh` (UTC+7): còn hạn khi `deadline >= today_vn`, hết hạn khi `deadline < today_vn`. |
+| `OQ-JOB-02` | Timezone scheduler | **Đã chốt (Resolved):** Sử dụng múi giờ `Asia/Ho_Chi_Minh` (UTC+7); không dùng `CURRENT_DATE` trực tiếp khi DB chạy UTC mà dùng `(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date` hoặc ngày VN từ Backend. |
 | `OQ-JOB-03` | Audit Event persist đồng bộ, sau commit hay qua outbox? | Cần thống nhất với Technical Architecture |
 | `OQ-JOB-04` | Company `SUSPENDED` có tự động đóng Job published không? | Chưa chốt; hiện chỉ chặn tuyển dụng bình thường |
-| `OQ-JOB-05` | Ai được đóng Job thủ công? | Actor phải có permission; chốt trong permission matrix |
-| `OQ-JOB-06` | Reviewer/rejection reason có cần cột riêng trong `jobs` không? | Schema baseline chưa thể hiện; hiện audit qua `activity_logs` |
+| `OQ-JOB-05` | Ai được đóng Job thủ công? | Actor phải có permission; chốt trong permission matrix (ghi chú: `seed.ts` hiện có `JOB_SEARCH`, `JOB_BOOKMARK`, `JOB_CREATE`, `JOB_UPDATE`, `JOB_APPROVE` — chưa có mã `JOB_CLOSE` riêng) |
+| `OQ-JOB-06` | Reviewer/rejection reason có cần cột riêng trong `jobs` không? | **Đã chốt (Resolved):** Đã bổ sung đủ 3 cột `rejection_reason TEXT NULL`, `reviewed_by UUID NULL` (`ON DELETE SET NULL`), `reviewed_at TIMESTAMPTZ(6) NULL` trên `jobs` ở `TASK-S3-04` (đồng bộ `company_verification_requests`); lịch sử đầy đủ vẫn qua `activity_logs` của Module 15. |
 | `OQ-JOB-07` | Có cần version history cho nội dung Job không? | Ngoài scope P0 hiện tại |
-| `OQ-JOB-08` | Job không có deadline có được phép không? | Schema cho phép `deadline NULL`; scheduler chỉ xử lý Job có deadline |
+| `OQ-JOB-08` | Job không có deadline có được phép không? | **Đã chốt (Resolved):** Cho phép (`deadline DATE NULL`); tin không có `deadline` vẫn hiển thị bình thường khi `PUBLISHED` và Company đủ điều kiện; scheduler chỉ xử lý Job có `deadline`. |
 
 ---
 
@@ -689,3 +704,4 @@ Governance
 | Phiên bản | Nội dung |
 |---|---|
 | `1.0.0` | Đặc tả Module 06; Approve trực tiếp sang `PUBLISHED`; sửa Job `REJECTED` giữ trạng thái đến khi Resubmit; Job `PUBLISHED` chỉ sửa `description`; auto-close khi hết hạn; dùng `activity_logs` thay vì tạo `job_status_histories`. |
+| `1.1.0` | Đồng bộ theo `TASK-S3-04` (`backend/prisma/schema.prisma` và migration `20261217113301_add_jobs_module_06`): bổ sung `work_mode`, `rejection_reason`, `reviewed_by`, `reviewed_at` và quy tắc cập nhật khi `REJECT`/`RESUBMIT`/`APPROVE`; ghi rõ `title`, `description`, `employment_type` là `NOT NULL` khi tạo `DRAFT`; bổ sung `ON DELETE`, `CHECK` constraints và 4 index thực tế trên `jobs`; cập nhật `uq_job_skills_name`, `chk_job_skills_name_not_blank`, `idx_job_skills_lower_skill_name` trên `job_skills`; chốt `OQ-JOB-01`, `OQ-JOB-02`, `OQ-JOB-06`, `OQ-JOB-08` và quy ước `deadline` UTC+7; bổ sung lưu ý ẩn 3 cột kiểm duyệt ở API công khai Module 07 (`SEC-JOB-11`). |

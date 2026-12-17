@@ -328,8 +328,8 @@ Tài liệu này chuẩn hóa và chuyển đổi toàn bộ phạm vi nghiệp 
 - **Actor:** Student, Khách vãng lai
 - **Hành vi hệ thống:**
   1. Tìm kiếm theo từ khóa vị trí, công ty.
-  2. Bộ lọc đa tiêu chí: Lọc theo chuyên ngành, kỹ năng yêu cầu, mức lương, hình thức làm việc (Full-time, Part-time, Internship).
-  3. Chỉ hiển thị các tin tuyển dụng thỏa mãn đồng thời: `status = 'PUBLISHED'` và `deadline >= CURRENT_TIMESTAMP` và doanh nghiệp đang hoạt động bình thường.
+  2. Bộ lọc đa tiêu chí: Lọc theo kỹ năng yêu cầu, mức lương, loại hình công việc (`FULL_TIME`, `PART_TIME`, `INTERNSHIP`, `CONTRACT`), chế độ làm việc (`work_mode`: `ONSITE`, `REMOTE`, `HYBRID`), địa điểm, lĩnh vực doanh nghiệp (`industry`), hạn nộp, doanh nghiệp (lọc theo chuyên ngành/Major nằm ngoài phạm vi P0, đồng bộ SRS Module 07).
+  3. Chỉ hiển thị các tin tuyển dụng thỏa mãn đồng thời: `status = 'PUBLISHED'` và `(deadline IS NULL OR deadline >= ngày hiện tại theo múi giờ Asia/Ho_Chi_Minh)` (tin có `deadline` hết hạn sau cuối ngày `23:59:59` UTC+7) và doanh nghiệp đang hoạt động bình thường.
   4. Hỗ trợ sắp xếp theo tin mới nhất, hạn nộp gần nhất và phân trang danh sách.
 
 #### FR-JDISC-02: Xem chi tiết Cơ hội Việc làm
@@ -634,8 +634,8 @@ Tài liệu này chuẩn hóa và chuyển đổi toàn bộ phạm vi nghiệp 
 | **FR-CVR-03**   |    M04     | `company_verification_requests`                | `POST /companies/:id/reject`            | Bắt buộc nhập lý do từ chối; công ty được sửa và Resubmit.                    |
 | **FR-CRM-02**   |    M05     | `company_contacts`                             | `POST /companies/:id/contacts`          | Chỉ cho phép duy nhất 1 Primary Contact; bảo vệ chống xung đột đồng thời.     |
 | **FR-CRM-04**   |    M05     | Tổng hợp (Read-only aggregation)               | `GET /companies/:id/360`                | Hiển thị trọn vẹn Profile, Contacts, Jobs, Applicants, Tương tác, Follow-up.  |
-| **FR-JOB-01**   |    M06     | `jobs`, `job_skills`                           | `POST /jobs`                            | Chỉ Company `APPROVED` mới tạo được; trạng thái ban đầu `DRAFT`.              |
-| **FR-JOB-03**   |    M06     | `jobs`, `activity_logs`                        | `POST /jobs/:id/approve`                | Duyệt tin sang `PUBLISHED`; hiển thị ra cổng tìm việc sinh viên.              |
+| **FR-JOB-01**   |    M06     | `jobs`, `job_skills`                           | `POST /jobs`                            | Chỉ Company `APPROVED` mới tạo được; trạng thái ban đầu `DRAFT` (`title`, `description`, `employment_type` bắt buộc). |
+| **FR-JOB-03**   |    M06     | `jobs`, `activity_logs`                        | `POST /jobs/:id/approve`                | Duyệt tin sang `PUBLISHED` (cập nhật `reviewed_by`, `reviewed_at`, xóa `rejection_reason`); khi từ chối ghi `rejection_reason`, `reviewed_by`, `reviewed_at` và audit qua `activity_logs`. |
 | **FR-JDISC-01** |    M07     | `jobs`, `companies`                            | `GET /jobs/public`                      | Tìm kiếm, lọc theo tiêu chí; chỉ trả tin `PUBLISHED` và còn hạn nộp.          |
 | **FR-APP-01**   |    M08     | `applications`, `application_cv_snapshots`     | `POST /jobs/:id/apply`                  | Đóng băng CV Snapshot kèm SHA-256; ghi Status History; chống nộp trùng.       |
 | **FR-APP-02**   |    M08     | `applications`, `application_status_histories` | `POST /applications/:id/withdraw`       | Rút đơn ở bước đầu thành công; chặn rút đơn khi đã bước vào phỏng vấn.        |
