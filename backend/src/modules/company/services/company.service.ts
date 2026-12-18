@@ -295,6 +295,30 @@ export class CompanyService {
   }
 
   /**
+   * Xác định companyId mà tài khoản Employer hiện tại được phép quản lý qua CompanyContact đang hoạt động.
+   * Cung cấp public contract cho các module khác (như JobModule) nhằm không truy vấn trực tiếp bảng company_contacts.
+   */
+  async resolveEmployerCompanyIdOrThrow(userId: string): Promise<string> {
+    const contact = await this.prisma.companyContact.findFirst({
+      where: {
+        userId,
+        isActive: true,
+      },
+      select: {
+        companyId: true,
+      },
+    });
+
+    if (!contact) {
+      throw new ForbiddenException(
+        'Tài khoản của bạn chưa được liên kết với hồ sơ doanh nghiệp hợp lệ.',
+      );
+    }
+
+    return contact.companyId;
+  }
+
+  /**
    * Truy xuất danh sách userId của các nhân sự đang hoạt động có gắn tài khoản đăng nhập
    * thuộc doanh nghiệp (ưu tiên Primary Contact nếu có tài khoản).
    * Đảm bảo hệ thống thông báo luôn định tuyến đúng tới người dùng có tài khoản,

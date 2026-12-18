@@ -12,6 +12,7 @@ import { RolesGuard } from './common/guards/roles.guard';
 import { PermissionsGuard } from './common/guards/permissions.guard';
 import { AuditLogModule } from './infrastructure/audit/audit-log.module';
 import { NotificationModule } from './modules/notification/notification.module';
+import { JobModule } from './modules/job/job.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { NotificationModule } from './modules/notification/notification.module';
     AuthModule,
     StudentModule,
     CompanyModule,
+    JobModule,
     NotificationModule,
   ],
   controllers: [AppController],
@@ -43,4 +45,4 @@ import { NotificationModule } from './modules/notification/notification.module';
     },
   ],
 })
-export class AppModule { }
+export class AppModule {}
