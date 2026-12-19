@@ -25,6 +25,7 @@ import { JobService } from '../services/job.service';
 import { CreateJobDto } from '../dto/create-job.dto';
 import { UpdateJobDto } from '../dto/update-job.dto';
 import { QueryEmployerJobsDto } from '../dto/query-employer-jobs.dto';
+import { EmptyBodyPipe } from '../../../common/pipes/empty-body.pipe';
 
 @ApiTags('Employer - Job Management')
 @ApiBearerAuth('JWT-auth')
@@ -182,6 +183,59 @@ export class EmployerJobController {
     return {
       statusCode: HttpStatus.OK,
       message: 'Cập nhật tin tuyển dụng thành công.',
+      data,
+    };
+  }
+
+  // Endpoint gửi duyệt hoặc gửi duyệt lại tin tuyển dụng (DRAFT/REJECTED -> PENDING_APPROVAL);
+  // EmptyBodyPipe chặn payload thừa (400) nếu client cố tình gửi kèm dữ liệu trong request body
+  @Post(':id/submit')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('JOB_UPDATE')
+  @ApiOperation({
+    summary: 'Gửi duyệt hoặc gửi duyệt lại tin tuyển dụng',
+    description:
+      'Chuyển trạng thái DRAFT -> PENDING_APPROVAL (SUBMIT_JOB) hoặc REJECTED -> PENDING_APPROVAL (RESUBMIT_JOB, giữ tạm rejectionReason cũ để Career Center đối chiếu). Không nhận payload body.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Mã định danh UUID v4 của tin tuyển dụng',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Gửi duyệt tin tuyển dụng thành công.',
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Client gửi kèm dữ liệu trong body hoặc dữ liệu tin không hợp lệ (ví dụ: deadline đã quá hạn, lương sai).',
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Không có quyền hoặc doanh nghiệp chưa được duyệt (APPROVED) / đang tạm ngưng.',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Không tìm thấy tin tuyển dụng thuộc quyền quản lý.',
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'Tin không ở trạng thái DRAFT/REJECTED hoặc bị gửi trùng đồng thời.',
+  })
+  async submitJob(
+    @CurrentUser('id') userId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body(EmptyBodyPipe) _body?: unknown,
+    @Ip() ipAddress?: string,
+  ) {
+    void _body;
+    const data = await this.jobService.submitJob({ userId, ipAddress }, id);
+
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Gửi duyệt tin tuyển dụng thành công.',
       data,
     };
   }

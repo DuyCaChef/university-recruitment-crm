@@ -1,15 +1,25 @@
 import {
+  ConflictException,
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { JobStatus, Prisma } from '@prisma/client';
+import {
+  CompanyVerificationStatus,
+  JobStatus,
+  Prisma,
+  UserStatus,
+} from '@prisma/client';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { CompanyService } from '../../company/services/company.service';
+import { NotificationService } from '../../notification/services/notification.service';
 import { CreateJobDto, JobSkillItemDto } from '../dto/create-job.dto';
 import { UpdateJobDto } from '../dto/update-job.dto';
 import { QueryEmployerJobsDto } from '../dto/query-employer-jobs.dto';
+import { RejectJobDto } from '../dto/reject-job.dto';
+import { QueryCareerCenterJobsDto } from '../dto/query-career-center-jobs.dto';
 import {
   formatDateOnly,
   getTodayInVietnam,
@@ -21,6 +31,14 @@ export interface EmployerJobActionContext {
   userId: string;
   ipAddress?: string;
 }
+
+export interface CareerCenterJobActionContext {
+  userId: string;
+  ipAddress?: string;
+}
+
+export type ApproveBlockReason =
+  'COMPANY_NOT_ELIGIBLE' | 'DEADLINE_EXPIRED' | 'INVALID_CONTENT';
 
 interface NormalizedSkill {
   skillName: string;
@@ -59,11 +77,44 @@ type JobRecordWithSkills = Prisma.JobGetPayload<{
   select: typeof JOB_RESPONSE_SELECT;
 }>;
 
+const CAREER_CENTER_JOB_SELECT = {
+  ...JOB_RESPONSE_SELECT,
+  company: {
+    select: {
+      id: true,
+      name: true,
+      taxCode: true,
+      email: true,
+      verificationStatus: true,
+      relationshipStatus: true,
+    },
+  },
+  creator: {
+    select: {
+      id: true,
+      email: true,
+    },
+  },
+  reviewer: {
+    select: {
+      id: true,
+      email: true,
+    },
+  },
+} satisfies Prisma.JobSelect;
+
+type CareerCenterJobRecord = Prisma.JobGetPayload<{
+  select: typeof CAREER_CENTER_JOB_SELECT;
+}>;
+
 @Injectable()
 export class JobService {
+  private readonly logger = new Logger(JobService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly companyService: CompanyService,
+    private readonly notificationService: NotificationService,
   ) {}
 
   // =====================================================================
@@ -525,19 +576,646 @@ export class JobService {
     }
   }
 
+  /**
+   * Employer gửi duyệt lần đầu (DRAFT -> PENDING_APPROVAL) hoặc gửi lại (REJECTED -> PENDING_APPROVAL).
+   * - Khi RESUBMIT: giữ nguyên rejectionReason, reviewedBy, reviewedAt cũ để Career Center đối chiếu.
+   * - Submit lặp hoặc trạng thái khác DRAFT/REJECTED -> trả 409 Conflict.
+   */
+  async submitJob(context: EmployerJobActionContext, jobId: string) {
+    const companyId = await this.companyService.resolveEmployerCompanyIdOrThrow(
+      context.userId,
+    );
+    await this.ensureCompanyEligibleToRecruit(companyId, 'gửi duyệt');
+
+    const now = new Date();
+
+    const { updatedJob, isResubmit } = await this.prisma.$transaction(
+      async (tx) => {
+        // Khóa mức dòng kết hợp company_id để vừa chống IDOR vừa chống bấm submit đồng thời
+        const lockedRows = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id
+          FROM public.jobs
+          WHERE id = ${jobId}::uuid
+            AND company_id = ${companyId}::uuid
+          FOR UPDATE
+        `;
+
+        if (lockedRows.length === 0) {
+          throw new NotFoundException(
+            `Không tìm thấy tin tuyển dụng với mã định danh ${jobId}.`,
+          );
+        }
+
+        const currentJob = await tx.job.findUniqueOrThrow({
+          where: { id: jobId },
+          select: JOB_RESPONSE_SELECT,
+        });
+
+        if (
+          currentJob.status !== JobStatus.DRAFT &&
+          currentJob.status !== JobStatus.REJECTED
+        ) {
+          throw new ConflictException(
+            `Chỉ có thể gửi duyệt tin tuyển dụng ở trạng thái DRAFT hoặc REJECTED (trạng thái hiện tại: ${currentJob.status}).`,
+          );
+        }
+
+        // Kiểm tra lại dữ liệu tối thiểu, lương và hạn nộp (UTC+7) trước khi đưa vào hàng đợi
+        this.validateJobReadyForSubmission(currentJob);
+
+        const resubmit = currentJob.status === JobStatus.REJECTED;
+        const action = resubmit ? 'RESUBMIT_JOB' : 'SUBMIT_JOB';
+
+        const updateResult = await tx.job.updateMany({
+          where: {
+            id: jobId,
+            companyId,
+            status: currentJob.status,
+          },
+          data: {
+            status: JobStatus.PENDING_APPROVAL,
+            updatedAt: now,
+            // Chủ động không ghi đè rejectionReason / reviewedBy / reviewedAt khi RESUBMIT
+          },
+        });
+
+        if (updateResult.count === 0) {
+          throw new ConflictException(
+            'Trạng thái tin tuyển dụng vừa thay đổi. Vui lòng tải lại trang và thử lại.',
+          );
+        }
+
+        const refreshedJob = await tx.job.findUniqueOrThrow({
+          where: { id: jobId },
+          select: JOB_RESPONSE_SELECT,
+        });
+
+        await tx.activityLog.create({
+          data: {
+            actorUserId: context.userId,
+            action,
+            resourceType: 'JOB',
+            resourceId: jobId,
+            oldValues: {
+              status: currentJob.status,
+            } as unknown as Prisma.InputJsonValue,
+            newValues: (resubmit
+              ? {
+                  status: refreshedJob.status,
+                  previousRejectionReason: currentJob.rejectionReason,
+                }
+              : {
+                  status: refreshedJob.status,
+                }) as unknown as Prisma.InputJsonValue,
+            ipAddress: this.normalizeIpAddress(context.ipAddress),
+          },
+        });
+
+        return { updatedJob: refreshedJob, isResubmit: resubmit };
+      },
+    );
+
+    // Phát thông báo sau khi transaction commit để đảm bảo cô lập lỗi
+    await this.notifyCareerCenterOnJobSubmitted(updatedJob, isResubmit);
+
+    return this.mapJobResponse(updatedJob);
+  }
+
   // =====================================================================
-  // 2. PRIVATE HELPERS (ELIGIBILITY, VALIDATION, DIFF & SERIALIZER)
+  // 2. LUỒNG CAREER CENTER — HÀNG ĐỢI, CHI TIẾT, DUYỆT & TỪ CHỐI TIN
+  // =====================================================================
+
+  /**
+   * Career Center xem hàng đợi xét duyệt tin tuyển dụng (phân trang, lọc, tìm kiếm, sort whitelist).
+   * Mặc định status = PENDING_APPROVAL, sortBy = updatedAt, sortOrder = desc (tin mới gửi/gửi lại lên đầu).
+   */
+  async getReviewQueue(query: QueryCareerCenterJobsDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const statusFilter = query.status ?? JobStatus.PENDING_APPROVAL;
+    const sortBy = query.sortBy ?? 'updatedAt';
+    const sortOrder = query.sortOrder ?? 'desc';
+    const search = query.search?.trim() || null;
+
+    const where: Prisma.JobWhereInput = {
+      ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
+      ...(query.companyId ? { companyId: query.companyId } : {}),
+      ...(query.employmentType ? { employmentType: query.employmentType } : {}),
+      ...(query.workMode ? { workMode: query.workMode } : {}),
+      ...(search
+        ? {
+            OR: [
+              {
+                title: {
+                  contains: search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                company: {
+                  name: {
+                    contains: search,
+                    mode: 'insensitive',
+                  },
+                },
+              },
+              {
+                company: {
+                  taxCode: {
+                    contains: search,
+                    mode: 'insensitive',
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+
+    // Xác định thứ tự sắp xếp chính dựa trên sortBy và sortOrder, với nulls last cho deadline và reviewedAt
+    const primaryOrderBy: Prisma.JobOrderByWithRelationInput =
+      sortBy === 'title'
+        ? { title: sortOrder }
+        : sortBy === 'createdAt'
+          ? { createdAt: sortOrder }
+          : sortBy === 'deadline'
+            ? { deadline: { sort: sortOrder, nulls: 'last' } }
+            : sortBy === 'reviewedAt'
+              ? { reviewedAt: { sort: sortOrder, nulls: 'last' } }
+              : { updatedAt: sortOrder };
+
+    // Thực hiện transaction để đếm tổng số bản ghi và lấy danh sách tin tuyển dụng theo phân trang
+    const [total, records] = await this.prisma.$transaction([
+      this.prisma.job.count({ where }),
+      this.prisma.job.findMany({
+        where,
+        orderBy: [primaryOrderBy, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: CAREER_CENTER_JOB_SELECT,
+      }),
+    ]);
+
+    const todayVn = getTodayInVietnam();
+
+    return {
+      items: records.map((job) =>
+        this.mapCareerCenterJobResponse(job, todayVn),
+      ),
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  /**
+   * Career Center xem chi tiết 01 tin tuyển dụng (kèm thông tin doanh nghiệp, kỹ năng, metadata duyệt
+   * và lý do từ chối cũ nếu là tin resubmit).
+   */
+  async getJobDetailForCareerCenter(jobId: string) {
+    const job = await this.prisma.job.findUnique({
+      where: { id: jobId },
+      select: CAREER_CENTER_JOB_SELECT,
+    });
+
+    if (!job) {
+      throw new NotFoundException(
+        `Không tìm thấy tin tuyển dụng với mã định danh ${jobId}.`,
+      );
+    }
+
+    return this.mapCareerCenterJobResponse(job, getTodayInVietnam());
+  }
+
+  /**
+   * Career Center phê duyệt trực tiếp PENDING_APPROVAL -> PUBLISHED (không có trạng thái APPROVED trung gian).
+   * Áp dụng Phương án B: chặn 409 Conflict nếu công ty không còn APPROVED, deadline < today_vn hoặc nội dung lõi lỗi.
+   */
+  async approveJob(context: CareerCenterJobActionContext, jobId: string) {
+    // Kiểm tra tồn tại, trạng thái và gọi public contract CompanyService NGOÀI transaction
+    // để tránh giữ row lock hoặc chiếm đồng thời 2 connection pool.
+    const candidate = await this.prisma.job.findUnique({
+      where: { id: jobId },
+      select: {
+        id: true,
+        companyId: true,
+        status: true,
+      },
+    });
+
+    if (!candidate) {
+      throw new NotFoundException(
+        `Không tìm thấy tin tuyển dụng với mã định danh ${jobId}.`,
+      );
+    }
+
+    if (candidate.status !== JobStatus.PENDING_APPROVAL) {
+      throw new ConflictException(
+        `Chỉ có thể phê duyệt tin tuyển dụng đang ở trạng thái PENDING_APPROVAL (trạng thái hiện tại: ${candidate.status}).`,
+      );
+    }
+
+    const isCompanyEligible = await this.companyService.canCompanyRecruit(
+      candidate.companyId,
+    );
+    if (!isCompanyEligible) {
+      throw new ConflictException(
+        'Không thể phê duyệt tin tuyển dụng vì doanh nghiệp hiện không ở trạng thái APPROVED (chưa xác minh hoặc đang tạm ngưng). Bạn có thể từ chối tin kèm lý do.',
+      );
+    }
+
+    const now = new Date();
+    const todayVn = getTodayInVietnam();
+
+    const updatedJob = await this.prisma.$transaction(async (tx) => {
+      // Lớp khóa bi quan FOR UPDATE để ngăn hai cán bộ Career Center cùng xử lý 1 tin
+      const lockedRows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id
+        FROM public.jobs
+        WHERE id = ${jobId}::uuid
+        FOR UPDATE
+      `;
+
+      if (lockedRows.length === 0) {
+        throw new NotFoundException(
+          `Không tìm thấy tin tuyển dụng với mã định danh ${jobId}.`,
+        );
+      }
+
+      const currentJob = await tx.job.findUniqueOrThrow({
+        where: { id: jobId },
+        select: CAREER_CENTER_JOB_SELECT,
+      });
+
+      if (currentJob.status !== JobStatus.PENDING_APPROVAL) {
+        throw new ConflictException(
+          `Tin tuyển dụng không còn ở trạng thái PENDING_APPROVAL (trạng thái hiện tại: ${currentJob.status}) hoặc vừa được cán bộ khác xử lý.`,
+        );
+      }
+
+      // Kiểm tra lại trước khi ghi phòng trường hợp doanh nghiệp vừa đổi trạng thái ngay giữa 2 bước
+      if (
+        currentJob.company.verificationStatus !==
+        CompanyVerificationStatus.APPROVED
+      ) {
+        throw new ConflictException(
+          'Không thể phê duyệt tin tuyển dụng vì doanh nghiệp hiện không ở trạng thái APPROVED (chưa xác minh hoặc đang tạm ngưng). Bạn có thể từ chối tin kèm lý do.',
+        );
+      }
+
+      this.assertJobEligibleToApprove(currentJob, todayVn);
+
+      // Lớp bảo vệ thứ hai: conditional updateMany đảm bảo đúng trạng thái nguồn
+      const updateResult = await tx.job.updateMany({
+        where: {
+          id: jobId,
+          status: JobStatus.PENDING_APPROVAL,
+        },
+        data: {
+          status: JobStatus.PUBLISHED,
+          rejectionReason: null,
+          reviewedBy: context.userId,
+          reviewedAt: now,
+          updatedAt: now,
+        },
+      });
+
+      if (updateResult.count === 0) {
+        throw new ConflictException(
+          'Tin tuyển dụng này vừa được xử lý bởi một cán bộ Career Center khác.',
+        );
+      }
+
+      const refreshedJob = await tx.job.findUniqueOrThrow({
+        where: { id: jobId },
+        select: CAREER_CENTER_JOB_SELECT,
+      });
+
+      await tx.activityLog.create({
+        data: {
+          actorUserId: context.userId,
+          action: 'APPROVE_JOB',
+          resourceType: 'JOB',
+          resourceId: jobId,
+          oldValues: {
+            status: currentJob.status,
+            rejectionReason: currentJob.rejectionReason,
+          } as unknown as Prisma.InputJsonValue,
+          newValues: {
+            status: refreshedJob.status,
+            rejectionReason: null,
+            reviewedBy: context.userId,
+            reviewedAt: now.toISOString(),
+          } as unknown as Prisma.InputJsonValue,
+          ipAddress: this.normalizeIpAddress(context.ipAddress),
+        },
+      });
+
+      return refreshedJob;
+    });
+
+    await this.notifyCompanyOnJobReviewed(updatedJob, 'APPROVED');
+
+    return this.mapCareerCenterJobResponse(updatedJob, todayVn);
+  }
+
+  /**
+   * Career Center từ chối tin tuyển dụng PENDING_APPROVAL -> REJECTED kèm lý do bắt buộc.
+   * Chủ động KHÔNG chặn theo trạng thái doanh nghiệp hoặc deadline hết hạn để tránh kẹt chết hàng đợi.
+   */
+  async rejectJob(
+    context: CareerCenterJobActionContext,
+    jobId: string,
+    dto: RejectJobDto,
+  ) {
+    const normalizedReason = dto.rejectionReason?.trim() || '';
+    if (!normalizedReason) {
+      throw new BadRequestException(
+        'Bắt buộc nhập lý do từ chối (rejectionReason) và không được để trống.',
+      );
+    }
+
+    const now = new Date();
+
+    const updatedJob = await this.prisma.$transaction(async (tx) => {
+      const lockedRows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id
+        FROM public.jobs
+        WHERE id = ${jobId}::uuid
+        FOR UPDATE
+      `;
+
+      if (lockedRows.length === 0) {
+        throw new NotFoundException(
+          `Không tìm thấy tin tuyển dụng với mã định danh ${jobId}.`,
+        );
+      }
+
+      const currentJob = await tx.job.findUniqueOrThrow({
+        where: { id: jobId },
+        select: CAREER_CENTER_JOB_SELECT,
+      });
+
+      if (currentJob.status !== JobStatus.PENDING_APPROVAL) {
+        throw new ConflictException(
+          `Chỉ có thể từ chối tin tuyển dụng đang ở trạng thái PENDING_APPROVAL (trạng thái hiện tại: ${currentJob.status}).`,
+        );
+      }
+
+      const updateResult = await tx.job.updateMany({
+        where: {
+          id: jobId,
+          status: JobStatus.PENDING_APPROVAL,
+        },
+        data: {
+          status: JobStatus.REJECTED,
+          rejectionReason: normalizedReason,
+          reviewedBy: context.userId,
+          reviewedAt: now,
+          updatedAt: now,
+        },
+      });
+
+      if (updateResult.count === 0) {
+        throw new ConflictException(
+          'Tin tuyển dụng này vừa được xử lý bởi một cán bộ Career Center khác.',
+        );
+      }
+
+      const refreshedJob = await tx.job.findUniqueOrThrow({
+        where: { id: jobId },
+        select: CAREER_CENTER_JOB_SELECT,
+      });
+
+      await tx.activityLog.create({
+        data: {
+          actorUserId: context.userId,
+          action: 'REJECT_JOB',
+          resourceType: 'JOB',
+          resourceId: jobId,
+          oldValues: {
+            status: currentJob.status,
+            rejectionReason: currentJob.rejectionReason,
+          } as unknown as Prisma.InputJsonValue,
+          newValues: {
+            status: refreshedJob.status,
+            rejectionReason: normalizedReason,
+            reviewedBy: context.userId,
+            reviewedAt: now.toISOString(),
+          } as unknown as Prisma.InputJsonValue,
+          ipAddress: this.normalizeIpAddress(context.ipAddress),
+        },
+      });
+
+      return refreshedJob;
+    });
+
+    await this.notifyCompanyOnJobReviewed(updatedJob, 'REJECTED');
+
+    return this.mapCareerCenterJobResponse(updatedJob, getTodayInVietnam());
+  }
+
+  // =====================================================================
+  // 3. PRIVATE HELPERS (ELIGIBILITY, VALIDATION, DIFF & SERIALIZER)
   // =====================================================================
 
   // Hàm kiểm tra eligibility của doanh nghiệp thông qua public contract của CompanyService (BR-JOB-04).
   // Nếu không eligible, ném ForbiddenException với thông báo chuẩn.
   private async ensureCompanyEligibleToRecruit(
     companyId: string,
+    actionLabel = 'tạo hoặc chỉnh sửa',
   ): Promise<void> {
     const isEligible = await this.companyService.canCompanyRecruit(companyId);
     if (!isEligible) {
       throw new ForbiddenException(
-        'Doanh nghiệp chưa được xác minh pháp nhân (APPROVED) hoặc đang tạm ngưng, không thể tạo hoặc chỉnh sửa tin tuyển dụng.',
+        `Doanh nghiệp chưa được xác minh pháp nhân (APPROVED) hoặc đang tạm ngưng, không thể ${actionLabel} tin tuyển dụng.`,
+      );
+    }
+  }
+
+  // Kiểm tra dữ liệu tối thiểu, lương và hạn nộp trước khi gửi duyệt.
+  private validateJobReadyForSubmission(job: JobRecordWithSkills): void {
+    if (!job.title.trim()) {
+      throw new BadRequestException(
+        'Tiêu đề tin tuyển dụng không được để trống trước khi gửi duyệt.',
+      );
+    }
+
+    if (!job.description.trim()) {
+      throw new BadRequestException(
+        'Mô tả công việc không được để trống trước khi gửi duyệt.',
+      );
+    }
+
+    this.validateSalaryRange(job.salaryMin, job.salaryMax);
+
+    const deadlineStr = formatDateOnly(job.deadline);
+    if (deadlineStr !== null) {
+      this.validateAndParseDeadline(deadlineStr);
+    }
+  }
+
+  // Đánh giá các lý do chặn phê duyệt tin tuyển dụng (dùng cho Career Center và Employer).
+  private evaluateApproveBlockReasons(
+    job: CareerCenterJobRecord,
+    todayVn: string,
+  ): ApproveBlockReason[] {
+    const reasons: ApproveBlockReason[] = [];
+
+    if (job.company.verificationStatus !== CompanyVerificationStatus.APPROVED) {
+      reasons.push('COMPANY_NOT_ELIGIBLE');
+    }
+
+    const deadlineStr = formatDateOnly(job.deadline);
+    if (deadlineStr !== null && deadlineStr < todayVn) {
+      reasons.push('DEADLINE_EXPIRED');
+    }
+
+    const hasInvalidSalary =
+      (job.salaryMin !== null && job.salaryMin.lt(0)) ||
+      (job.salaryMax !== null && job.salaryMax.lt(0)) ||
+      (job.salaryMin !== null &&
+        job.salaryMax !== null &&
+        job.salaryMax.lt(job.salaryMin));
+
+    if (!job.title.trim() || !job.description.trim() || hasInvalidSalary) {
+      reasons.push('INVALID_CONTENT');
+    }
+
+    return reasons;
+  }
+
+  // Kiểm tra eligibility của tin tuyển dụng trước khi phê duyệt (Career Center).
+  private assertJobEligibleToApprove(
+    job: CareerCenterJobRecord,
+    todayVn: string,
+  ): void {
+    const deadlineStr = formatDateOnly(job.deadline);
+    if (deadlineStr !== null && deadlineStr < todayVn) {
+      throw new ConflictException(
+        `Không thể phê duyệt tin tuyển dụng vì hạn nộp hồ sơ (${deadlineStr}) đã quá hạn so với hôm nay (${todayVn}, giờ Việt Nam UTC+7). Vui lòng từ chối tin để doanh nghiệp gia hạn và gửi lại.`,
+      );
+    }
+
+    const reasons = this.evaluateApproveBlockReasons(job, todayVn);
+    if (reasons.includes('INVALID_CONTENT')) {
+      throw new ConflictException(
+        'Không thể phê duyệt tin tuyển dụng do nội dung lõi (tiêu đề, mô tả hoặc khoảng lương) không hợp lệ. Vui lòng từ chối tin kèm lý do để doanh nghiệp chỉnh sửa.',
+      );
+    }
+  }
+
+  // Hàm tiện ích gửi thông báo đến tất cả cán bộ Career Center khi doanh nghiệp gửi tin tuyển dụng mới hoặc gửi lại (resubmit).
+  private async notifyCareerCenterOnJobSubmitted(
+    job: JobRecordWithSkills,
+    isResubmit: boolean,
+  ): Promise<void> {
+    try {
+      const [reviewers, company] = await Promise.all([
+        this.prisma.user.findMany({
+          where: {
+            status: UserStatus.ACTIVE,
+            userRoles: {
+              some: {
+                role: {
+                  code: 'CAREER_CENTER',
+                },
+              },
+            },
+          },
+          select: { id: true },
+        }),
+        this.prisma.company.findUnique({
+          where: { id: job.companyId },
+          select: { name: true },
+        }),
+      ]);
+
+      if (reviewers.length === 0) return;
+
+      const companyName = company?.name ?? 'Doanh nghiệp';
+      const type = isResubmit ? 'JOB_RESUBMITTED' : 'JOB_SUBMITTED';
+      const title = isResubmit
+        ? 'Tin tuyển dụng được gửi duyệt lại'
+        : 'Tin tuyển dụng mới chờ xét duyệt';
+      const message = isResubmit
+        ? `${companyName} vừa gửi duyệt lại tin tuyển dụng "${job.title}". Vui lòng kiểm tra và xét duyệt.`
+        : `${companyName} vừa gửi tin tuyển dụng "${job.title}" chờ Trung tâm Hướng nghiệp xét duyệt.`;
+      const eventKey = `${isResubmit ? 'JOB_RESUBMIT' : 'JOB_SUBMIT'}:${job.id}:${job.updatedAt.toISOString()}`;
+
+      await Promise.allSettled(
+        reviewers.map((reviewer) =>
+          this.notificationService.createNotification({
+            userId: reviewer.id,
+            type,
+            title,
+            message,
+            resourceType: 'JOB',
+            resourceId: job.id,
+            eventKey,
+          }),
+        ),
+      );
+    } catch (error: unknown) {
+      this.logger.error(
+        `Lỗi gửi thông báo [${isResubmit ? 'JOB_RESUBMITTED' : 'JOB_SUBMITTED'}] cho jobId=${job.id}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+
+  /**
+   * Gửi thông báo đến doanh nghiệp khi tin tuyển dụng được xét duyệt.
+   */
+  private async notifyCompanyOnJobReviewed(
+    job: CareerCenterJobRecord,
+    decision: 'APPROVED' | 'REJECTED',
+  ): Promise<void> {
+    try {
+      const recipientUserIds =
+        await this.companyService.resolveCompanyNotificationRecipientUserIds(
+          job.companyId,
+        );
+
+      if (recipientUserIds.length === 0) return;
+
+      const timestamp = (job.reviewedAt ?? job.updatedAt).toISOString();
+      const isApproved = decision === 'APPROVED';
+
+      const type = isApproved ? 'JOB_APPROVED' : 'JOB_REJECTED';
+      const title = isApproved
+        ? 'Tin tuyển dụng đã được phê duyệt'
+        : 'Tin tuyển dụng bị từ chối';
+      const reasonSummary = job.rejectionReason
+        ? this.truncateText(job.rejectionReason, 220)
+        : '';
+      const message = isApproved
+        ? `Tin tuyển dụng "${job.title}" đã được Trung tâm Hướng nghiệp phê duyệt và chuyển sang trạng thái PUBLISHED.`
+        : `Tin tuyển dụng "${job.title}" chưa được phê duyệt. Lý do: ${reasonSummary} Vui lòng mở chi tiết tin để chỉnh sửa và gửi duyệt lại.`;
+      const eventKey = `${isApproved ? 'JOB_APPROVE' : 'JOB_REJECT'}:${job.id}:${timestamp}`;
+
+      await Promise.allSettled(
+        recipientUserIds.map((userId) =>
+          this.notificationService.createNotification({
+            userId,
+            type,
+            title,
+            message,
+            resourceType: 'JOB',
+            resourceId: job.id,
+            eventKey,
+          }),
+        ),
+      );
+    } catch (error: unknown) {
+      this.logger.error(
+        `Lỗi gửi thông báo [JOB_${decision}] cho jobId=${job.id}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
       );
     }
   }
@@ -689,6 +1367,51 @@ export class JobService {
       updatedAt: job.updatedAt,
       skills: job.skills,
     };
+  }
+
+  // Hàm tiện ích ánh xạ dữ liệu CareerCenterJobRecord từ DB sang định dạng trả về cho Career Center.
+  private mapCareerCenterJobResponse(
+    job: CareerCenterJobRecord,
+    todayVn: string,
+  ) {
+    const approveBlockReasons =
+      job.status === JobStatus.PENDING_APPROVAL
+        ? this.evaluateApproveBlockReasons(job, todayVn)
+        : [];
+
+    return {
+      id: job.id,
+      companyId: job.companyId,
+      createdBy: job.createdBy,
+      title: job.title,
+      description: job.description,
+      location: job.location,
+      employmentType: job.employmentType,
+      workMode: job.workMode,
+      salaryMin: this.decimalToNumber(job.salaryMin),
+      salaryMax: this.decimalToNumber(job.salaryMax),
+      deadline: formatDateOnly(job.deadline),
+      status: job.status,
+      rejectionReason: job.rejectionReason,
+      reviewedBy: job.reviewedBy,
+      reviewedAt: job.reviewedAt,
+      createdAt: job.createdAt,
+      updatedAt: job.updatedAt,
+      skills: job.skills,
+      company: job.company,
+      creator: job.creator,
+      reviewer: job.reviewer,
+      canApprove:
+        job.status === JobStatus.PENDING_APPROVAL &&
+        approveBlockReasons.length === 0,
+      approveBlockReasons,
+    };
+  }
+
+  // Hàm tiện ích cắt bớt chuỗi text nếu vượt quá maxLength, thêm dấu "..." vào cuối.
+  private truncateText(text: string, maxLength: number): string {
+    if (text.length <= maxLength) return text;
+    return `${text.slice(0, maxLength).trimEnd()}...`;
   }
 
   // Hàm tiện ích chuẩn hóa địa chỉ IP (IPv4/IPv6) để lưu vào ActivityLog, cắt bớt nếu quá dài (45 ký tự).
