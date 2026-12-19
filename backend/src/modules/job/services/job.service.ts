@@ -529,6 +529,8 @@ export class JobService {
   // 2. PRIVATE HELPERS (ELIGIBILITY, VALIDATION, DIFF & SERIALIZER)
   // =====================================================================
 
+  // Hàm kiểm tra eligibility của doanh nghiệp thông qua public contract của CompanyService (BR-JOB-04).
+  // Nếu không eligible, ném ForbiddenException với thông báo chuẩn.
   private async ensureCompanyEligibleToRecruit(
     companyId: string,
   ): Promise<void> {
@@ -540,6 +542,9 @@ export class JobService {
     }
   }
 
+  // Hàm tiện ích chuyển đổi number | null | undefined sang Prisma.Decimal | null để lưu vào DB.
+  // Nếu value là undefined hoặc null -> trả về null.
+  // Nếu value là number hợp lệ -> trả về Prisma.Decimal tương ứng.
   private toOptionalDecimal(
     value: number | null | undefined,
   ): Prisma.Decimal | null {
@@ -547,11 +552,13 @@ export class JobService {
     return new Prisma.Decimal(value);
   }
 
+  // Hàm tiện ích chuyển đổi Prisma.Decimal | null sang number | null để trả về cho client.
   private decimalToNumber(value: Prisma.Decimal | null): number | null {
     if (value === null) return null;
     return value.toNumber();
   }
 
+  // Hàm tiện ích so sánh hai giá trị Prisma.Decimal | null.
   private areDecimalsEqual(
     a: Prisma.Decimal | null,
     b: Prisma.Decimal | null,
@@ -561,6 +568,7 @@ export class JobService {
     return a.equals(b);
   }
 
+  // Hàm kiểm tra tính hợp lệ của mức lương (salaryMin, salaryMax) theo các quy tắc:
   private validateSalaryRange(
     salaryMin: Prisma.Decimal | null,
     salaryMax: Prisma.Decimal | null,
@@ -584,6 +592,7 @@ export class JobService {
     }
   }
 
+  // Hàm kiểm tra tính hợp lệ của deadline (YYYY-MM-DD) và chuyển sang Date UTC.
   private validateAndParseDeadline(deadlineStr: string): Date {
     const trimmed = deadlineStr.trim();
 
@@ -603,6 +612,11 @@ export class JobService {
     return parseDateOnlyToUtc(trimmed);
   }
 
+  // Hàm chuẩn hóa và kiểm tra danh sách kỹ năng (skills) của tin tuyển dụng:
+  // - Loại bỏ khoảng trắng đầu/cuối của skillName và requiredLevel.
+  // - Nếu skillName trống -> ném BadRequestException.
+  // - Nếu skillName bị trùng lặp (không phân biệt chữ hoa/thường) -> ném BadRequestException.
+  // - Trả về danh sách NormalizedSkill đã chuẩn hóa.
   private normalizeAndValidateSkills(
     skills: JobSkillItemDto[],
   ): NormalizedSkill[] {
@@ -632,6 +646,8 @@ export class JobService {
     return normalized;
   }
 
+  // Hàm so sánh hai danh sách kỹ năng đã chuẩn hóa (NormalizedSkill) để xác định xem chúng có giống nhau hay không.
+  // So sánh dựa trên skillName (không phân biệt chữ hoa/thường) và requiredLevel.
   private areSkillListsEqual(
     current: NormalizedSkill[],
     incoming: NormalizedSkill[],
@@ -651,6 +667,7 @@ export class JobService {
     );
   }
 
+  // Hàm tiện ích ánh xạ dữ liệu JobRecordWithSkills từ DB sang định dạng trả về cho client.
   private mapJobResponse(job: JobRecordWithSkills) {
     return {
       id: job.id,
@@ -674,10 +691,12 @@ export class JobService {
     };
   }
 
+  // Hàm tiện ích chuẩn hóa địa chỉ IP (IPv4/IPv6) để lưu vào ActivityLog, cắt bớt nếu quá dài (45 ký tự).
   private normalizeIpAddress(ipAddress?: string): string | null {
     return ipAddress ? ipAddress.slice(0, 45) : null;
   }
 
+  // Hàm tiện ích kiểm tra xem lỗi có phải là lỗi vi phạm ràng buộc duy nhất của Prisma hay không (ví dụ: trùng skillName trong job_skills).
   private isPrismaUniqueConstraintError(error: unknown): boolean {
     return (
       error instanceof Prisma.PrismaClientKnownRequestError &&
