@@ -44,9 +44,11 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
       !email?.endsWith('@student.agu.edu.vn')
     ) {
       return done(
-        new UnauthorizedException(
-          'Chỉ cho phép tài khoản email sinh viên AGU (@student.agu.edu.vn) đăng nhập.',
-        ),
+        new UnauthorizedException({
+          message:
+            'Chỉ cho phép tài khoản email sinh viên AGU (@student.agu.edu.vn) đăng nhập.',
+          errorCode: 'SSO_DOMAIN_FORBIDDEN',
+        }),
         false,
       );
     }

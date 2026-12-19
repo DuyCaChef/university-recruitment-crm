@@ -1,12 +1,16 @@
 import type { ReactElement } from "react";
 import { ArrowLeft, Mail, ShieldAlert } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 /**
  * UnauthorizedPage — Giải thích lỗi SSO khi email hợp lệ nhưng
  * chưa có trong dữ liệu sinh viên của nhà trường.
  */
 export default function UnauthorizedPage(): ReactElement {
+  const [searchParams] = useSearchParams();
+  const requiresStudentAccount =
+    searchParams.get("reason") === "student-account-required";
+
   return (
     <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-canvas px-4 py-8 text-ink md:px-6">
       <div
@@ -53,20 +57,28 @@ export default function UnauthorizedPage(): ReactElement {
                 id="unauthorized-title"
                 className="mt-3 text-h1 text-ink"
               >
-                Tài khoản chưa có trong dữ liệu nhà trường
+                {requiresStudentAccount
+                  ? "Bạn chưa chọn tài khoản Gmail sinh viên AGU"
+                  : "Tài khoản chưa có trong dữ liệu nhà trường"}
               </h1>
               <p className="mt-3 max-w-prose text-body-lg text-ink-2">
-                Email Google bạn vừa sử dụng chưa được ghi nhận trong dữ liệu
-                sinh viên của Trường Đại học An Giang nên chưa thể truy cập
-                Cổng Việc làm.
+                {requiresStudentAccount
+                  ? "Tài khoản Google bạn vừa chọn không thuộc miền email sinh viên của Trường Đại học An Giang, nên chưa thể truy cập Cổng Việc làm."
+                  : "Email Google bạn vừa sử dụng chưa được ghi nhận trong dữ liệu sinh viên của Trường Đại học An Giang nên chưa thể truy cập Cổng Việc làm."}
               </p>
             </div>
 
             <div className="mt-8 grid gap-3 md:grid-cols-2">
               <div className="rounded-card border border-line bg-subtle p-4">
-                <p className="text-body font-bold text-ink">Nếu bạn là sinh viên AGU</p>
+                <p className="text-body font-bold text-ink">
+                  {requiresStudentAccount
+                    ? "Cách đăng nhập"
+                    : "Nếu bạn là sinh viên AGU"}
+                </p>
                 <p className="mt-1.5 text-body text-ink-2">
-                  Hãy thử lại bằng email có đuôi{" "}
+                  {requiresStudentAccount
+                    ? "Quay lại trang đăng nhập và chọn đúng tài khoản Gmail có đuôi"
+                    : "Hãy thử lại bằng email có đuôi"}{" "}
                   <span className="text-mono font-mono font-medium text-ink">@student.agu.edu.vn</span>.
                 </p>
               </div>

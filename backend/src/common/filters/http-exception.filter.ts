@@ -56,6 +56,18 @@ export class HttpExceptionFilter implements ExceptionFilter {
       path: request.url,
     };
 
+    if (
+      status === HttpStatus.UNAUTHORIZED &&
+      errorCode === 'SSO_DOMAIN_FORBIDDEN' &&
+      request.path.endsWith('/auth/google/callback')
+    ) {
+      const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+      return response.redirect(
+        303,
+        `${clientUrl}/unauthorized?reason=student-account-required`,
+      );
+    }
+
     response.status(status).json(errorResponse);
   }
 }
