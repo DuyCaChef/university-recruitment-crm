@@ -23,6 +23,7 @@ import { QueryCareerCenterJobsDto } from '../dto/query-career-center-jobs.dto';
 import {
   formatDateOnly,
   getTodayInVietnam,
+  isJobDeadlineExpired,
   isValidDateOnlyString,
   parseDateOnlyToUtc,
 } from '../../../common/utils/job-date.util';
@@ -39,6 +40,25 @@ export interface CareerCenterJobActionContext {
 
 export type ApproveBlockReason =
   'COMPANY_NOT_ELIGIBLE' | 'DEADLINE_EXPIRED' | 'INVALID_CONTENT';
+
+export type JobApplicationBlockReason =
+  | 'JOB_NOT_FOUND'
+  | 'JOB_NOT_PUBLISHED'
+  | 'JOB_CLOSED'
+  | 'DEADLINE_EXPIRED'
+  | 'COMPANY_NOT_ELIGIBLE';
+
+export interface JobApplicationEligibilityResult {
+  eligible: boolean;
+  reason?: JobApplicationBlockReason | null;
+  job?: {
+    id: string;
+    companyId: string;
+    title: string;
+    status: JobStatus;
+    deadline: string | null;
+  };
+}
 
 interface NormalizedSkill {
   skillName: string;
@@ -679,6 +699,164 @@ export class JobService {
     await this.notifyCareerCenterOnJobSubmitted(updatedJob, isResubmit);
 
     return this.mapJobResponse(updatedJob);
+  }
+
+  /**
+   * Employer chủ động đóng tin tuyển dụng đang ở trạng thái PUBLISHED -> CLOSED .
+   * - Chủ động KHÔNG gọi ensureCompanyEligibleToRecruit để công ty đang SUSPENDED vẫn tự dừng tuyển dụng được.
+   * - Chặn IDOR (404) nếu tin không thuộc doanh nghiệp hiện tại; trạng thái khác PUBLISHED -> 409 Conflict.
+   * - Không hỗ trợ mở lại tin CLOSED trong P0.
+   */
+  async closeJobByEmployer(context: EmployerJobActionContext, jobId: string) {
+    const companyId = await this.companyService.resolveEmployerCompanyIdOrThrow(
+      context.userId,
+    );
+
+    const now = new Date();
+    const todayVn = getTodayInVietnam();
+
+    const closedJob = await this.prisma.$transaction(async (tx) => {
+      // Lớp 1: Khóa bi quan mức dòng kết hợp lọc company_id để chống IDOR và race condition với Auto-close/updateJob
+      const lockedRows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id
+        FROM public.jobs
+        WHERE id = ${jobId}::uuid
+          AND company_id = ${companyId}::uuid
+        FOR UPDATE
+      `;
+
+      if (lockedRows.length === 0) {
+        throw new NotFoundException(
+          `Không tìm thấy tin tuyển dụng với mã định danh ${jobId}.`,
+        );
+      }
+
+      const currentJob = await tx.job.findUniqueOrThrow({
+        where: { id: jobId },
+        select: JOB_RESPONSE_SELECT,
+      });
+
+      if (currentJob.status !== JobStatus.PUBLISHED) {
+        throw new ConflictException(
+          `Chỉ có thể đóng tin tuyển dụng đang ở trạng thái PUBLISHED (trạng thái hiện tại: ${currentJob.status}).`,
+        );
+      }
+
+      // Lớp 2: Conditional updateMany đảm bảo đúng trạng thái nguồn tại thời điểm ghi
+      const updateResult = await tx.job.updateMany({
+        where: {
+          id: jobId,
+          companyId,
+          status: JobStatus.PUBLISHED,
+        },
+        data: {
+          status: JobStatus.CLOSED,
+          updatedAt: now,
+        },
+      });
+
+      if (updateResult.count === 0) {
+        throw new ConflictException(
+          'Trạng thái tin tuyển dụng vừa thay đổi. Vui lòng tải lại trang và thử lại.',
+        );
+      }
+
+      const refreshedJob = await tx.job.findUniqueOrThrow({
+        where: { id: jobId },
+        select: JOB_RESPONSE_SELECT,
+      });
+
+      const currentDeadlineStr = formatDateOnly(currentJob.deadline);
+
+      await tx.activityLog.create({
+        data: {
+          actorUserId: context.userId,
+          action: 'CLOSE_JOB',
+          resourceType: 'JOB',
+          resourceId: jobId,
+          oldValues: {
+            status: currentJob.status,
+            deadline: currentDeadlineStr,
+          } as unknown as Prisma.InputJsonValue,
+          newValues: {
+            status: refreshedJob.status,
+            deadline: formatDateOnly(refreshedJob.deadline),
+            closeMode: 'MANUAL',
+            closedByRole: 'EMPLOYER',
+            wasDeadlineExpired: isJobDeadlineExpired(
+              currentJob.deadline,
+              todayVn,
+            ),
+          } as unknown as Prisma.InputJsonValue,
+          ipAddress: this.normalizeIpAddress(context.ipAddress),
+        },
+      });
+
+      return refreshedJob;
+    });
+
+    return this.mapJobResponse(closedJob);
+  }
+
+  /**
+   * Public Contract cho Module 08 (Application) và kiểm thử TASK-S3-07:
+   * Kiểm tra độc lập một tin có đủ điều kiện nhận đơn ứng tuyển mới hay không,
+   * kể cả khi Scheduler Auto-close chưa kịp chạy (BR-JOB-11 / TC-JOB-24).
+   * Lưu ý: Khi triển khai POST /applications ở Module 08, cần gọi kiểm tra lại ngay lúc nộp đơn.
+   */
+  async evaluateJobApplicationEligibility(
+    jobId: string,
+    now: Date = new Date(),
+  ): Promise<JobApplicationEligibilityResult> {
+    const job = await this.prisma.job.findUnique({
+      where: { id: jobId },
+      select: {
+        id: true,
+        companyId: true,
+        title: true,
+        status: true,
+        deadline: true,
+      },
+    });
+
+    if (!job) {
+      return { eligible: false, reason: 'JOB_NOT_FOUND' };
+    }
+
+    const snapshot = {
+      id: job.id,
+      companyId: job.companyId,
+      title: job.title,
+      status: job.status,
+      deadline: formatDateOnly(job.deadline),
+    };
+
+    if (job.status === JobStatus.CLOSED) {
+      return { eligible: false, reason: 'JOB_CLOSED', job: snapshot };
+    }
+
+    if (job.status !== JobStatus.PUBLISHED) {
+      return { eligible: false, reason: 'JOB_NOT_PUBLISHED', job: snapshot };
+    }
+
+    const todayVn = getTodayInVietnam(now);
+    if (isJobDeadlineExpired(job.deadline, todayVn)) {
+      return { eligible: false, reason: 'DEADLINE_EXPIRED', job: snapshot };
+    }
+
+    const isCompanyEligible = await this.companyService.canCompanyRecruit(
+      job.companyId,
+    );
+
+    if (!isCompanyEligible) {
+      return {
+        eligible: false,
+        reason: 'COMPANY_NOT_ELIGIBLE',
+        job: snapshot,
+      };
+    }
+
+    return { eligible: true, reason: null, job: snapshot };
   }
 
   // =====================================================================

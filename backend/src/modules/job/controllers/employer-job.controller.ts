@@ -239,4 +239,63 @@ export class EmployerJobController {
       data,
     };
   }
+
+  // Endpoint chủ động đóng tin tuyển dụng đang PUBLISHED -> CLOSED (UC-JOB-08):
+  // - EmptyBodyPipe chặn payload thừa / cố truyền status (400).
+  // - Không chặn theo canCompanyRecruit ở service để công ty đang SUSPENDED vẫn tự đóng tin được.
+  @Post(':id/close')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('JOB_UPDATE')
+  @ApiOperation({
+    summary: 'Đóng tin tuyển dụng thủ công (PUBLISHED -> CLOSED)',
+    description:
+      'Chỉ cho phép đóng tin đang ở trạng thái PUBLISHED thuộc doanh nghiệp của mình. Không hỗ trợ mở lại tin CLOSED trong P0. Không nhận payload body.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Mã định danh UUID v4 của tin tuyển dụng',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Đóng tin tuyển dụng thành công.',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Client gửi kèm dữ liệu trong body hoặc UUID không hợp lệ.',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Chưa xác thực người dùng.',
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'Không có quyền đóng tin tuyển dụng.',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Không tìm thấy tin tuyển dụng thuộc quyền quản lý.',
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'Tin không ở trạng thái PUBLISHED hoặc vừa thay đổi trạng thái đồng thời.',
+  })
+  async closeJob(
+    @CurrentUser('id') userId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body(EmptyBodyPipe) _body?: unknown,
+    @Ip() ipAddress?: string,
+  ) {
+    void _body;
+    const data = await this.jobService.closeJobByEmployer(
+      { userId, ipAddress },
+      id,
+    );
+
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Đóng tin tuyển dụng thành công.',
+      data,
+    };
+  }
 }

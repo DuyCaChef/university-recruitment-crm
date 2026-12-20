@@ -1,5 +1,5 @@
 const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-const VIETNAM_TIMEZONE = 'Asia/Ho_Chi_Minh';
+export const VIETNAM_TIMEZONE = 'Asia/Ho_Chi_Minh';
 
 /**
  * Lấy ngày hiện tại theo múi giờ Asia/Ho_Chi_Minh (UTC+7) dưới dạng "YYYY-MM-DD".
@@ -44,4 +44,18 @@ export function parseDateOnlyToUtc(dateStr: string): Date {
 export function formatDateOnly(date: Date | null): string | null {
   if (!date) return null;
   return date.toISOString().slice(0, 10); // YYYY-MM-DD
+}
+
+/**
+ * Kiểm tra tin tuyển dụng đã quá hạn nộp hồ sơ hay chưa theo múi giờ Asia/Ho_Chi_Minh (UTC+7).
+ * Quy ước: deadline IS NULL -> không bao giờ hết hạn; deadline < today_vn -> đã hết hạn
+ * (tin có deadline === today_vn vẫn còn hiệu lực đến hết 23:59:59 giờ Việt Nam).
+ */
+export function isJobDeadlineExpired(
+  deadline: Date | null,
+  todayVn: string = getTodayInVietnam(),
+): boolean {
+  const deadlineStr = formatDateOnly(deadline);
+  if (deadlineStr === null) return false; // không bao giờ hết hạn
+  return deadlineStr < todayVn;
 }
