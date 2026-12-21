@@ -20,6 +20,7 @@ import { UpdateJobDto } from '../dto/update-job.dto';
 import { QueryEmployerJobsDto } from '../dto/query-employer-jobs.dto';
 import { RejectJobDto } from '../dto/reject-job.dto';
 import { QueryCareerCenterJobsDto } from '../dto/query-career-center-jobs.dto';
+import { CloseJobDto } from '../dto/close-job.dto';
 import {
   formatDateOnly,
   getTodayInVietnam,
@@ -1215,6 +1216,110 @@ export class JobService {
     return this.mapCareerCenterJobResponse(updatedJob, getTodayInVietnam(now));
   }
 
+  /**
+   * Career Center chủ động đóng tin tuyển dụng đang ở trạng thái PUBLISHED -> CLOSED.
+   * - Chủ động KHÔNG kiểm tra trạng thái doanh nghiệp (SUSPENDED vẫn đóng được) hay hạn nộp (quá hạn vẫn đóng được),
+   *   phục vụ xử lý tin vi phạm, doanh nghiệp tạm ngưng hoặc HR bị khóa tài khoản.
+   * - Chỉ cho phép chuyển PUBLISHED -> CLOSED (trạng thái khác kể cả CLOSED -> 409 Conflict).
+   * - Khóa 2 lớp (FOR UPDATE + conditional updateMany) chống đóng trùng đồng thời.
+   * - Giữ nguyên rejectionReason / reviewedBy / reviewedAt; lý do đóng (tùy chọn) lưu vào activity_logs và thông báo.
+   */
+  async closeJobByCareerCenter(
+    context: CareerCenterJobActionContext,
+    jobId: string,
+    dto?: CloseJobDto,
+  ) {
+    // Phòng vệ thêm trường hợp service được gọi trực tiếp từ unit test hoặc module khác
+    const normalizedReason = dto?.reason?.trim() || null;
+    const now = new Date();
+    const todayVn = getTodayInVietnam(now);
+
+    const closedJob = await this.prisma.$transaction(async (tx) => {
+      // Lớp 1: Khóa bi quan mức dòng (không lọc company_id vì Career Center quản lý toàn trường)
+      const lockedRows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id
+        FROM public.jobs
+        WHERE id = ${jobId}::uuid
+        FOR UPDATE
+      `;
+
+      if (lockedRows.length === 0) {
+        throw new NotFoundException(
+          `Không tìm thấy tin tuyển dụng với mã định danh ${jobId}.`,
+        );
+      }
+
+      const currentJob = await tx.job.findUniqueOrThrow({
+        where: { id: jobId },
+        select: CAREER_CENTER_JOB_SELECT,
+      });
+
+      if (currentJob.status !== JobStatus.PUBLISHED) {
+        throw new ConflictException(
+          `Chỉ có thể đóng tin tuyển dụng đang ở trạng thái PUBLISHED (trạng thái hiện tại: ${currentJob.status}).`,
+        );
+      }
+
+      // Lớp 2: Conditional updateMany đảm bảo đúng trạng thái nguồn tại thời điểm ghi
+      const updateResult = await tx.job.updateMany({
+        where: {
+          id: jobId,
+          status: JobStatus.PUBLISHED,
+        },
+        data: {
+          status: JobStatus.CLOSED,
+          updatedAt: now,
+        },
+      });
+
+      if (updateResult.count === 0) {
+        throw new ConflictException(
+          'Trạng thái tin tuyển dụng vừa thay đổi. Vui lòng tải lại trang và thử lại.',
+        );
+      }
+
+      const refreshedJob = await tx.job.findUniqueOrThrow({
+        where: { id: jobId },
+        select: CAREER_CENTER_JOB_SELECT,
+      });
+
+      await tx.activityLog.create({
+        data: {
+          actorUserId: context.userId,
+          action: 'CLOSE_JOB',
+          resourceType: 'JOB',
+          resourceId: jobId,
+          oldValues: {
+            status: currentJob.status,
+            deadline: formatDateOnly(currentJob.deadline),
+          } as unknown as Prisma.InputJsonValue,
+          newValues: {
+            status: refreshedJob.status,
+            deadline: formatDateOnly(refreshedJob.deadline),
+            closeMode: 'MANUAL',
+            closedByRole: 'CAREER_CENTER',
+            reason: normalizedReason,
+            wasDeadlineExpired: isJobDeadlineExpired(
+              currentJob.deadline,
+              todayVn,
+            ),
+          } as unknown as Prisma.InputJsonValue,
+          ipAddress: this.normalizeIpAddress(context.ipAddress),
+        },
+      });
+
+      return refreshedJob;
+    });
+
+    // Phát thông báo sau khi transaction commit để lỗi thông báo không rollback việc đóng tin
+    await this.notifyCompanyOnJobClosedByCareerCenter(
+      closedJob,
+      normalizedReason,
+    );
+
+    return this.mapCareerCenterJobResponse(closedJob, todayVn);
+  }
+
   // =====================================================================
   // 3. PRIVATE HELPERS (ELIGIBILITY, VALIDATION, DIFF & SERIALIZER)
   // =====================================================================
@@ -1413,6 +1518,68 @@ export class JobService {
     } catch (error: unknown) {
       this.logger.error(
         `Lỗi gửi thông báo [JOB_${decision}] cho jobId=${job.id}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+
+  /**
+   * Gửi thông báo in-app cô lập lỗi tới các đầu mối hợp lệ của doanh nghiệp khi Career Center đóng tin.
+   * Trường hợp doanh nghiệp không còn tài khoản HR hoạt động (ví dụ HR bị khóa) -> ghi warn và bỏ qua êm ái.
+   */
+  private async notifyCompanyOnJobClosedByCareerCenter(
+    job: CareerCenterJobRecord,
+    reason: string | null,
+  ): Promise<void> {
+    try {
+      const recipientUserIds =
+        await this.companyService.resolveCompanyNotificationRecipientUserIds(
+          job.companyId,
+        );
+
+      if (recipientUserIds.length === 0) {
+        this.logger.warn(
+          `Bỏ qua gửi thông báo [JOB_CLOSED_BY_CAREER_CENTER] cho jobId=${job.id} vì công ty ${job.companyId} không có tài khoản người nhận hoạt động.`,
+        );
+        return;
+      }
+
+      const title = 'Tin tuyển dụng đã bị Trung tâm Hướng nghiệp đóng';
+      const reasonPart = reason
+        ? ` Lý do: ${this.truncateText(reason, 220)}`
+        : '';
+      const message = `Tin tuyển dụng "${job.title}" đã được Trung tâm Hướng nghiệp đóng thủ công và chuyển sang trạng thái CLOSED.${reasonPart}`;
+      const eventKey = `JOB_CLOSE_BY_CC:${job.id}:${job.updatedAt.toISOString()}`;
+
+      const results = await Promise.allSettled(
+        recipientUserIds.map((userId) =>
+          this.notificationService.createNotification({
+            userId,
+            type: 'JOB_CLOSED_BY_CAREER_CENTER',
+            title,
+            message,
+            resourceType: 'JOB',
+            resourceId: job.id,
+            eventKey,
+          }),
+        ),
+      );
+
+      results.forEach((result, index) => {
+        if (result.status === 'rejected') {
+          this.logger.error(
+            `Lỗi gửi thông báo [JOB_CLOSED_BY_CAREER_CENTER] cho jobId=${job.id}, userId=${recipientUserIds[index]}: ${
+              result.reason instanceof Error
+                ? result.reason.message
+                : String(result.reason)
+            }`,
+          );
+        }
+      });
+    } catch (error: unknown) {
+      this.logger.error(
+        `Lỗi gửi thông báo [JOB_CLOSED_BY_CAREER_CENTER] cho jobId=${job.id}: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );

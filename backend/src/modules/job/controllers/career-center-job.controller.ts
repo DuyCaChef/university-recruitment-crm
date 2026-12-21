@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiBody,
   ApiOperation,
   ApiParam,
   ApiResponse,
@@ -24,6 +25,7 @@ import { EmptyBodyPipe } from '../../../common/pipes/empty-body.pipe';
 import { JobService } from '../services/job.service';
 import { QueryCareerCenterJobsDto } from '../dto/query-career-center-jobs.dto';
 import { RejectJobDto } from '../dto/reject-job.dto';
+import { CloseJobDto } from '../dto/close-job.dto';
 
 // Khóa toàn bộ route xét duyệt tin tuyển dụng cho vai trò CAREER_CENTER có quyền JOB_APPROVE
 // (đảm bảo tách bạch với EMPLOYER, STUDENT và tài khoản ADMIN thuần kỹ thuật)
@@ -224,6 +226,65 @@ export class CareerCenterJobController {
     return {
       statusCode: HttpStatus.OK,
       message: 'Từ chối tin tuyển dụng thành công.',
+      data,
+    };
+  }
+
+  // Endpoint đóng tin tuyển dụng thủ công (PUBLISHED -> CLOSED)
+  @Post(':id/close')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Đóng tin tuyển dụng thủ công (PUBLISHED -> CLOSED)',
+    description:
+      'Đóng tin đang PUBLISHED bất kể công ty SUSPENDED, tin quá hạn hay tài khoản HR bị khóa. Cho phép truyền reason tùy chọn; chặn mở lại tin CLOSED (409) và chặn mọi trường ngoài whitelist (400).',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Mã định danh UUID v4 của tin tuyển dụng',
+  })
+  @ApiBody({ type: CloseJobDto, required: false })
+  @ApiResponse({
+    status: 200,
+    description: 'Đóng tin tuyển dụng thành công.',
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'UUID không hợp lệ, reason sai kiểu/vượt quá 500 ký tự, hoặc gửi trường ngoài whitelist.',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Chưa xác thực người dùng.',
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Chỉ tài khoản CAREER_CENTER có quyền JOB_APPROVE được phép đóng tin.',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Không tìm thấy tin tuyển dụng.',
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'Tin không ở trạng thái PUBLISHED (kể cả đã CLOSED) hoặc vừa bị đóng đồng thời bởi tác nhân khác.',
+  })
+  async closeJob(
+    @CurrentUser('id') userId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto?: CloseJobDto,
+    @Ip() ipAddress?: string,
+  ) {
+    const data = await this.jobService.closeJobByCareerCenter(
+      { userId, ipAddress },
+      id,
+      dto,
+    );
+
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Đóng tin tuyển dụng thành công.',
       data,
     };
   }
