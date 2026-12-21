@@ -50,7 +50,7 @@ export type JobApplicationBlockReason =
 
 export interface JobApplicationEligibilityResult {
   eligible: boolean;
-  reason?: JobApplicationBlockReason | null;
+  reason: JobApplicationBlockReason | null;
   job?: {
     id: string;
     companyId: string;
@@ -159,9 +159,11 @@ export class JobService {
     const salaryMaxDecimal = this.toOptionalDecimal(dto.salaryMax);
     this.validateSalaryRange(salaryMinDecimal, salaryMaxDecimal);
 
+    const todayVn = getTodayInVietnam();
+
     const deadlineDate =
       dto.deadline !== undefined && dto.deadline !== null
-        ? this.validateAndParseDeadline(dto.deadline)
+        ? this.validateAndParseDeadline(dto.deadline, todayVn)
         : null;
 
     const normalizedSkills = this.normalizeAndValidateSkills(dto.skills ?? []);
@@ -229,7 +231,7 @@ export class JobService {
         return fullJob;
       });
 
-      return this.mapJobResponse(createdJob);
+      return this.mapJobResponse(createdJob, todayVn);
     } catch (error: unknown) {
       if (this.isPrismaUniqueConstraintError(error)) {
         throw new BadRequestException(
@@ -288,8 +290,10 @@ export class JobService {
       }),
     ]);
 
+    const todayVn = getTodayInVietnam();
+
     return {
-      items: records.map((job) => this.mapJobResponse(job)),
+      items: records.map((job) => this.mapJobResponse(job, todayVn)),
       meta: {
         total,
         page,
@@ -320,7 +324,7 @@ export class JobService {
       );
     }
 
-    return this.mapJobResponse(job);
+    return this.mapJobResponse(job, getTodayInVietnam());
   }
 
   /**
@@ -350,12 +354,8 @@ export class JobService {
 
     await this.ensureCompanyEligibleToRecruit(companyId);
 
-    const parsedIncomingDeadline =
-      dto.deadline !== undefined
-        ? dto.deadline === null
-          ? null
-          : this.validateAndParseDeadline(dto.deadline)
-        : undefined;
+    const now = new Date();
+    const todayVn = getTodayInVietnam(now);
 
     const normalizedIncomingSkills =
       dto.skills !== undefined
@@ -398,6 +398,13 @@ export class JobService {
           // LƯU Ý: Nếu nghiệm thu TASK-S3-05 yêu cầu chặn tuyệt đối cả description khi PUBLISHED,
           // thay khối if dưới đây bằng:
           // throw new BadRequestException('Không thể chỉnh sửa tin tuyển dụng đang ở trạng thái PUBLISHED.');
+          if (isJobDeadlineExpired(currentJob.deadline, todayVn)) {
+            const deadlineStr = formatDateOnly(currentJob.deadline);
+            throw new BadRequestException(
+              `Tin tuyển dụng đã quá hạn nộp hồ sơ (${deadlineStr}) so với hôm nay (${todayVn}, giờ Việt Nam UTC+7), không thể chỉnh sửa nội dung.`,
+            );
+          }
+
           const disallowedFields = providedFields.filter(
             (field) => field !== 'description',
           );
@@ -407,6 +414,14 @@ export class JobService {
             );
           }
         }
+
+        // Chỉ kiểm tra nghiệp vụ deadline >= todayVn cho DRAFT / REJECTED
+        const parsedIncomingDeadline =
+          dto.deadline !== undefined
+            ? dto.deadline === null
+              ? null
+              : this.validateAndParseDeadline(dto.deadline, todayVn)
+            : undefined;
 
         // Kiểm tra chéo lương dựa trên dữ liệu hợp nhất (payload mới + giá trị cũ trong DB)
         const incomingSalaryMin =
@@ -585,7 +600,7 @@ export class JobService {
         return refreshedJob;
       });
 
-      return this.mapJobResponse(updatedJob);
+      return this.mapJobResponse(updatedJob, todayVn);
     } catch (error: unknown) {
       if (this.isPrismaUniqueConstraintError(error)) {
         throw new BadRequestException(
@@ -608,6 +623,7 @@ export class JobService {
     await this.ensureCompanyEligibleToRecruit(companyId, 'gửi duyệt');
 
     const now = new Date();
+    const todayVn = getTodayInVietnam(now);
 
     const { updatedJob, isResubmit } = await this.prisma.$transaction(
       async (tx) => {
@@ -641,7 +657,7 @@ export class JobService {
         }
 
         // Kiểm tra lại dữ liệu tối thiểu, lương và hạn nộp (UTC+7) trước khi đưa vào hàng đợi
-        this.validateJobReadyForSubmission(currentJob);
+        this.validateJobReadyForSubmission(currentJob, todayVn);
 
         const resubmit = currentJob.status === JobStatus.REJECTED;
         const action = resubmit ? 'RESUBMIT_JOB' : 'SUBMIT_JOB';
@@ -698,7 +714,7 @@ export class JobService {
     // Phát thông báo sau khi transaction commit để đảm bảo cô lập lỗi
     await this.notifyCareerCenterOnJobSubmitted(updatedJob, isResubmit);
 
-    return this.mapJobResponse(updatedJob);
+    return this.mapJobResponse(updatedJob, todayVn);
   }
 
   /**
@@ -713,7 +729,7 @@ export class JobService {
     );
 
     const now = new Date();
-    const todayVn = getTodayInVietnam();
+    const todayVn = getTodayInVietnam(now);
 
     const closedJob = await this.prisma.$transaction(async (tx) => {
       // Lớp 1: Khóa bi quan mức dòng kết hợp lọc company_id để chống IDOR và race condition với Auto-close/updateJob
@@ -795,7 +811,7 @@ export class JobService {
       return refreshedJob;
     });
 
-    return this.mapJobResponse(closedJob);
+    return this.mapJobResponse(closedJob, todayVn);
   }
 
   /**
@@ -807,8 +823,10 @@ export class JobService {
   async evaluateJobApplicationEligibility(
     jobId: string,
     now: Date = new Date(),
+    tx?: Prisma.TransactionClient,
   ): Promise<JobApplicationEligibilityResult> {
-    const job = await this.prisma.job.findUnique({
+    const db = tx ?? this.prisma;
+    const job = await db.job.findUnique({
       where: { id: jobId },
       select: {
         id: true,
@@ -846,6 +864,7 @@ export class JobService {
 
     const isCompanyEligible = await this.companyService.canCompanyRecruit(
       job.companyId,
+      tx,
     );
 
     if (!isCompanyEligible) {
@@ -1006,7 +1025,7 @@ export class JobService {
     }
 
     const now = new Date();
-    const todayVn = getTodayInVietnam();
+    const todayVn = getTodayInVietnam(now);
 
     const updatedJob = await this.prisma.$transaction(async (tx) => {
       // Lớp khóa bi quan FOR UPDATE để ngăn hai cán bộ Career Center cùng xử lý 1 tin
@@ -1193,7 +1212,7 @@ export class JobService {
 
     await this.notifyCompanyOnJobReviewed(updatedJob, 'REJECTED');
 
-    return this.mapCareerCenterJobResponse(updatedJob, getTodayInVietnam());
+    return this.mapCareerCenterJobResponse(updatedJob, getTodayInVietnam(now));
   }
 
   // =====================================================================
@@ -1215,7 +1234,10 @@ export class JobService {
   }
 
   // Kiểm tra dữ liệu tối thiểu, lương và hạn nộp trước khi gửi duyệt.
-  private validateJobReadyForSubmission(job: JobRecordWithSkills): void {
+  private validateJobReadyForSubmission(
+    job: JobRecordWithSkills,
+    todayVn: string = getTodayInVietnam(),
+  ): void {
     if (!job.title.trim()) {
       throw new BadRequestException(
         'Tiêu đề tin tuyển dụng không được để trống trước khi gửi duyệt.',
@@ -1232,7 +1254,7 @@ export class JobService {
 
     const deadlineStr = formatDateOnly(job.deadline);
     if (deadlineStr !== null) {
-      this.validateAndParseDeadline(deadlineStr);
+      this.validateAndParseDeadline(deadlineStr, todayVn);
     }
   }
 
@@ -1247,8 +1269,7 @@ export class JobService {
       reasons.push('COMPANY_NOT_ELIGIBLE');
     }
 
-    const deadlineStr = formatDateOnly(job.deadline);
-    if (deadlineStr !== null && deadlineStr < todayVn) {
+    if (isJobDeadlineExpired(job.deadline, todayVn)) {
       reasons.push('DEADLINE_EXPIRED');
     }
 
@@ -1271,8 +1292,8 @@ export class JobService {
     job: CareerCenterJobRecord,
     todayVn: string,
   ): void {
-    const deadlineStr = formatDateOnly(job.deadline);
-    if (deadlineStr !== null && deadlineStr < todayVn) {
+    if (isJobDeadlineExpired(job.deadline, todayVn)) {
+      const deadlineStr = formatDateOnly(job.deadline);
       throw new ConflictException(
         `Không thể phê duyệt tin tuyển dụng vì hạn nộp hồ sơ (${deadlineStr}) đã quá hạn so với hôm nay (${todayVn}, giờ Việt Nam UTC+7). Vui lòng từ chối tin để doanh nghiệp gia hạn và gửi lại.`,
       );
@@ -1449,7 +1470,10 @@ export class JobService {
   }
 
   // Hàm kiểm tra tính hợp lệ của deadline (YYYY-MM-DD) và chuyển sang Date UTC.
-  private validateAndParseDeadline(deadlineStr: string): Date {
+  private validateAndParseDeadline(
+    deadlineStr: string,
+    todayVn: string = getTodayInVietnam(),
+  ): Date {
     const trimmed = deadlineStr.trim();
 
     if (!isValidDateOnlyString(trimmed)) {
@@ -1458,7 +1482,6 @@ export class JobService {
       );
     }
 
-    const todayVn = getTodayInVietnam();
     if (trimmed < todayVn) {
       throw new BadRequestException(
         `Hạn nộp hồ sơ (deadline) phải từ ngày hiện tại (${todayVn}, giờ Việt Nam UTC+7) trở đi.`,
@@ -1524,7 +1547,7 @@ export class JobService {
   }
 
   // Hàm tiện ích ánh xạ dữ liệu JobRecordWithSkills từ DB sang định dạng trả về cho client.
-  private mapJobResponse(job: JobRecordWithSkills) {
+  private mapJobResponse(job: JobRecordWithSkills, todayVn: string) {
     return {
       id: job.id,
       companyId: job.companyId,
@@ -1538,6 +1561,9 @@ export class JobService {
       salaryMax: this.decimalToNumber(job.salaryMax),
       deadline: formatDateOnly(job.deadline),
       status: job.status,
+      isExpired:
+        job.status === JobStatus.PUBLISHED &&
+        isJobDeadlineExpired(job.deadline, todayVn),
       rejectionReason: job.rejectionReason,
       reviewedBy: job.reviewedBy ? 'Career Center' : null,
       reviewedAt: job.reviewedAt,
@@ -1570,6 +1596,9 @@ export class JobService {
       salaryMax: this.decimalToNumber(job.salaryMax),
       deadline: formatDateOnly(job.deadline),
       status: job.status,
+      isExpired:
+        job.status === JobStatus.PUBLISHED &&
+        isJobDeadlineExpired(job.deadline, todayVn),
       rejectionReason: job.rejectionReason,
       reviewedBy: job.reviewedBy,
       reviewedAt: job.reviewedAt,

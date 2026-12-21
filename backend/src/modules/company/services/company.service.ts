@@ -285,8 +285,12 @@ export class CompanyService {
   /**
    * Kiểm tra doanh nghiệp đã được duyệt APPROVED hay chưa (điều kiện tham gia tuyển dụng).
    */
-  async canCompanyRecruit(companyId: string): Promise<boolean> {
-    const company = await this.prisma.company.findUnique({
+  async canCompanyRecruit(
+    companyId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<boolean> {
+    const db = tx ?? this.prisma;
+    const company = await db.company.findUnique({
       where: { id: companyId },
       select: { verificationStatus: true },
     });

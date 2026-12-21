@@ -16,12 +16,22 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  getRawValue,
+  IsDateOnlyString,
   JobSkillItemDto,
   MAX_JOB_SALARY,
   MAX_JOB_SKILLS,
+  normalizeNullableDateOnly,
   normalizeNullableNumber,
   normalizeNullableString,
+  normalizeRequiredString,
 } from './create-job.dto';
+
+interface RawTransformParams {
+  obj: unknown;
+  key: string;
+  value: unknown;
+}
 
 export class UpdateJobDto {
   @ApiPropertyOptional({
@@ -30,8 +40,8 @@ export class UpdateJobDto {
     description: 'Không cho phép gửi null hoặc chuỗi rỗng',
   })
   @ValidateIf((_obj, value) => value !== undefined)
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
+  @Transform(({ obj, key, value }: RawTransformParams) =>
+    normalizeRequiredString(obj, key, value),
   )
   @IsString({ message: 'Tiêu đề tin tuyển dụng phải là chuỗi ký tự.' })
   @IsNotEmpty({ message: 'Tiêu đề tin tuyển dụng không được để trống.' })
@@ -43,11 +53,11 @@ export class UpdateJobDto {
   @ApiPropertyOptional({
     example: 'Cập nhật mô tả chi tiết công việc và quyền lợi.',
     description:
-      'Đây là trường duy nhất được phép chỉnh sửa trực tiếp khi tin đang PUBLISHED',
+      'Đây là trường duy nhất được phép chỉnh sửa trực tiếp khi tin đang PUBLISHED và chưa quá hạn (UTC+7)',
   })
   @ValidateIf((_obj, value) => value !== undefined)
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
+  @Transform(({ obj, key, value }: RawTransformParams) =>
+    normalizeRequiredString(obj, key, value),
   )
   @IsString({ message: 'Mô tả công việc phải là chuỗi ký tự.' })
   @IsNotEmpty({ message: 'Mô tả công việc không được để trống.' })
@@ -58,7 +68,9 @@ export class UpdateJobDto {
     maxLength: 255,
     nullable: true,
   })
-  @Transform(({ value }: { value: unknown }) => normalizeNullableString(value))
+  @Transform(({ obj, key, value }: RawTransformParams) =>
+    normalizeNullableString(getRawValue(obj, key, value)),
+  )
   @IsOptional()
   @IsString({ message: 'Địa điểm làm việc phải là chuỗi ký tự.' })
   @MaxLength(255, {
@@ -91,7 +103,9 @@ export class UpdateJobDto {
   workMode?: WorkMode | null;
 
   @ApiPropertyOptional({ example: 6000000, nullable: true })
-  @Transform(({ value }: { value: unknown }) => normalizeNullableNumber(value))
+  @Transform(({ obj, key, value }: RawTransformParams) =>
+    normalizeNullableNumber(getRawValue(obj, key, value)),
+  )
   @IsOptional()
   @IsNumber(
     { maxDecimalPlaces: 2, allowInfinity: false, allowNaN: false },
@@ -107,7 +121,9 @@ export class UpdateJobDto {
   salaryMin?: number | null;
 
   @ApiPropertyOptional({ example: 10000000, nullable: true })
-  @Transform(({ value }: { value: unknown }) => normalizeNullableNumber(value))
+  @Transform(({ obj, key, value }: RawTransformParams) =>
+    normalizeNullableNumber(getRawValue(obj, key, value)),
+  )
   @IsOptional()
   @IsNumber(
     { maxDecimalPlaces: 2, allowInfinity: false, allowNaN: false },
@@ -127,10 +143,16 @@ export class UpdateJobDto {
     description: 'Định dạng YYYY-MM-DD (gửi null để gỡ hạn nộp hồ sơ)',
     nullable: true,
   })
-  @Transform(({ value }: { value: unknown }) => normalizeNullableString(value))
+  @Transform(({ obj, key, value }: RawTransformParams) =>
+    normalizeNullableDateOnly(getRawValue(obj, key, value)),
+  )
   @IsOptional()
   @IsString({
     message: 'Hạn nộp hồ sơ (deadline) phải là chuỗi ngày YYYY-MM-DD.',
+  })
+  @IsDateOnlyString({
+    message:
+      'Hạn nộp hồ sơ (deadline) không đúng định dạng YYYY-MM-DD hoặc ngày không tồn tại trên lịch.',
   })
   deadline?: string | null;
 
