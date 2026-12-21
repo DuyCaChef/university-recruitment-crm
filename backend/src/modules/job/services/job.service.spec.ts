@@ -19,6 +19,7 @@ import { StorageService } from '../../../infrastructure/storage/storage.service'
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import * as jobDateUtil from '../../../common/utils/job-date.util';
 import { CreateJobDto } from '../dto/create-job.dto';
+import { CloseJobDto } from '../dto/close-job.dto';
 import { UpdateJobDto } from '../dto/update-job.dto';
 import { JobService } from './job.service';
 
@@ -96,6 +97,7 @@ function createServiceMocks() {
   const tx = {
     $queryRaw: jest.fn().mockResolvedValue([{ id: JOB_ID }]),
     job: {
+      create: jest.fn().mockResolvedValue({ id: JOB_ID }),
       findUnique: jest.fn(),
       findUniqueOrThrow: jest.fn(),
       update: jest.fn().mockResolvedValue(undefined),
@@ -123,6 +125,12 @@ function createServiceMocks() {
       findUniqueOrThrow: jest.fn(),
       findFirst: jest.fn(),
     },
+    user: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    company: {
+      findUnique: jest.fn().mockResolvedValue({ name: 'Example company' }),
+    },
   };
   const companyService = {
     resolveEmployerCompanyIdOrThrow: jest.fn().mockResolvedValue(COMPANY_ID),
@@ -138,7 +146,7 @@ function createServiceMocks() {
     notificationService as unknown as NotificationService,
   );
 
-  return { service, prisma, tx, companyService };
+  return { service, prisma, tx, companyService, notificationService };
 }
 
 describe('JobService Module 06 - TASK-S3-07a', () => {
@@ -768,6 +776,579 @@ describe('JobService Module 06 - TASK-S3-07a', () => {
 
       expect(prisma.$transaction).not.toHaveBeenCalled();
       expect(result.publishedBreakdown).toEqual({ active: 0, expired: 1 });
+    });
+  });
+
+  describe('CloseJobDto validation', () => {
+    it('trims a valid reason and normalizes null or whitespace to null', async () => {
+      await expect(
+        validateDto(CloseJobDto, { reason: '  Policy violation  ' }),
+      ).resolves.toMatchObject({ reason: 'Policy violation' });
+      await expect(
+        validateDto(CloseJobDto, { reason: null }),
+      ).resolves.toMatchObject({ reason: null });
+      await expect(
+        validateDto(CloseJobDto, { reason: '   ' }),
+      ).resolves.toMatchObject({ reason: null });
+    });
+
+    it.each([123, true])('rejects non-string reason %p', async (reason) => {
+      await expect(
+        validateDto(CloseJobDto, { reason }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects a reason longer than 500 characters and unknown fields', async () => {
+      await expect(
+        validateDto(CloseJobDto, { reason: 'x'.repeat(501) }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        validateDto(CloseJobDto, { reason: 'valid', status: JobStatus.CLOSED }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('createJob', () => {
+    const context = { userId: EMPLOYER_ID };
+    const payload = {
+      title: ' Backend role ',
+      description: ' Build services ',
+      employmentType: EmploymentType.FULL_TIME,
+    };
+
+    it('forbids creation when the company is not approved', async () => {
+      const { service, companyService, prisma } = createServiceMocks();
+      companyService.canCompanyRecruit.mockResolvedValue(false);
+
+      await expect(service.createJob(context, payload)).rejects.toMatchObject({
+        status: 403,
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [{ salaryMin: -1 }, 'negative salary'],
+      [{ salaryMin: 500, salaryMax: 400 }, 'inverted salary range'],
+      [{ deadline: '2026-12-20' }, 'expired deadline'],
+      [
+        {
+          skills: [
+            { skillName: 'TypeScript' },
+            { skillName: 'typescript' },
+          ],
+        },
+        'case-insensitive duplicate skills',
+      ],
+    ])('rejects %s', async (extra, _label) => {
+      const { service, prisma } = createServiceMocks();
+
+      await expect(
+        service.createJob(context, { ...payload, ...extra } as CreateJobDto),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('creates a DRAFT job and records CREATE_JOB', async () => {
+      const { service, tx } = createServiceMocks();
+      tx.job.findUniqueOrThrow.mockResolvedValueOnce(
+        makeJob({ title: 'Backend role', description: 'Build services' }),
+      );
+
+      await service.createJob(context, payload);
+
+      expect(tx.job.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: JobStatus.DRAFT }),
+        }),
+      );
+      expect(tx.activityLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ action: 'CREATE_JOB' }),
+        }),
+      );
+    });
+  });
+
+  describe('getMyJobDetail and update lifecycle', () => {
+    const context = { userId: EMPLOYER_ID };
+
+    it('returns 404 when getMyJobDetail cannot find a job owned by the employer', async () => {
+      const { service, prisma } = createServiceMocks();
+      prisma.job.findFirst.mockResolvedValue(null);
+
+      await expect(service.getMyJobDetail(EMPLOYER_ID, JOB_ID)).rejects.toMatchObject({
+        status: 404,
+      });
+    });
+
+    it('returns 404 for an update attempted against another company job', async () => {
+      const { service, tx } = createServiceMocks();
+      tx.$queryRaw.mockResolvedValueOnce([]);
+
+      await expect(
+        service.updateJob(context, JOB_ID, { title: 'Changed' }),
+      ).rejects.toMatchObject({ status: 404 });
+    });
+
+    it.each([JobStatus.DRAFT, JobStatus.REJECTED])(
+      'keeps review metadata when updating a %s job',
+      async (status) => {
+        const { service, tx } = createServiceMocks();
+        const current = makeJob({
+          status,
+          rejectionReason: 'Previous feedback',
+          reviewedBy: 'reviewer-id',
+          reviewedAt: FIXED_NOW,
+        });
+        tx.job.findUniqueOrThrow
+          .mockResolvedValueOnce(current)
+          .mockResolvedValueOnce(current);
+
+        const result = await service.updateJob(context, JOB_ID, {
+          title: 'Updated title',
+        });
+
+        expect(result).toMatchObject({
+          status,
+          rejectionReason: 'Previous feedback',
+          reviewedBy: 'Career Center',
+          reviewedAt: FIXED_NOW,
+        });
+      },
+    );
+
+    it.each([JobStatus.PENDING_APPROVAL, JobStatus.CLOSED])(
+      'rejects updates to a %s job',
+      async (status) => {
+        const { service, tx } = createServiceMocks();
+        tx.job.findUniqueOrThrow.mockResolvedValueOnce(makeJob({ status }));
+
+        await expect(
+          service.updateJob(context, JOB_ID, { title: 'Updated title' }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      },
+    );
+
+    it('rejects an empty update payload before opening a transaction', async () => {
+      const { service, prisma } = createServiceMocks();
+
+      await expect(
+        service.updateJob(context, JOB_ID, {}),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('does not write an update or activity log when no field changes', async () => {
+      const { service, tx } = createServiceMocks();
+      const current = makeJob();
+      tx.job.findUniqueOrThrow.mockResolvedValueOnce(current);
+
+      await service.updateJob(context, JOB_ID, { title: current.title });
+
+      expect(tx.job.update).not.toHaveBeenCalled();
+      expect(tx.activityLog.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('submitJob', () => {
+    const context = { userId: EMPLOYER_ID };
+
+    it('submits a DRAFT and records SUBMIT_JOB', async () => {
+      const { service, tx } = createServiceMocks();
+      tx.job.findUniqueOrThrow
+        .mockResolvedValueOnce(makeJob())
+        .mockResolvedValueOnce(makeJob({ status: JobStatus.PENDING_APPROVAL }));
+
+      await service.submitJob(context, JOB_ID);
+
+      expect(tx.job.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: JobStatus.PENDING_APPROVAL }),
+        }),
+      );
+      expect(tx.activityLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ action: 'SUBMIT_JOB' }),
+        }),
+      );
+    });
+
+    it('resubmits REJECTED while preserving the previous rejection reason', async () => {
+      const { service, tx } = createServiceMocks();
+      const rejected = makeJob({
+        status: JobStatus.REJECTED,
+        rejectionReason: 'Please revise',
+      });
+      tx.job.findUniqueOrThrow
+        .mockResolvedValueOnce(rejected)
+        .mockResolvedValueOnce({
+          ...rejected,
+          status: JobStatus.PENDING_APPROVAL,
+        });
+
+      await service.submitJob(context, JOB_ID);
+
+      const updateData = tx.job.updateMany.mock.calls[0][0].data;
+      expect(updateData).not.toHaveProperty('rejectionReason');
+      expect(tx.activityLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'RESUBMIT_JOB',
+            newValues: expect.objectContaining({
+              previousRejectionReason: 'Please revise',
+            }),
+          }),
+        }),
+      );
+    });
+
+    it('forbids a suspended company and rejects repeated or invalid-state submissions', async () => {
+      const suspended = createServiceMocks();
+      suspended.companyService.canCompanyRecruit.mockResolvedValue(false);
+      await expect(
+        suspended.service.submitJob(context, JOB_ID),
+      ).rejects.toMatchObject({ status: 403 });
+
+      const repeated = createServiceMocks();
+      repeated.tx.job.findUniqueOrThrow.mockResolvedValueOnce(
+        makeJob({ status: JobStatus.PENDING_APPROVAL }),
+      );
+      await expect(
+        repeated.service.submitJob(context, JOB_ID),
+      ).rejects.toMatchObject({ status: 409 });
+    });
+
+    it('rejects an expired deadline and isolates notification errors after commit', async () => {
+      const expired = createServiceMocks();
+      expired.tx.job.findUniqueOrThrow.mockResolvedValueOnce(
+        makeJob({ deadline: dateOnly('2026-12-20') }),
+      );
+      await expect(
+        expired.service.submitJob(context, JOB_ID),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      const success = createServiceMocks();
+      success.tx.job.findUniqueOrThrow
+        .mockResolvedValueOnce(makeJob())
+        .mockResolvedValueOnce(makeJob({ status: JobStatus.PENDING_APPROVAL }));
+      success.prisma.user = {
+        findMany: jest.fn().mockRejectedValue(new Error('notification lookup failed')),
+      };
+      success.prisma.company = {
+        findUnique: jest.fn().mockResolvedValue({ name: 'Example company' }),
+      };
+
+      await expect(
+        success.service.submitJob(context, JOB_ID),
+      ).resolves.toMatchObject({ status: JobStatus.PENDING_APPROVAL });
+      expect(success.tx.activityLog.create).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('approveJob and rejectJob', () => {
+    const context = { userId: 'career-center-id' };
+
+    it('approves a valid job, clears rejectionReason, and records APPROVE_JOB', async () => {
+      const { service, prisma, tx } = createServiceMocks();
+      prisma.job.findUnique.mockResolvedValueOnce({
+        id: JOB_ID,
+        companyId: COMPANY_ID,
+        status: JobStatus.PENDING_APPROVAL,
+      });
+      tx.job.findUniqueOrThrow
+        .mockResolvedValueOnce(
+          makeCareerCenterJob({
+            status: JobStatus.PENDING_APPROVAL,
+            rejectionReason: 'Old rejection',
+          }),
+        )
+        .mockResolvedValueOnce(
+          makeCareerCenterJob({
+            status: JobStatus.PUBLISHED,
+            rejectionReason: null,
+            reviewedBy: context.userId,
+            reviewedAt: FIXED_NOW,
+          }),
+        );
+
+      await service.approveJob(context, JOB_ID);
+
+      expect(tx.job.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: JobStatus.PUBLISHED,
+            rejectionReason: null,
+          }),
+        }),
+      );
+      expect(tx.activityLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ action: 'APPROVE_JOB' }),
+        }),
+      );
+    });
+
+    it('rejects approval for a wrong state, suspended company, or invalid core content', async () => {
+      const wrongState = createServiceMocks();
+      wrongState.prisma.job.findUnique.mockResolvedValueOnce({
+        id: JOB_ID,
+        companyId: COMPANY_ID,
+        status: JobStatus.PUBLISHED,
+      });
+      await expect(
+        wrongState.service.approveJob(context, JOB_ID),
+      ).rejects.toMatchObject({ status: 409 });
+
+      const suspended = createServiceMocks();
+      suspended.prisma.job.findUnique.mockResolvedValueOnce({
+        id: JOB_ID,
+        companyId: COMPANY_ID,
+        status: JobStatus.PENDING_APPROVAL,
+      });
+      suspended.companyService.canCompanyRecruit.mockResolvedValue(false);
+      await expect(
+        suspended.service.approveJob(context, JOB_ID),
+      ).rejects.toMatchObject({ status: 409 });
+
+      const invalid = createServiceMocks();
+      invalid.prisma.job.findUnique.mockResolvedValueOnce({
+        id: JOB_ID,
+        companyId: COMPANY_ID,
+        status: JobStatus.PENDING_APPROVAL,
+      });
+      invalid.tx.job.findUniqueOrThrow.mockResolvedValueOnce(
+        makeCareerCenterJob({
+          status: JobStatus.PENDING_APPROVAL,
+          title: '   ',
+        }),
+      );
+      await expect(
+        invalid.service.approveJob(context, JOB_ID),
+      ).rejects.toMatchObject({ status: 409 });
+    });
+
+    it('rejects a blank reason and accepts rejection for suspended companies and expired jobs', async () => {
+      const { service, tx } = createServiceMocks();
+      await expect(
+        service.rejectJob(context, JOB_ID, { rejectionReason: '   ' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(tx.job.updateMany).not.toHaveBeenCalled();
+
+      const allowed = createServiceMocks();
+      allowed.tx.job.findUniqueOrThrow
+        .mockResolvedValueOnce(
+          makeCareerCenterJob({
+            status: JobStatus.PENDING_APPROVAL,
+            deadline: dateOnly('2026-12-20'),
+            company: {
+              ...makeCareerCenterJob().company,
+              verificationStatus: CompanyVerificationStatus.SUSPENDED,
+            },
+          }),
+        )
+        .mockResolvedValueOnce(
+          makeCareerCenterJob({
+            status: JobStatus.REJECTED,
+            rejectionReason: 'Please update',
+          }),
+        );
+
+      await expect(
+        allowed.service.rejectJob(context, JOB_ID, {
+          rejectionReason: '  Please update  ',
+        }),
+      ).resolves.toMatchObject({ status: JobStatus.REJECTED });
+      expect(allowed.tx.activityLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'REJECT_JOB',
+            newValues: expect.objectContaining({
+              rejectionReason: 'Please update',
+            }),
+          }),
+        }),
+      );
+    });
+  });
+
+  describe('closeJobByEmployer and closeJobByCareerCenter', () => {
+    const employerContext = { userId: EMPLOYER_ID };
+    const reviewerContext = { userId: 'career-center-id' };
+
+    it('closes expired PUBLISHED jobs for an employer and records wasDeadlineExpired', async () => {
+      const { service, tx, companyService } = createServiceMocks();
+      companyService.canCompanyRecruit.mockResolvedValue(false);
+      const expired = makeJob({
+        status: JobStatus.PUBLISHED,
+        deadline: dateOnly('2026-12-20'),
+      });
+      tx.job.findUniqueOrThrow
+        .mockResolvedValueOnce(expired)
+        .mockResolvedValueOnce({ ...expired, status: JobStatus.CLOSED });
+
+      await service.closeJobByEmployer(employerContext, JOB_ID);
+
+      expect(tx.activityLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'CLOSE_JOB',
+            newValues: expect.objectContaining({ wasDeadlineExpired: true }),
+          }),
+        }),
+      );
+      expect(companyService.canCompanyRecruit).not.toHaveBeenCalled();
+    });
+
+    it('returns 404 for another company and 409 for invalid or already closed status', async () => {
+      const notOwned = createServiceMocks();
+      notOwned.tx.$queryRaw.mockResolvedValueOnce([]);
+      await expect(
+        notOwned.service.closeJobByEmployer(employerContext, JOB_ID),
+      ).rejects.toMatchObject({ status: 404 });
+
+      for (const status of [JobStatus.DRAFT, JobStatus.CLOSED]) {
+        const invalid = createServiceMocks();
+        invalid.tx.job.findUniqueOrThrow.mockResolvedValueOnce(
+          makeJob({ status }),
+        );
+        await expect(
+          invalid.service.closeJobByEmployer(employerContext, JOB_ID),
+        ).rejects.toMatchObject({ status: 409 });
+      }
+    });
+
+    it('preserves review metadata and writes the Career Center close reason to the log', async () => {
+      const { service, tx } = createServiceMocks();
+      const published = makeCareerCenterJob({
+        status: JobStatus.PUBLISHED,
+        rejectionReason: 'Prior reason',
+        reviewedBy: 'reviewer-id',
+        reviewedAt: FIXED_NOW,
+        deadline: dateOnly('2026-12-20'),
+        company: {
+          ...makeCareerCenterJob().company,
+          verificationStatus: CompanyVerificationStatus.SUSPENDED,
+        },
+      });
+      tx.job.findUniqueOrThrow
+        .mockResolvedValueOnce(published)
+        .mockResolvedValueOnce({ ...published, status: JobStatus.CLOSED });
+
+      const result = await service.closeJobByCareerCenter(
+        reviewerContext,
+        JOB_ID,
+        { reason: '  Policy breach  ' },
+      );
+
+      expect(result).toMatchObject({
+        rejectionReason: 'Prior reason',
+        reviewedBy: 'reviewer-id',
+        reviewedAt: FIXED_NOW,
+      });
+      expect(tx.activityLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'CLOSE_JOB',
+            newValues: expect.objectContaining({
+              reason: 'Policy breach',
+              wasDeadlineExpired: true,
+            }),
+          }),
+        }),
+      );
+    });
+
+    it('succeeds with no active HR recipients and isolates sync and async notification failures', async () => {
+      const noRecipients = createServiceMocks();
+      const published = makeCareerCenterJob({ status: JobStatus.PUBLISHED });
+      noRecipients.tx.job.findUniqueOrThrow
+        .mockResolvedValueOnce(published)
+        .mockResolvedValueOnce({ ...published, status: JobStatus.CLOSED });
+      noRecipients.companyService.resolveCompanyNotificationRecipientUserIds.mockResolvedValue(
+        [],
+      );
+      await expect(
+        noRecipients.service.closeJobByCareerCenter(reviewerContext, JOB_ID),
+      ).resolves.toMatchObject({ status: JobStatus.CLOSED });
+
+      for (const notification of [
+        jest.fn(() => {
+          throw new Error('sync notification failure');
+        }),
+        jest.fn().mockRejectedValue(new Error('async notification failure')),
+      ]) {
+        const failingNotification = createServiceMocks();
+        failingNotification.companyService.resolveCompanyNotificationRecipientUserIds.mockResolvedValue(
+          [EMPLOYER_ID],
+        );
+        failingNotification.notificationService.createNotification = notification;
+        failingNotification.tx.job.findUniqueOrThrow
+          .mockResolvedValueOnce(published)
+          .mockResolvedValueOnce({ ...published, status: JobStatus.CLOSED });
+
+        await expect(
+          failingNotification.service.closeJobByCareerCenter(
+            reviewerContext,
+            JOB_ID,
+          ),
+        ).resolves.toMatchObject({ status: JobStatus.CLOSED });
+        expect(failingNotification.tx.activityLog.create).toHaveBeenCalledTimes(
+          1,
+        );
+      }
+    });
+  });
+
+  describe('evaluateJobApplicationEligibility branch coverage', () => {
+    it('returns the exact reason for all five blocked branches and allows eligible jobs', async () => {
+      const missing = createServiceMocks();
+      missing.prisma.job.findUnique.mockResolvedValueOnce(null);
+      await expect(
+        missing.service.evaluateJobApplicationEligibility(JOB_ID, FIXED_NOW),
+      ).resolves.toMatchObject({ eligible: false, reason: 'JOB_NOT_FOUND' });
+
+      const cases = [
+        [JobStatus.CLOSED, null, true, 'JOB_CLOSED'],
+        [JobStatus.DRAFT, null, true, 'JOB_NOT_PUBLISHED'],
+        [JobStatus.PUBLISHED, dateOnly('2026-12-20'), true, 'DEADLINE_EXPIRED'],
+      ] as const;
+      for (const [status, deadline, companyEligible, reason] of cases) {
+        const mocked = createServiceMocks();
+        mocked.prisma.job.findUnique.mockResolvedValueOnce(
+          makeJob({ status, deadline }),
+        );
+        mocked.companyService.canCompanyRecruit.mockResolvedValue(
+          companyEligible,
+        );
+        await expect(
+          mocked.service.evaluateJobApplicationEligibility(JOB_ID, FIXED_NOW),
+        ).resolves.toMatchObject({ eligible: false, reason });
+      }
+
+      const ineligibleCompany = createServiceMocks();
+      ineligibleCompany.prisma.job.findUnique.mockResolvedValueOnce(
+        makeJob({ status: JobStatus.PUBLISHED, deadline: null }),
+      );
+      ineligibleCompany.companyService.canCompanyRecruit.mockResolvedValue(
+        false,
+      );
+      await expect(
+        ineligibleCompany.service.evaluateJobApplicationEligibility(
+          JOB_ID,
+          FIXED_NOW,
+        ),
+      ).resolves.toMatchObject({
+        eligible: false,
+        reason: 'COMPANY_NOT_ELIGIBLE',
+      });
+
+      const eligible = createServiceMocks();
+      eligible.prisma.job.findUnique.mockResolvedValueOnce(
+        makeJob({ status: JobStatus.PUBLISHED, deadline: null }),
+      );
+      await expect(
+        eligible.service.evaluateJobApplicationEligibility(JOB_ID, FIXED_NOW),
+      ).resolves.toMatchObject({ eligible: true, reason: null });
     });
   });
 });
