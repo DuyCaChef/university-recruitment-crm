@@ -8,9 +8,11 @@ import {
 } from '@nestjs/common';
 import {
   CompanyVerificationStatus,
+  EmploymentType,
   JobStatus,
   Prisma,
   UserStatus,
+  WorkMode,
 } from '@prisma/client';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { CompanyService } from '../../company/services/company.service';
@@ -60,6 +62,70 @@ export interface JobApplicationEligibilityResult {
     deadline: string | null;
   };
 }
+
+// Giới hạn số lượng tin tuyển dụng gần đây hiển thị trong trang tổng quan của doanh nghiệp (Employer Dashboard)
+export const COMPANY_JOB_SUMMARY_RECENT_LIMIT = 5;
+
+export interface CompanyJobStatusCounts {
+  [JobStatus.DRAFT]: number;
+  [JobStatus.PENDING_APPROVAL]: number;
+  [JobStatus.PUBLISHED]: number;
+  [JobStatus.REJECTED]: number;
+  [JobStatus.CLOSED]: number;
+}
+
+export interface CompanyJobPublishedBreakdown {
+  /** Số tin PUBLISHED còn hạn nhận đơn (deadline IS NULL hoặc deadline >= todayVn theo UTC+7) */
+  active: number;
+  /** Số tin PUBLISHED đã quá hạn (deadline < todayVn theo UTC+7, đang chờ Auto-close) */
+  expired: number;
+}
+
+export interface CompanyJobSummaryRecentItem {
+  id: string;
+  title: string;
+  location: string | null;
+  employmentType: EmploymentType;
+  workMode: WorkMode | null;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  deadline: string | null;
+  status: JobStatus;
+  /** Cờ dẫn xuất động: chỉ true khi status === PUBLISHED && deadline < todayVn */
+  isExpired: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CompanyJobSummaryResult {
+  companyId: string;
+  /** Mốc ngày tham chiếu theo múi giờ Asia/Ho_Chi_Minh (YYYY-MM-DD) */
+  referenceDateVn: string;
+  /** Tổng số tin tuyển dụng qua cả 5 trạng thái */
+  total: number;
+  /** Bộ đếm đủ 5 trạng thái vòng đời Job (mặc định 0 nếu chưa có tin) */
+  byStatus: CompanyJobStatusCounts;
+  /** Tách riêng nhóm PUBLISHED: active + expired luôn bằng byStatus.PUBLISHED */
+  publishedBreakdown: CompanyJobPublishedBreakdown;
+  /** Tối đa 5 tin tạo gần nhất (đã loại 3 cột kiểm duyệt nội bộ) */
+  recentJobs: CompanyJobSummaryRecentItem[];
+}
+
+const COMPANY_JOB_SUMMARY_RECENT_SELECT = {
+  id: true,
+  title: true,
+  location: true,
+  employmentType: true,
+  workMode: true,
+  salaryMin: true,
+  salaryMax: true,
+  deadline: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+  // Chủ động KHÔNG select: rejectionReason, reviewedBy, reviewedAt (SEC-JOB-11)
+  // Chủ động KHÔNG select: description (tránh tải 5 khối TEXT nặng cho widget tóm tắt)
+} satisfies Prisma.JobSelect;
 
 interface NormalizedSkill {
   skillName: string;
@@ -877,6 +943,118 @@ export class JobService {
     }
 
     return { eligible: true, reason: null, job: snapshot };
+  }
+
+  // PUBLIC READ CONTRACTS (MOD 05 / MOD 08 / MOD 14)
+
+  /**
+   * Public Read Contract (chỉ đọc) phục vụ Company 360° (Module 05) và Dashboard (Module 14):
+   * - Đếm đủ 5 trạng thái qua 1 truy vấn groupBy (không N+1, không kéo toàn bộ bản ghi lên RAM).
+   * - Tách PUBLISHED còn hạn (deadline IS NULL hoặc >= todayVn) và quá hạn (< todayVn) theo UTC+7.
+   * - Trả tối đa 5 tin tạo gần nhất; ẩn tuyệt đối rejectionReason, reviewedBy, reviewedAt.
+   * - Không truy vấn bảng companies (tuân thủ ranh giới module; caller tự kiểm tra công ty tồn tại).
+   * - Hỗ trợ tùy chọn now (dễ test biên múi giờ) và tx (dùng chung transaction khi caller cần).
+   */
+  async getCompanyJobSummary(
+    companyId: string,
+    now: Date = new Date(),
+    tx?: Prisma.TransactionClient,
+  ): Promise<CompanyJobSummaryResult> {
+    const todayVn = getTodayInVietnam(now);
+    const todayVnDate = parseDateOnlyToUtc(todayVn);
+
+    const readWithClient = async (db: Prisma.TransactionClient) => {
+      // 1. Đếm gom nhóm theo 5 trạng thái trong 1 câu SQL GROUP BY
+      const groupedStatuses = await db.job.groupBy({
+        by: ['status'],
+        where: { companyId },
+        _count: { _all: true },
+      });
+
+      // 2. Đếm tin PUBLISHED đã quá hạn theo UTC+7
+      // Trong PostgreSQL, NULL < date trả UNKNOWN (bị loại) nên tin không có hạn tự động thuộc nhóm còn hạn
+      const expiredPublishedRaw = await db.job.count({
+        where: {
+          companyId,
+          status: JobStatus.PUBLISHED,
+          deadline: { lt: todayVnDate },
+        },
+      });
+
+      // 3. Lấy tối đa 5 tin tạo gần nhất (khớp idx_jobs_created_id_desc, loại 3 cột kiểm duyệt từ SQL)
+      const recentRecords = await db.job.findMany({
+        where: {
+          companyId,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: COMPANY_JOB_SUMMARY_RECENT_LIMIT,
+        select: COMPANY_JOB_SUMMARY_RECENT_SELECT,
+      });
+
+      return { groupedStatuses, expiredPublishedRaw, recentRecords };
+    };
+
+    const { groupedStatuses, expiredPublishedRaw, recentRecords } = tx
+      ? await readWithClient(tx)
+      : await this.prisma.$transaction((innerTx) => readWithClient(innerTx), {
+          isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+        });
+
+    // Khởi tạo đủ 5 trạng thái bằng 0 để doanh nghiệp chưa có tin vẫn trả shape đầy đủ
+    const byStatus: CompanyJobStatusCounts = {
+      [JobStatus.DRAFT]: 0,
+      [JobStatus.PENDING_APPROVAL]: 0,
+      [JobStatus.PUBLISHED]: 0,
+      [JobStatus.REJECTED]: 0,
+      [JobStatus.CLOSED]: 0,
+    };
+
+    for (const row of groupedStatuses) {
+      byStatus[row.status] = row._count._all;
+    }
+
+    const total =
+      byStatus[JobStatus.DRAFT] +
+      byStatus[JobStatus.PENDING_APPROVAL] +
+      byStatus[JobStatus.PUBLISHED] +
+      byStatus[JobStatus.REJECTED] +
+      byStatus[JobStatus.CLOSED];
+
+    const publishedTotal = byStatus[JobStatus.PUBLISHED];
+    // Phòng vệ khi caller truyền tx bên ngoài đang chạy ở mức cô lập mặc định READ COMMITTED
+    const expired = Math.min(expiredPublishedRaw, publishedTotal);
+    const active = publishedTotal - expired;
+
+    const recentJobs: CompanyJobSummaryRecentItem[] = recentRecords.map(
+      (job) => ({
+        id: job.id,
+        title: job.title,
+        location: job.location,
+        employmentType: job.employmentType,
+        workMode: job.workMode,
+        salaryMin: this.decimalToNumber(job.salaryMin),
+        salaryMax: this.decimalToNumber(job.salaryMax),
+        deadline: formatDateOnly(job.deadline),
+        status: job.status,
+        isExpired:
+          job.status === JobStatus.PUBLISHED &&
+          isJobDeadlineExpired(job.deadline, todayVn),
+        createdAt: job.createdAt,
+        updatedAt: job.updatedAt,
+      }),
+    );
+
+    return {
+      companyId,
+      referenceDateVn: todayVn,
+      total,
+      byStatus,
+      publishedBreakdown: {
+        active,
+        expired,
+      },
+      recentJobs,
+    };
   }
 
   // =====================================================================

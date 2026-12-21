@@ -586,4 +586,188 @@ describe('JobService Module 06 - TASK-S3-07a', () => {
       expect(prisma.company.findUnique).not.toHaveBeenCalled();
     });
   });
+
+  describe('getCompanyJobSummary', () => {
+    function createSummaryServiceMocks() {
+      const tx = {
+        job: {
+          groupBy: jest.fn().mockResolvedValue([]),
+          count: jest.fn().mockResolvedValue(0),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+      };
+      const prisma = {
+        $transaction: jest.fn(
+          (
+            callback: (transaction: typeof tx) => Promise<unknown>,
+            _options?: unknown,
+          ) => callback(tx),
+        ),
+        job: {
+          groupBy: jest.fn(),
+          count: jest.fn(),
+          findMany: jest.fn(),
+        },
+      };
+      const service = new JobService(
+        prisma as unknown as PrismaService,
+        {} as CompanyService,
+        {} as NotificationService,
+      );
+
+      return { service, prisma, tx };
+    }
+
+    it('returns zeros and empty array when company has no jobs', async () => {
+      const { service, prisma, tx } = createSummaryServiceMocks();
+
+      const result = await service.getCompanyJobSummary(COMPANY_ID, FIXED_NOW);
+
+      expect(result).toEqual({
+        companyId: COMPANY_ID,
+        referenceDateVn: TODAY_VN,
+        total: 0,
+        byStatus: {
+          [JobStatus.DRAFT]: 0,
+          [JobStatus.PENDING_APPROVAL]: 0,
+          [JobStatus.PUBLISHED]: 0,
+          [JobStatus.REJECTED]: 0,
+          [JobStatus.CLOSED]: 0,
+        },
+        publishedBreakdown: { active: 0, expired: 0 },
+        recentJobs: [],
+      });
+      expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+        isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+      });
+      expect(tx.job.groupBy).toHaveBeenCalledTimes(1);
+      expect(tx.job.count).toHaveBeenCalledTimes(1);
+      expect(tx.job.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('counts all 5 statuses, splits PUBLISHED by Vietnam date, caps at 5 recent jobs and hides review columns', async () => {
+      const { service, tx } = createSummaryServiceMocks();
+      tx.job.groupBy.mockResolvedValue([
+        { status: JobStatus.DRAFT, _count: { _all: 2 } },
+        { status: JobStatus.PENDING_APPROVAL, _count: { _all: 1 } },
+        { status: JobStatus.PUBLISHED, _count: { _all: 4 } },
+        { status: JobStatus.REJECTED, _count: { _all: 3 } },
+        { status: JobStatus.CLOSED, _count: { _all: 5 } },
+      ]);
+      // Trong 4 tin PUBLISHED có 1 tin deadline < 2026-12-21 (quá hạn), 3 tin còn hạn (gồm cả deadline = 2026-12-21 và null)
+      tx.job.count.mockResolvedValue(1);
+      tx.job.findMany.mockResolvedValue([
+        {
+          id: 'job-expired',
+          title: 'Expired published job',
+          location: 'An Giang',
+          employmentType: EmploymentType.INTERNSHIP,
+          workMode: WorkMode.ONSITE,
+          salaryMin: new Prisma.Decimal(3000000),
+          salaryMax: new Prisma.Decimal(5000000),
+          deadline: dateOnly('2026-12-20'),
+          status: JobStatus.PUBLISHED,
+          createdAt: FIXED_NOW,
+          updatedAt: FIXED_NOW,
+          // Giả lập nếu nguồn trả thừa thì mapper vẫn không được làm lộ
+          rejectionReason: 'Secret reason',
+          reviewedBy: 'secret-reviewer-id',
+          reviewedAt: FIXED_NOW,
+        },
+        {
+          id: 'job-today',
+          title: 'Deadline today job',
+          location: null,
+          employmentType: EmploymentType.FULL_TIME,
+          workMode: WorkMode.REMOTE,
+          salaryMin: null,
+          salaryMax: null,
+          deadline: dateOnly(TODAY_VN),
+          status: JobStatus.PUBLISHED,
+          createdAt: FIXED_NOW,
+          updatedAt: FIXED_NOW,
+        },
+        {
+          id: 'job-null-deadline',
+          title: 'No deadline job',
+          location: null,
+          employmentType: EmploymentType.PART_TIME,
+          workMode: null,
+          salaryMin: null,
+          salaryMax: null,
+          deadline: null,
+          status: JobStatus.PUBLISHED,
+          createdAt: FIXED_NOW,
+          updatedAt: FIXED_NOW,
+        },
+      ]);
+
+      const result = await service.getCompanyJobSummary(COMPANY_ID, FIXED_NOW);
+
+      expect(result.total).toBe(15);
+      expect(result.byStatus).toEqual({
+        [JobStatus.DRAFT]: 2,
+        [JobStatus.PENDING_APPROVAL]: 1,
+        [JobStatus.PUBLISHED]: 4,
+        [JobStatus.REJECTED]: 3,
+        [JobStatus.CLOSED]: 5,
+      });
+      expect(result.publishedBreakdown).toEqual({ active: 3, expired: 1 });
+      expect(
+        result.publishedBreakdown.active + result.publishedBreakdown.expired,
+      ).toBe(result.byStatus[JobStatus.PUBLISHED]);
+
+      // Kiểm tra tham số truy vấn DB: hạn theo UTC+7, take = 5, loại 3 cột kiểm duyệt khỏi select
+      expect(tx.job.count).toHaveBeenCalledWith({
+        where: {
+          companyId: COMPANY_ID,
+          status: JobStatus.PUBLISHED,
+          deadline: { lt: dateOnly(TODAY_VN) },
+        },
+      });
+
+      const findManyArg = tx.job.findMany.mock.calls[0][0] as {
+        take: number;
+        orderBy: unknown;
+        select: Record<string, boolean>;
+      };
+      expect(findManyArg.take).toBe(5);
+      expect(findManyArg.orderBy).toEqual([
+        { createdAt: 'desc' },
+        { id: 'desc' },
+      ]);
+      expect(findManyArg.select).not.toHaveProperty('rejectionReason');
+      expect(findManyArg.select).not.toHaveProperty('reviewedBy');
+      expect(findManyArg.select).not.toHaveProperty('reviewedAt');
+
+      // Kiểm tra output đã convert Decimal, format DATE, tính isExpired và không lộ cột nội bộ
+      expect(result.recentJobs[0].salaryMin).toBe(3000000);
+      expect(result.recentJobs[0].deadline).toBe('2026-12-20');
+      expect(result.recentJobs[0].isExpired).toBe(true);
+      expect(result.recentJobs[1].isExpired).toBe(false);
+      expect(result.recentJobs[2].isExpired).toBe(false);
+      for (const item of result.recentJobs) {
+        expect(item).not.toHaveProperty('rejectionReason');
+        expect(item).not.toHaveProperty('reviewedBy');
+        expect(item).not.toHaveProperty('reviewedAt');
+      }
+    });
+
+    it('uses caller transaction client directly without starting a nested transaction', async () => {
+      const { service, prisma, tx } = createSummaryServiceMocks();
+      tx.job.groupBy.mockResolvedValue([
+        { status: JobStatus.PUBLISHED, _count: { _all: 1 } },
+      ]);
+      tx.job.count.mockResolvedValue(2); // Mô phỏng lệch snapshot khi caller dùng READ COMMITTED
+
+      const result = await service.getCompanyJobSummary(
+        COMPANY_ID,
+        FIXED_NOW,
+        tx as never,
+      );
+
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(result.publishedBreakdown).toEqual({ active: 0, expired: 1 });
+    });
+  });
 });
