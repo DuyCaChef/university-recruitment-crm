@@ -2817,11 +2817,11 @@ export class CompanyService {
   // =====================================================================
 
   /**
-   * Sinh Presigned URL tạm thời (1 giờ) cho logo từ bucket MinIO private; không để lộ storageKey ra ngoài response.
+   * Sinh Presigned URL tạm thời (1 giờ) cho logo từ bucket MinIO private;
+   * không để lộ storageKey ra ngoài response.
+   * Mở public để JobDiscoveryService (Module 07) tái sử dụng thay vì lặp logic bucket/TTL.
    */
-  private async resolveLogoUrl(
-    storageKey?: string | null,
-  ): Promise<string | null> {
+  async resolveLogoUrl(storageKey?: string | null): Promise<string | null> {
     if (!storageKey) return null;
     try {
       const bucket = process.env.MINIO_DEFAULT_BUCKET || 'agu-crm-storage';

@@ -6,11 +6,12 @@ import { EmployerJobController } from './controllers/employer-job.controller';
 import { CareerCenterJobController } from './controllers/career-center-job.controller';
 import { JobService } from './services/job.service';
 import { JobAutoCloseService } from './services/job-auto-close.service';
+import { JobDiscoveryService } from './services/job-discovery.service';
 
 @Module({
   imports: [PrismaModule, CompanyModule, NotificationModule],
   controllers: [EmployerJobController, CareerCenterJobController],
-  providers: [JobService, JobAutoCloseService],
+  providers: [JobService, JobAutoCloseService, JobDiscoveryService],
   exports: [JobService, JobAutoCloseService],
 })
 export class JobModule {}
