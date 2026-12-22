@@ -12,6 +12,6 @@ import { JobDiscoveryService } from './services/job-discovery.service';
   imports: [PrismaModule, CompanyModule, NotificationModule],
   controllers: [EmployerJobController, CareerCenterJobController],
   providers: [JobService, JobAutoCloseService, JobDiscoveryService],
-  exports: [JobService, JobAutoCloseService],
+  exports: [JobService, JobAutoCloseService, JobDiscoveryService],
 })
 export class JobModule {}
