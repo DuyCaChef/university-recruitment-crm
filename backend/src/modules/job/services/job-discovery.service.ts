@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -13,6 +15,7 @@ import {
   parseDateOnlyToUtc,
 } from '../../../common/utils/job-date.util';
 import { QueryPublicJobsDto } from '../dto/query-public-jobs.dto';
+import { QueryBookmarksDto } from '../dto/query-bookmarks.dto';
 
 // =====================================================================
 // SELECT ALLOWLIST — CHỈ TRẢ DỮ LIỆU ĐƯỢC PHÉP CÔNG KHAI
@@ -70,12 +73,37 @@ const PUBLIC_JOB_DETAIL_SELECT = {
   },
 } satisfies Prisma.JobSelect;
 
+const SAVED_JOB_LIST_SELECT = {
+  id: true,
+  jobId: true,
+  createdAt: true,
+  job: {
+    select: {
+      ...PUBLIC_JOB_LIST_SELECT,
+      status: true,
+      company: {
+        select: {
+          ...PUBLIC_COMPANY_BASE_SELECT,
+          verificationStatus: true,
+        },
+      },
+    },
+  },
+} satisfies Prisma.SavedJobSelect;
+
+export type JobAvailabilityStatus =
+  'AVAILABLE' | 'CLOSED' | 'EXPIRED' | 'UNAVAILABLE';
+
 type PublicJobListRecord = Prisma.JobGetPayload<{
   select: typeof PUBLIC_JOB_LIST_SELECT;
 }>;
 
 type PublicJobDetailRecord = Prisma.JobGetPayload<{
   select: typeof PUBLIC_JOB_DETAIL_SELECT;
+}>;
+
+type SavedJobListRecord = Prisma.SavedJobGetPayload<{
+  select: typeof SAVED_JOB_LIST_SELECT;
 }>;
 
 @Injectable()
@@ -98,7 +126,7 @@ export class JobDiscoveryService {
    * 4. Lọc kỹ năng bằng EXISTS (OR logic, không nhân bản dòng)
    * 5. Chiến lược 2 bước: Bước 1 raw SQL tham số hóa (unaccent), Bước 2 Prisma findMany + select allowlist
    */
-  async searchPublicJobs(query: QueryPublicJobsDto) {
+  async searchPublicJobs(query: QueryPublicJobsDto, userId?: string) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 10;
     const offset = (page - 1) * limit;
@@ -249,12 +277,19 @@ export class JobDiscoveryService {
       .filter((job): job is PublicJobListRecord => Boolean(job));
 
     // Gom và sinh Presigned URL một lần cho mỗi storageKey trùng nhau trong trang
-    const logoUrlMap = await this.resolveUniqueLogoUrls(
-      orderedJobs.map((job) => job.company.logoFile?.storageKey),
-    );
+    // Chạy song song: gom Presigned URL logo + 1 câu query lấy tập jobId đã bookmark (tránh N+1)
+    const [logoUrlMap, bookmarkedJobIds] = await Promise.all([
+      this.resolveUniqueLogoUrls(
+        orderedJobs.map((job) => job.company.logoFile?.storageKey),
+      ),
+      this.resolveBookmarkedJobIds(
+        userId,
+        orderedJobs.map((job) => job.id),
+      ),
+    ]);
 
     const items = orderedJobs.map((job) =>
-      this.mapPublicJobListItem(job, logoUrlMap),
+      this.mapPublicJobListItem(job, logoUrlMap, bookmarkedJobIds.has(job.id)),
     );
 
     return {
@@ -277,7 +312,7 @@ export class JobDiscoveryService {
    * Trả về 404 thống nhất cho mọi trường hợp: không tồn tại, DRAFT, PENDING_APPROVAL,
    * REJECTED, CLOSED, đã hết hạn (UTC+7), hoặc công ty không ở trạng thái APPROVED.
    */
-  async getPublicJobDetail(jobId: string) {
+  async getPublicJobDetail(jobId: string, userId?: string) {
     const todayVn = getTodayInVietnam();
     const todayVnDate = parseDateOnlyToUtc(todayVn);
 
@@ -299,15 +334,167 @@ export class JobDiscoveryService {
       );
     }
 
-    const logoUrl = await this.companyService.resolveLogoUrl(
-      job.company.logoFile?.storageKey,
-    );
+    const [logoUrl, isBookmarked] = await Promise.all([
+      this.companyService.resolveLogoUrl(job.company.logoFile?.storageKey),
+      this.isJobBookmarkedByUser(userId, job.id),
+    ]);
 
-    return this.mapPublicJobDetail(job, logoUrl);
+    return this.mapPublicJobDetail(job, logoUrl, isBookmarked);
   }
 
   // =====================================================================
-  // 3. PRIVATE HELPERS
+  // 3. QUẢN LÝ BOOKMARK JOB CHO SINH VIÊN (TASK-S3-09 - P1)
+  // =====================================================================
+  /**
+   * Lưu một tin tuyển dụng vào danh sách yêu thích (POST /api/v1/jobs/:jobId/bookmark).
+   * Quy tắc:
+   * - studentId luôn lấy từ JWT (userId) -> không tin client gửi (Anti-IDOR).
+   * - Chỉ cho lưu tin đang công khai (PUBLISHED, còn hạn UTC+7, công ty APPROVED) -> sai trả 404.
+   * - Chặn lưu trùng bằng UNIQUE(student_id, job_id) trong DB -> bắt P2002 trả 409 Conflict.
+   */
+  async createBookmark(userId: string, jobId: string) {
+    const studentId = await this.resolveRequiredStudentId(userId);
+    const todayVn = getTodayInVietnam();
+    const todayVnDate = parseDateOnlyToUtc(todayVn);
+
+    try {
+      const saved = await this.prisma.$transaction(async (tx) => {
+        const eligibleJob = await tx.job.findFirst({
+          where: {
+            id: jobId,
+            status: JobStatus.PUBLISHED,
+            company: {
+              verificationStatus: CompanyVerificationStatus.APPROVED,
+            },
+            OR: [{ deadline: null }, { deadline: { gte: todayVnDate } }],
+          },
+          select: { id: true },
+        });
+
+        if (!eligibleJob) {
+          throw new NotFoundException(
+            'Không tìm thấy tin tuyển dụng hoặc tin không còn mở tuyển.',
+          );
+        }
+
+        return tx.savedJob.create({
+          data: {
+            studentId,
+            jobId: eligibleJob.id,
+          },
+          select: {
+            id: true,
+            jobId: true,
+            createdAt: true,
+          },
+        });
+      });
+
+      return {
+        id: saved.id,
+        jobId: saved.jobId,
+        isBookmarked: true,
+        savedAt: saved.createdAt,
+      };
+    } catch (error) {
+      // Bắt lỗi P2002 bên NGOÀI $transaction để PostgreSQL rollback sạch trước khi trả 409
+      if (this.isPrismaUniqueConstraintError(error)) {
+        throw new ConflictException(
+          'Bạn đã lưu tin tuyển dụng này trong danh sách yêu thích rồi.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Bỏ lưu một tin tuyển dụng (DELETE /api/v1/jobs/:jobId/bookmark).
+   * - Luôn cho phép bỏ lưu dù tin đã đóng/hết hạn/công ty tạm ngưng (BR-JDISC-18).
+   * - Không xóa Job khỏi bảng jobs.
+   * - Dùng deleteMany kèm điều kiện kép (studentId AND jobId) để chống xóa chéo (Anti-IDOR).
+   */
+  async removeBookmark(userId: string, jobId: string) {
+    const studentId = await this.resolveRequiredStudentId(userId);
+
+    const result = await this.prisma.savedJob.deleteMany({
+      where: {
+        studentId,
+        jobId,
+      },
+    });
+
+    if (result.count === 0) {
+      throw new NotFoundException(
+        'Không tìm thấy tin tuyển dụng trong danh sách đã lưu của bạn.',
+      );
+    }
+
+    return {
+      jobId,
+      isBookmarked: false,
+    };
+  }
+
+  /**
+   * Xem danh sách tin tuyển dụng đã lưu của sinh viên đang đăng nhập (GET /api/v1/jobs/bookmarks).
+   * - Vẫn giữ lại tin đã CLOSED / EXPIRED / công ty không APPROVED (BR-JDISC-19, BR-JDISC-21).
+   * - Trả isAvailable + availabilityStatus ('AVAILABLE' | 'CLOSED' | 'EXPIRED' | 'UNAVAILABLE')
+   *   mà KHÔNG làm lộ trạng thái nội bộ (job.status, company.verificationStatus).
+   * - Sắp xếp mặc định: mới lưu trước (created_at DESC, id DESC).
+   */
+  async getMyBookmarks(userId: string, query: QueryBookmarksDto) {
+    const studentId = await this.resolveRequiredStudentId(userId);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const skip = (page - 1) * limit;
+    const todayVn = getTodayInVietnam();
+
+    const [total, records] = await this.prisma.$transaction([
+      this.prisma.savedJob.count({
+        where: { studentId },
+      }),
+      this.prisma.savedJob.findMany({
+        where: { studentId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take: limit,
+        select: SAVED_JOB_LIST_SELECT,
+      }),
+    ]);
+
+    if (records.length === 0) {
+      return {
+        items: [],
+        meta: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit),
+        },
+      };
+    }
+
+    const logoUrlMap = await this.resolveUniqueLogoUrls(
+      records.map((record) => record.job.company.logoFile?.storageKey),
+    );
+
+    const items = records.map((record) =>
+      this.mapBookmarkItem(record, logoUrlMap, todayVn),
+    );
+
+    return {
+      items,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  // =====================================================================
+  // 4. PRIVATE HELPERS
   // =====================================================================
 
   /**
@@ -341,10 +528,151 @@ export class JobDiscoveryService {
     return new Map(entries);
   }
 
+  /**
+   * Tra student.id từ userId (bắt buộc cho các API Bookmark).
+   * Ném 403 nếu tài khoản chưa có hồ sơ trong bảng students.
+   */
+  private async resolveRequiredStudentId(userId: string): Promise<string> {
+    const student = await this.prisma.student.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+
+    if (!student) {
+      throw new ForbiddenException(
+        'Không tìm thấy hồ sơ sinh viên gắn với tài khoản đang đăng nhập.',
+      );
+    }
+
+    return student.id;
+  }
+
+  /**
+   * Tra student.id chỉ khi tài khoản thực sự mang vai trò STUDENT.
+   * Giúp tính isBookmarked an toàn mà không cần giả định cấu trúc req.user.roles.
+   */
+  private async resolveStudentIdIfStudent(
+    userId: string,
+  ): Promise<string | null> {
+    const student = await this.prisma.student.findFirst({
+      where: {
+        userId,
+        user: {
+          userRoles: {
+            some: {
+              role: { code: 'STUDENT' },
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+
+    return student?.id ?? null;
+  }
+
+  /**
+   * Tải một lần duy nhất toàn bộ jobId mà sinh viên đã bookmark trong trang hiện tại (tránh N+1).
+   */
+  private async resolveBookmarkedJobIds(
+    userId: string | undefined,
+    jobIds: string[],
+  ): Promise<Set<string>> {
+    if (!userId || jobIds.length === 0) {
+      return new Set<string>();
+    }
+
+    const studentId = await this.resolveStudentIdIfStudent(userId);
+    if (!studentId) {
+      return new Set<string>();
+    }
+
+    const savedRows = await this.prisma.savedJob.findMany({
+      where: {
+        studentId,
+        jobId: { in: jobIds },
+      },
+      select: { jobId: true },
+    });
+
+    return new Set(savedRows.map((row) => row.jobId));
+  }
+
+  /**
+   * Kiểm tra 01 jobId cụ thể đã được sinh viên hiện tại bookmark hay chưa.
+   */
+  private async isJobBookmarkedByUser(
+    userId: string | undefined,
+    jobId: string,
+  ): Promise<boolean> {
+    if (!userId) {
+      return false;
+    }
+
+    const studentId = await this.resolveStudentIdIfStudent(userId);
+    if (!studentId) {
+      return false;
+    }
+
+    const existing = await this.prisma.savedJob.findUnique({
+      where: {
+        studentId_jobId: {
+          studentId,
+          jobId,
+        },
+      },
+      select: { id: true },
+    });
+
+    return Boolean(existing);
+  }
+
+  /**
+   * Quy đổi trạng thái nội bộ thành nhãn hiển thị công khai (Cách B).
+   * Thứ tự ưu tiên đảm bảo không làm lộ trạng thái nội bộ như SUSPENDED, DRAFT hay REJECTED.
+   */
+  private resolveJobAvailability(
+    job: {
+      status: JobStatus;
+      deadline: Date | null;
+      company: { verificationStatus: CompanyVerificationStatus };
+    },
+    todayVn: string,
+  ): { isAvailable: boolean; availabilityStatus: JobAvailabilityStatus } {
+    if (job.company.verificationStatus !== CompanyVerificationStatus.APPROVED) {
+      return { isAvailable: false, availabilityStatus: 'UNAVAILABLE' };
+    }
+
+    if (job.status === JobStatus.CLOSED) {
+      return { isAvailable: false, availabilityStatus: 'CLOSED' };
+    }
+
+    if (job.status !== JobStatus.PUBLISHED) {
+      return { isAvailable: false, availabilityStatus: 'UNAVAILABLE' };
+    }
+
+    if (job.deadline !== null) {
+      const deadlineStr = formatDateOnly(job.deadline);
+      if (deadlineStr && deadlineStr < todayVn) {
+        return { isAvailable: false, availabilityStatus: 'EXPIRED' };
+      }
+    }
+
+    return { isAvailable: true, availabilityStatus: 'AVAILABLE' };
+  }
+
+  private isPrismaUniqueConstraintError(error: unknown): boolean {
+    return (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    );
+  }
+
   // Hàm map dữ liệu từ PublicJobListRecord sang PublicJobListItemDto, đồng thời gắn logoUrl từ map đã gom
   private mapPublicJobListItem(
     job: PublicJobListRecord,
     logoUrlMap: Map<string, string | null>,
+    isBookmarked: boolean,
   ) {
     const storageKey = job.company.logoFile?.storageKey ?? null;
     const { logoFile: _ignoredLogoFile, ...companyPublicFields } = job.company;
@@ -365,6 +693,7 @@ export class JobDiscoveryService {
         ...companyPublicFields,
         logoUrl: storageKey ? (logoUrlMap.get(storageKey) ?? null) : null,
       },
+      isBookmarked,
     };
   }
 
@@ -372,6 +701,7 @@ export class JobDiscoveryService {
   private mapPublicJobDetail(
     job: PublicJobDetailRecord,
     logoUrl: string | null,
+    isBookmarked: boolean,
   ) {
     const { logoFile: _ignoredLogoFile, ...companyPublicFields } = job.company;
 
@@ -392,6 +722,38 @@ export class JobDiscoveryService {
         ...companyPublicFields,
         logoUrl,
       },
+      isBookmarked,
+    };
+  }
+
+  private mapBookmarkItem(
+    record: SavedJobListRecord,
+    logoUrlMap: Map<string, string | null>,
+    todayVn: string,
+  ) {
+    const availability = this.resolveJobAvailability(record.job, todayVn);
+
+    // Tách bỏ 2 trường nội bộ trước khi tái sử dụng mapPublicJobListItem
+    const { status: _ignoredJobStatus, company, ...jobPublicBase } = record.job;
+    const {
+      verificationStatus: _ignoredVerificationStatus,
+      ...companyPublicBase
+    } = company;
+
+    return {
+      id: record.id,
+      jobId: record.jobId,
+      savedAt: record.createdAt,
+      isAvailable: availability.isAvailable,
+      availabilityStatus: availability.availabilityStatus,
+      job: this.mapPublicJobListItem(
+        {
+          ...jobPublicBase,
+          company: companyPublicBase,
+        },
+        logoUrlMap,
+        true,
+      ),
     };
   }
 }

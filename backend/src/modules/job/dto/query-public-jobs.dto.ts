@@ -19,7 +19,7 @@ export const MAX_PUBLIC_JOB_PAGE = 100000;
 export const MAX_PUBLIC_JOB_LIMIT = 100;
 export const MAX_PUBLIC_JOB_SKILL_FILTERS = 20;
 
-interface RawTransformParams {
+export interface RawTransformParams {
   obj: unknown;
   key: string;
   value: unknown;
@@ -51,7 +51,7 @@ function normalizeOptionalEnum(raw: unknown): unknown {
  * Chuyển chuỗi số trên query string thành number; không truyền thì giữ undefined (nhận default).
  * Chuỗi rỗng hoặc chữ cái sẽ thành NaN/0 để validator chặn với lỗi 400 thay vì âm thầm bỏ qua.
  */
-function normalizePaginationNumber(raw: unknown): unknown {
+export function normalizePaginationNumber(raw: unknown): unknown {
   if (raw === undefined) return undefined;
   if (raw === null) return Number.NaN;
   if (typeof raw === 'number') return raw;
