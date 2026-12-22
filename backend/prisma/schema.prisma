@@ -202,6 +202,7 @@ model Student {
   experiences StudentExperience[]
   projects    StudentProject[]
   cvs         StudentCv[]
+  savedJobs   SavedJob[]
 
   @@map("students")
 }
@@ -435,6 +436,7 @@ model Job {
   creator  User       @relation("CreatedJobs", fields: [createdBy], references: [id], onDelete: Restrict)
   reviewer User?      @relation("ReviewedJobs", fields: [reviewedBy], references: [id], onDelete: SetNull)
   skills   JobSkill[]
+  savedJobs SavedJob[]
 
   // Chỉ mục tối ưu truy vấn
   @@index([companyId], map: "idx_jobs_company_id")
@@ -454,6 +456,31 @@ model JobSkill {
   job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
 
   @@map("job_skills")
+}
+
+// ===================================================================
+// MODULE 07: QUẢN LÝ VIỆC LÀM ĐÃ LƯU (BOOKMARK JOB - P1)
+// ===================================================================
+
+/// Danh sách tin tuyển dụng sinh viên đã đánh dấu lưu (Bookmark)
+model SavedJob {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  studentId String   @map("student_id") @db.Uuid
+  jobId     String   @map("job_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Xóa dây chuyền khi xóa vật lý Student hoặc Job.
+  // Lưu ý: Bỏ Bookmark chỉ xóa dòng ở saved_jobs, KHÔNG bao giờ xóa Job hay Student.
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  job     Job     @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  // Ràng buộc duy nhất chặn lưu trùng 1 tin nhiều lần ở tầng PostgreSQL (kể cả bấm đúp đồng thời)
+  @@unique([studentId, jobId], map: "uq_saved_jobs_pair")
+  // Chỉ mục tăng tốc lấy danh sách Bookmark của sinh viên, sắp xếp mới lưu trước + phân trang ổn định
+  @@index([studentId, createdAt(sort: Desc), id(sort: Desc)], map: "idx_saved_jobs_student_created_id_desc")
+  // Chỉ mục hỗ trợ tra cứu và CASCADE DELETE theo job_id
+  @@index([jobId], map: "idx_saved_jobs_job_id")
+  @@map("saved_jobs")
 }
 
 
