@@ -8,12 +8,14 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, StudentStatus, UserStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import * as path from 'path';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { StorageService } from '../../../infrastructure/storage/storage.service';
 import { AuditLogService } from '../../../infrastructure/audit/audit-log.service';
+import { CompanyService } from '../../company/services/company.service';
+import { maskPiiInFreeText } from '../../../common/utils/data-masking.util';
 import {
   AVATAR_MIME_TO_EXT,
   type AllowedAvatarMimeType,
@@ -26,7 +28,85 @@ import {
 } from '../dto/experience.dto';
 import { CreateProjectDto, UpdateProjectDto } from '../dto/project.dto';
 import { UpdateStudentCvDto, UploadStudentCvDto } from '../dto/student-cv.dto';
-import { PublicCareerProfileQueryDto } from '../dto/public-career-profile.dto';
+import {
+  PublicCareerProfileQueryDto,
+  type PublicCareerProfileSortBy,
+} from '../dto/public-career-profile.dto';
+
+// =========================================================================
+// CHÍNH SÁCH HIỂN THỊ & DANH SÁCH TRẮNG DỮ LIỆU CÔNG KHAI (MODULE 03)
+// =========================================================================
+
+/**
+ * Trong MVP chỉ cho phép sinh viên đang học (ACTIVE) xuất hiện
+ * trên cổng tra cứu công khai do email @student.agu.edu.vn có thể hết hạn sau tốt nghiệp
+ * và hệ thống chưa tích hợp SIS. Khi trường có chính sách cựu SV, chỉ cần thêm
+ * StudentStatus.GRADUATED vào mảng này.
+ */
+export const DISCOVERABLE_STUDENT_STATUSES: readonly StudentStatus[] = [
+  StudentStatus.ACTIVE,
+];
+
+/**
+ * SELECT ALLOWLIST — Chỉ cho phép PostgreSQL trả về đúng các trường công khai.
+ * Tuyệt đối KHÔNG tải lên RAM Node.js:
+ * - students: phone, address, dateOfBirth, gender, gpa, userId, studentMasterId, avatarFileId
+ * - student_masters: studentCode, institutionalEmail, citizenId, dateOfBirth, status, userId
+ * - users: email, passwordHash, lastLoginAt
+ * - student_cvs: toàn bộ bảng CV riêng tư
+ */
+const PUBLIC_STUDENT_PROFILE_SELECT = {
+  id: true,
+  displayName: true,
+  bio: true,
+  updatedAt: true,
+  studentMaster: {
+    select: {
+      fullName: true,
+      major: true,
+      faculty: true,
+      academicYear: true,
+    },
+  },
+  avatarFile: {
+    select: {
+      storageKey: true,
+    },
+  },
+  skills: {
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: {
+      skillName: true,
+      proficiency: true,
+    },
+  },
+  experiences: {
+    orderBy: [{ startDate: 'desc' }, { id: 'desc' }],
+    select: {
+      companyName: true,
+      position: true,
+      startDate: true,
+      endDate: true,
+      description: true,
+    },
+  },
+  projects: {
+    orderBy: [{ startDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+    select: {
+      name: true,
+      description: true,
+      role: true,
+      technologies: true,
+      projectUrl: true,
+      startDate: true,
+      endDate: true,
+    },
+  },
+} satisfies Prisma.StudentSelect;
+
+type PublicStudentProfileRecord = Prisma.StudentGetPayload<{
+  select: typeof PUBLIC_STUDENT_PROFILE_SELECT;
+}>;
 
 @Injectable()
 export class StudentService {
@@ -38,7 +118,8 @@ export class StudentService {
     private readonly prisma: PrismaService,
     private readonly storageService: StorageService,
     private readonly auditLogService: AuditLogService,
-  ) { }
+    private readonly companyService: CompanyService,
+  ) {}
 
   // =========================================================================
   // 1. HỒ SƠ CÁ NHÂN, HIỂN THỊ CÔNG KHAI & ẢNH ĐẠI DIỆN
@@ -994,54 +1075,65 @@ export class StudentService {
   // 6. HỒ SƠ NGHỀ NGHIỆP CÔNG KHAI (PUBLIC CAREER PROFILE — MODULE 03)
   // =========================================================================
 
-  /** Tìm kiếm hồ sơ nghề nghiệp công khai (GET /api/v1/career-profiles) */
-  async searchPublicCareerProfiles(query: PublicCareerProfileQueryDto) {
-    const students = await this.prisma.student.findMany({
-      where: {
-        careerProfileVisibility: true,
-        user: { status: 'ACTIVE' },
-        studentMaster: {
-          status: 'ACTIVE',
-          ...(query.major && {
-            major: { contains: query.major, mode: 'insensitive' },
-          }),
-        },
-        ...(query.skill && {
-          skills: {
-            some: {
-              skillName: { contains: query.skill, mode: 'insensitive' },
-            },
-          },
-        }),
-      },
-      include: this.publicCareerProfileInclude(),
-      orderBy: { updatedAt: 'desc' },
-    });
+  /**
+   * API chuyên biệt cho Doanh nghiệp (GET /api/v1/employer/student-profiles).
+   * Bắt buộc kiểm tra công ty của người gọi đã được duyệt APPROVED.
+   */
+  async searchEmployerStudentProfiles(
+    actorId: string,
+    query: PublicCareerProfileQueryDto,
+  ) {
+    await this.assertEmployerCompanyApproved(actorId);
+    const data = await this.executePublicStudentProfileSearch(query);
 
-    const items = await Promise.all(
-      students.map((student) => this.formatPublicCareerProfile(student)),
-    );
+    return {
+      statusCode: 200,
+      message: 'Tra cứu hồ sơ nghề nghiệp sinh viên công khai thành công.',
+      data,
+    };
+  }
+
+  /**
+   * API dùng chung tương thích ngược (GET /api/v1/career-profiles).
+   * - Nếu người gọi là CAREER_CENTER: cho phép xem không cần CompanyContact.
+   * - Nếu người gọi chỉ là EMPLOYER: bắt buộc công ty đã APPROVED (chặn đi đường vòng).
+   * - Giữ thêm data.total ở cấp ngoài để Frontend CareerProfilesPage cũ không lỗi.
+   */
+  async searchPublicCareerProfiles(
+    actorId: string,
+    query: PublicCareerProfileQueryDto,
+  ) {
+    await this.assertCareerProfileViewerAccess(actorId);
+    const data = await this.executePublicStudentProfileSearch(query);
 
     return {
       statusCode: 200,
       message: 'Tìm kiếm hồ sơ nghề nghiệp công khai thành công.',
       data: {
-        total: items.length,
-        items,
+        total: data.meta.total,
+        items: data.items,
+        meta: data.meta,
       },
     };
   }
 
-  /** Xem chi tiết hồ sơ nghề nghiệp công khai (GET /api/v1/career-profiles/:studentId) */
-  async getPublicCareerProfile(studentId: string) {
+  /**
+   * Xem chi tiết hồ sơ nghề nghiệp công khai (GET /api/v1/career-profiles/:studentId).
+   * Đổi sang select allowlist + che mờ PII trong văn bản tự do + kiểm tra APPROVED cho EMPLOYER.
+   */
+  async getPublicCareerProfile(actorId: string, studentId: string) {
+    await this.assertCareerProfileViewerAccess(actorId);
+
     const student = await this.prisma.student.findFirst({
       where: {
         id: studentId,
         careerProfileVisibility: true,
-        user: { status: 'ACTIVE' },
-        studentMaster: { status: 'ACTIVE' },
+        user: { status: UserStatus.ACTIVE },
+        studentMaster: {
+          status: { in: [...DISCOVERABLE_STUDENT_STATUSES] },
+        },
       },
-      include: this.publicCareerProfileInclude(),
+      select: PUBLIC_STUDENT_PROFILE_SELECT,
     });
 
     if (!student) {
@@ -1050,10 +1142,14 @@ export class StudentService {
       );
     }
 
+    const avatarUrl = await this.resolveAvatarUrl(
+      student.avatarFile?.storageKey,
+    );
+
     return {
       statusCode: 200,
       message: 'Lấy hồ sơ nghề nghiệp công khai thành công.',
-      data: await this.formatPublicCareerProfile(student),
+      data: this.mapPublicCareerProfile(student, avatarUrl),
     };
   }
 
@@ -1158,68 +1254,410 @@ export class StudentService {
     }
   }
 
-  /** Cấu hình include dữ liệu công khai cho Module 03 (loại bỏ dữ liệu nhạy cảm — BR-STU-13) */
-  private publicCareerProfileInclude() {
+  /**
+   * Xác thực doanh nghiệp của tài khoản EMPLOYER đã được Career Center APPROVED.
+   * Đi qua public contract của CompanyService (đúng ranh giới Modular Monolith).
+   */
+  private async assertEmployerCompanyApproved(actorId: string): Promise<void> {
+    const companyId =
+      await this.companyService.resolveEmployerCompanyIdOrThrow(actorId);
+    const isApproved = await this.companyService.canCompanyRecruit(companyId);
+
+    if (!isApproved) {
+      throw new ForbiddenException(
+        'Doanh nghiệp của bạn chưa được phê duyệt (APPROVED) hoặc đang tạm ngưng, nên chưa thể tra cứu hồ sơ sinh viên.',
+      );
+    }
+  }
+
+  /**
+   * Phân nhánh quyền xem hồ sơ công khai giữa CAREER_CENTER và EMPLOYER
+   * mà không giả định cấu trúc req.user.roles trong JWT.
+   */
+  private async assertCareerProfileViewerAccess(
+    actorId: string,
+  ): Promise<void> {
+    const isCareerCenter = await this.prisma.userRole.findFirst({
+      where: {
+        userId: actorId,
+        role: { code: 'CAREER_CENTER' },
+      },
+      select: { userId: true },
+    });
+
+    if (isCareerCenter) {
+      return;
+    }
+
+    await this.assertEmployerCompanyApproved(actorId);
+  }
+
+  /**
+   * Lõi truy vấn 2 bước (đồng bộ chuẩn JobDiscoveryService ở Module 07):
+   * - Bước 1: Raw SQL tham số hóa (unaccent + EXISTS skills OR + phân trang ổn định)
+   * - Bước 2: Prisma findMany với select allowlist + tái khẳng định điều kiện công khai
+   *           + Data Masking cho văn bản tự do (bio, mô tả kinh nghiệm/dự án).
+   */
+  private async executePublicStudentProfileSearch(
+    query: PublicCareerProfileQueryDto,
+  ) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const offset = (page - 1) * limit;
+    const sortBy = query.sortBy ?? 'updatedAt';
+    const sortOrder = query.sortOrder ?? 'desc';
+
+    if (DISCOVERABLE_STUDENT_STATUSES.length === 0) {
+      return {
+        items: [],
+        meta: { total: 0, page, limit, totalPages: 0 },
+      };
+    }
+
+    const allowedStatusSql = DISCOVERABLE_STUDENT_STATUSES.map(
+      (status) => Prisma.sql`${status}::student_status`,
+    );
+
+    // 3 điều kiện công khai bắt buộc (luôn gắn vào mọi truy vấn)
+    const conditions: Prisma.Sql[] = [
+      Prisma.sql`s.career_profile_visibility = TRUE`,
+      Prisma.sql`u.status = ${UserStatus.ACTIVE}::user_status`,
+      Prisma.sql`sm.status IN (${Prisma.join(allowedStatusSql)})`,
+    ];
+
+    // Tìm kiếm từ khóa không dấu tiếng Việt trên các trường nghề nghiệp có cấu trúc
+    // (Cố tình KHÔNG quét bio/description để tránh kẻ xấu dò ngược PII đã che mờ)
+    if (query.keyword) {
+      const escapedKeyword = this.escapeLikePattern(query.keyword);
+      conditions.push(Prisma.sql`(
+        LOWER(unaccent(sm.full_name)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\'
+        OR (s.display_name IS NOT NULL AND LOWER(unaccent(s.display_name)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\')
+        OR LOWER(unaccent(sm.major)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\'
+        OR (sm.faculty IS NOT NULL AND LOWER(unaccent(sm.faculty)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\')
+        OR EXISTS (
+          SELECT 1
+          FROM public.student_skills ss_kw
+          WHERE ss_kw.student_id = s.id
+            AND LOWER(unaccent(ss_kw.skill_name)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\'
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM public.student_experiences se_kw
+          WHERE se_kw.student_id = s.id
+            AND (
+              LOWER(unaccent(se_kw.company_name)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\'
+              OR LOWER(unaccent(se_kw.position)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\'
+            )
+        )
+        OR EXISTS (
+          SELECT 1
+          FROM public.student_projects sp_kw
+          WHERE sp_kw.student_id = s.id
+            AND (
+              LOWER(unaccent(sp_kw.name)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\'
+              OR (sp_kw.role IS NOT NULL AND LOWER(unaccent(sp_kw.role)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\')
+              OR (sp_kw.technologies IS NOT NULL AND LOWER(unaccent(sp_kw.technologies)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\')
+            )
+        )
+      )`);
+    }
+
+    if (query.major) {
+      const escapedMajor = this.escapeLikePattern(query.major);
+      conditions.push(Prisma.sql`
+        LOWER(unaccent(sm.major)) LIKE '%' || LOWER(unaccent(${escapedMajor})) || '%' ESCAPE '\\'
+      `);
+    }
+
+    if (query.faculty) {
+      const escapedFaculty = this.escapeLikePattern(query.faculty);
+      conditions.push(Prisma.sql`(
+        sm.faculty IS NOT NULL
+        AND LOWER(unaccent(sm.faculty)) LIKE '%' || LOWER(unaccent(${escapedFaculty})) || '%' ESCAPE '\\'
+      )`);
+    }
+
+    if (query.academicYear !== undefined) {
+      conditions.push(
+        Prisma.sql`sm.academic_year = ${query.academicYear}::int`,
+      );
+    }
+
+    // Lọc nhiều kỹ năng bằng EXISTS (OR logic) — không nhân bản dòng khi SV khớp >= 2 kỹ năng
+    // So khớp chính xác sau LOWER(btrim(...)) để "Java" không bị nhầm với "JavaScript"
+    const normalizedSkills = this.mergeSkillFilters(query);
+    if (normalizedSkills.length > 0) {
+      const skillValues = normalizedSkills.map((skill) => Prisma.sql`${skill}`);
+      conditions.push(Prisma.sql`
+        EXISTS (
+          SELECT 1
+          FROM public.student_skills ss
+          WHERE ss.student_id = s.id
+            AND LOWER(btrim(ss.skill_name)) IN (${Prisma.join(skillValues)})
+        )
+      `);
+    }
+
+    if (query.hasExperience === true) {
+      conditions.push(Prisma.sql`
+        EXISTS (
+          SELECT 1
+          FROM public.student_experiences se
+          WHERE se.student_id = s.id
+        )
+      `);
+    } else if (query.hasExperience === false) {
+      conditions.push(Prisma.sql`
+        NOT EXISTS (
+          SELECT 1
+          FROM public.student_experiences se
+          WHERE se.student_id = s.id
+        )
+      `);
+    }
+
+    if (query.experienceKeyword) {
+      const escapedExp = this.escapeLikePattern(query.experienceKeyword);
+      conditions.push(Prisma.sql`
+        EXISTS (
+          SELECT 1
+          FROM public.student_experiences se
+          WHERE se.student_id = s.id
+            AND (
+              LOWER(unaccent(se.company_name)) LIKE '%' || LOWER(unaccent(${escapedExp})) || '%' ESCAPE '\\'
+              OR LOWER(unaccent(se.position)) LIKE '%' || LOWER(unaccent(${escapedExp})) || '%' ESCAPE '\\'
+            )
+        )
+      `);
+    }
+
+    if (query.hasProject === true) {
+      conditions.push(Prisma.sql`
+        EXISTS (
+          SELECT 1
+          FROM public.student_projects sp
+          WHERE sp.student_id = s.id
+        )
+      `);
+    } else if (query.hasProject === false) {
+      conditions.push(Prisma.sql`
+        NOT EXISTS (
+          SELECT 1
+          FROM public.student_projects sp
+          WHERE sp.student_id = s.id
+        )
+      `);
+    }
+
+    if (query.projectKeyword) {
+      const escapedProject = this.escapeLikePattern(query.projectKeyword);
+      conditions.push(Prisma.sql`
+        EXISTS (
+          SELECT 1
+          FROM public.student_projects sp
+          WHERE sp.student_id = s.id
+            AND (
+              LOWER(unaccent(sp.name)) LIKE '%' || LOWER(unaccent(${escapedProject})) || '%' ESCAPE '\\'
+              OR (sp.role IS NOT NULL AND LOWER(unaccent(sp.role)) LIKE '%' || LOWER(unaccent(${escapedProject})) || '%' ESCAPE '\\')
+              OR (sp.technologies IS NOT NULL AND LOWER(unaccent(sp.technologies)) LIKE '%' || LOWER(unaccent(${escapedProject})) || '%' ESCAPE '\\')
+            )
+        )
+      `);
+    }
+
+    const whereClause = Prisma.join(conditions, ' AND ');
+    const orderByClause = this.buildPublicStudentOrderBySql(sortBy, sortOrder);
+
+    // Bước 1: Đếm tổng số hồ sơ khớp + lấy đúng danh sách UUID của trang hiện tại
+    const [countRows, idRows] = await this.prisma.$transaction([
+      this.prisma.$queryRaw<Array<{ total: number }>>`
+        SELECT COUNT(*)::int AS total
+        FROM public.students s
+        INNER JOIN public.users u ON u.id = s.user_id
+        INNER JOIN public.student_masters sm ON sm.id = s.student_master_id
+        WHERE ${whereClause}
+      `,
+      this.prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT s.id
+        FROM public.students s
+        INNER JOIN public.users u ON u.id = s.user_id
+        INNER JOIN public.student_masters sm ON sm.id = s.student_master_id
+        WHERE ${whereClause}
+        ORDER BY ${orderByClause}
+        LIMIT ${limit}
+        OFFSET ${offset}
+      `,
+    ]);
+
+    const total = Number(countRows[0]?.total ?? 0);
+    const ids = idRows.map((row) => row.id);
+
+    if (ids.length === 0) {
+      return {
+        items: [],
+        meta: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit),
+        },
+      };
+    }
+
+    // Bước 2: Tải dữ liệu bằng select allowlist và tái khẳng định điều kiện công khai
+    // để phòng trường hợp SV vừa tắt công khai hoặc bị khóa giữa 2 câu truy vấn
+    const records = await this.prisma.student.findMany({
+      where: {
+        id: { in: ids },
+        careerProfileVisibility: true,
+        user: { status: UserStatus.ACTIVE },
+        studentMaster: {
+          status: { in: [...DISCOVERABLE_STUDENT_STATUSES] },
+        },
+      },
+      select: PUBLIC_STUDENT_PROFILE_SELECT,
+    });
+
+    // Giữ nguyên thứ tự sắp xếp từ Bước 1 (IN (...) không đảm bảo thứ tự)
+    const recordMap = new Map(records.map((student) => [student.id, student]));
+    const orderedStudents = ids
+      .map((id) => recordMap.get(id))
+      .filter((student): student is PublicStudentProfileRecord =>
+        Boolean(student),
+      );
+
+    // Gom các storageKey duy nhất để sinh Presigned URL song song (không lặp)
+    const avatarUrlMap = await this.resolveUniqueAvatarUrls(
+      orderedStudents.map((student) => student.avatarFile?.storageKey),
+    );
+
+    const items = orderedStudents.map((student) => {
+      const storageKey = student.avatarFile?.storageKey ?? null;
+      const avatarUrl = storageKey
+        ? (avatarUrlMap.get(storageKey) ?? null)
+        : null;
+      return this.mapPublicCareerProfile(student, avatarUrl);
+    });
+
     return {
-      studentMaster: {
-        select: {
-          fullName: true,
-          major: true,
-          faculty: true,
-          academicYear: true,
-        },
-      },
-      avatarFile: {
-        select: { storageKey: true },
-      },
-      skills: {
-        orderBy: { createdAt: 'asc' as const },
-        select: { skillName: true, proficiency: true },
-      },
-      experiences: {
-        orderBy: { startDate: 'desc' as const },
-        select: {
-          companyName: true,
-          position: true,
-          startDate: true,
-          endDate: true,
-          description: true,
-        },
-      },
-      projects: {
-        orderBy: [
-          { startDate: 'desc' as const },
-          { createdAt: 'desc' as const },
-        ],
-        select: {
-          name: true,
-          description: true,
-          role: true,
-          technologies: true,
-          projectUrl: true,
-          startDate: true,
-          endDate: true,
-        },
+      items,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
       },
     };
   }
 
-  /** Chuẩn hóa DTO trả về cho hồ sơ nghề nghiệp công khai */
-  private async formatPublicCareerProfile(student: any) {
-    const avatarUrl = await this.resolveAvatarUrl(
-      student.avatarFile?.storageKey,
+  /**
+   * Thoát ký tự đặc biệt của SQL LIKE (\, %, _) để tìm kiếm an toàn.
+   */
+  private escapeLikePattern(raw: string): string {
+    return raw.replace(/[\\%_]/g, '\\$&');
+  }
+
+  /**
+   * Gộp danh sách kỹ năng từ cả skills[] và skill đơn (legacy), trim + lower + loại trùng.
+   */
+  private mergeSkillFilters(query: PublicCareerProfileQueryDto): string[] {
+    const combined = [
+      ...(query.skills ?? []),
+      ...(query.skill ? [query.skill] : []),
+    ];
+
+    return Array.from(
+      new Set(
+        combined
+          .map((skill) => skill.trim().toLowerCase())
+          .filter((skill) => skill.length > 0),
+      ),
     );
+  }
+
+  /**
+   * Ánh xạ sortBy/sortOrder sang đoạn SQL tĩnh an toàn (chống SQL injection qua ORDER BY).
+   */
+  private buildPublicStudentOrderBySql(
+    sortBy: PublicCareerProfileSortBy,
+    sortOrder: 'asc' | 'desc',
+  ): Prisma.Sql {
+    if (sortBy === 'fullName') {
+      return sortOrder === 'asc'
+        ? Prisma.sql`LOWER(unaccent(COALESCE(s.display_name, sm.full_name))) ASC, s.id ASC`
+        : Prisma.sql`LOWER(unaccent(COALESCE(s.display_name, sm.full_name))) DESC, s.id DESC`;
+    }
+
+    if (sortBy === 'academicYear') {
+      return sortOrder === 'asc'
+        ? Prisma.sql`sm.academic_year ASC NULLS LAST, s.updated_at DESC, s.id DESC`
+        : Prisma.sql`sm.academic_year DESC NULLS LAST, s.updated_at DESC, s.id DESC`;
+    }
+
+    return sortOrder === 'asc'
+      ? Prisma.sql`s.updated_at ASC, s.id ASC`
+      : Prisma.sql`s.updated_at DESC, s.id DESC`;
+  }
+
+  /**
+   * Sinh Presigned URL theo từng storageKey duy nhất trong trang hiện tại.
+   */
+  private async resolveUniqueAvatarUrls(
+    storageKeys: Array<string | null | undefined>,
+  ) {
+    const uniqueKeys = Array.from(
+      new Set(storageKeys.filter((key): key is string => Boolean(key))),
+    );
+
+    const entries = await Promise.all(
+      uniqueKeys.map(
+        async (key) => [key, await this.resolveAvatarUrl(key)] as const,
+      ),
+    );
+
+    return new Map(entries);
+  }
+
+  /**
+   * Ánh xạ hồ sơ công khai theo danh sách trắng + áp dụng Data Masking cho văn bản tự do.
+   * Không bao giờ chứa storageKey hay các trường PII có cấu trúc.
+   */
+  private mapPublicCareerProfile(
+    student: PublicStudentProfileRecord,
+    avatarUrl: string | null,
+  ) {
+    const rawDisplayName =
+      student.displayName ?? student.studentMaster.fullName;
+
     return {
       studentId: student.id,
-      fullName: student.displayName ?? student.studentMaster.fullName,
+      fullName:
+        maskPiiInFreeText(rawDisplayName) ?? student.studentMaster.fullName,
       avatarUrl,
       major: student.studentMaster.major,
       faculty: student.studentMaster.faculty,
       academicYear: student.studentMaster.academicYear,
-      bio: student.bio,
-      skills: student.skills,
-      experiences: student.experiences,
-      projects: student.projects,
+      bio: maskPiiInFreeText(student.bio),
+      skills: student.skills.map((skill) => ({
+        skillName: skill.skillName,
+        proficiency: skill.proficiency,
+      })),
+      experiences: student.experiences.map((exp) => ({
+        companyName: exp.companyName,
+        position: exp.position,
+        startDate: exp.startDate,
+        endDate: exp.endDate,
+        description: maskPiiInFreeText(exp.description),
+      })),
+      projects: student.projects.map((project) => ({
+        name: project.name,
+        description: maskPiiInFreeText(project.description),
+        role: project.role,
+        technologies: project.technologies,
+        projectUrl: project.projectUrl,
+        startDate: project.startDate,
+        endDate: project.endDate,
+      })),
     };
   }
 
@@ -1233,12 +1671,12 @@ export class StudentService {
       updatedAt: cv.updatedAt,
       file: cv.file
         ? {
-          id: cv.file.id,
-          originalName: cv.file.originalName,
-          mimeType: cv.file.mimeType,
-          sizeBytes: Number(cv.file.sizeBytes),
-          createdAt: cv.file.createdAt,
-        }
+            id: cv.file.id,
+            originalName: cv.file.originalName,
+            mimeType: cv.file.mimeType,
+            sizeBytes: Number(cv.file.sizeBytes),
+            createdAt: cv.file.createdAt,
+          }
         : null,
     };
   }
