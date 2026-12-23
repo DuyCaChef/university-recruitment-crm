@@ -21,6 +21,7 @@ import { RequirePermissions } from '../../../common/decorators/permissions.decor
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { QueryBookmarksDto } from '../dto/query-bookmarks.dto';
 import { QueryPublicJobsDto } from '../dto/query-public-jobs.dto';
+import { QueryPublicCompaniesDto } from '../dto/query-public-companies.dto';
 import { JobDiscoveryService } from '../services/job-discovery.service';
 
 @ApiTags('Jobs — Public Discovery (Module 07)')
@@ -209,6 +210,41 @@ export class JobDiscoveryController {
     return {
       statusCode: HttpStatus.OK,
       message: 'Bỏ lưu tin tuyển dụng thành công.',
+      data,
+    };
+  }
+
+  // Endpoint lấy danh sách doanh nghiệp đã APPROVED (dùng cho dropdown lọc companyId & trang khám phá DN)
+  @Get('companies')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions('JOB_SEARCH')
+  @ApiOperation({
+    summary: 'Lấy danh sách doanh nghiệp đã được duyệt',
+    description:
+      'Chỉ trả doanh nghiệp có verification_status = APPROVED kèm activeJobCount. Hỗ trợ tìm không dấu, lọc theo industry và hasActiveJobs; ẩn dữ liệu nội bộ CRM.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Lấy danh sách doanh nghiệp công khai thành công.',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Tham số tìm kiếm, lọc hoặc phân trang không hợp lệ.',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Chưa đăng nhập hoặc JWT Access Token không hợp lệ/hết hạn.',
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'Tài khoản thiếu quyền JOB_SEARCH.',
+  })
+  async searchPublicCompanies(@Query() query: QueryPublicCompaniesDto) {
+    const data = await this.jobDiscoveryService.searchPublicCompanies(query);
+
+    return {
+      statusCode: HttpStatus.OK,
+      message: 'Lấy danh sách doanh nghiệp công khai thành công.',
       data,
     };
   }

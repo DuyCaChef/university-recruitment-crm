@@ -16,6 +16,7 @@ import {
 } from '../../../common/utils/job-date.util';
 import { QueryPublicJobsDto } from '../dto/query-public-jobs.dto';
 import { QueryBookmarksDto } from '../dto/query-bookmarks.dto';
+import { QueryPublicCompaniesDto } from '../dto/query-public-companies.dto';
 
 // =====================================================================
 // SELECT ALLOWLIST — CHỈ TRẢ DỮ LIỆU ĐƯỢC PHÉP CÔNG KHAI
@@ -106,6 +107,10 @@ type SavedJobListRecord = Prisma.SavedJobGetPayload<{
   select: typeof SAVED_JOB_LIST_SELECT;
 }>;
 
+type PublicCompanyDirectoryRecord = Prisma.CompanyGetPayload<{
+  select: typeof PUBLIC_COMPANY_BASE_SELECT;
+}>;
+
 @Injectable()
 export class JobDiscoveryService {
   constructor(
@@ -139,6 +144,17 @@ export class JobDiscoveryService {
     ) {
       throw new BadRequestException(
         'Khoảng hạn nộp không hợp lệ: deadlineFrom không được lớn hơn deadlineTo.',
+      );
+    }
+
+    // Kiểm tra tính hợp lệ của khoảng mức lương nếu cả 2 đầu mút đều được gửi
+    if (
+      query.salaryMin !== undefined &&
+      query.salaryMax !== undefined &&
+      query.salaryMin > query.salaryMax
+    ) {
+      throw new BadRequestException(
+        'Khoảng mức lương không hợp lệ: salaryMin không được lớn hơn salaryMax.',
       );
     }
 
@@ -204,6 +220,18 @@ export class JobDiscoveryService {
     }
     if (query.deadlineTo) {
       conditions.push(Prisma.sql`j.deadline <= ${query.deadlineTo}::date`);
+    }
+
+    // Lọc khoảng lương giao nhau (overlap). Tin lương thỏa thuận (NULL, NULL) tự động bị loại.
+    if (query.salaryMin !== undefined) {
+      conditions.push(
+        Prisma.sql`COALESCE(j.salary_max, j.salary_min) >= ${query.salaryMin}::numeric`,
+      );
+    }
+    if (query.salaryMax !== undefined) {
+      conditions.push(
+        Prisma.sql`COALESCE(j.salary_min, j.salary_max) <= ${query.salaryMax}::numeric`,
+      );
     }
 
     // Lọc kỹ năng bằng EXISTS (OR logic) — tận dụng Expression Index idx_job_skills_lower_skill_name
@@ -481,6 +509,136 @@ export class JobDiscoveryService {
     const items = records.map((record) =>
       this.mapBookmarkItem(record, logoUrlMap, todayVn),
     );
+
+    return {
+      items,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  /**
+   * Lấy danh sách doanh nghiệp đã APPROVED (GET /api/v1/jobs/companies).
+   * Phục vụ dropdown lọc theo công ty và trang khám phá doanh nghiệp cho sinh viên.
+   * Chỉ trả dữ liệu công khai + activeJobCount; không trả dữ liệu nội bộ CRM.
+   */
+  async searchPublicCompanies(query: QueryPublicCompaniesDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const offset = (page - 1) * limit;
+    const todayVn = getTodayInVietnam();
+    const conditions: Prisma.Sql[] = [
+      Prisma.sql`c.verification_status = ${CompanyVerificationStatus.APPROVED}::company_verification_status`,
+    ];
+
+    if (query.keyword) {
+      const escapedKeyword = this.escapeLikePattern(query.keyword);
+      conditions.push(Prisma.sql`(
+    LOWER(unaccent(c.name)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\'
+    OR (c.industry IS NOT NULL AND LOWER(unaccent(c.industry)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\')
+  )`);
+    }
+
+    if (query.industry) {
+      const escapedIndustry = this.escapeLikePattern(query.industry);
+      conditions.push(Prisma.sql`(
+    c.industry IS NOT NULL
+    AND LOWER(unaccent(c.industry)) LIKE '%' || LOWER(unaccent(${escapedIndustry})) || '%' ESCAPE '\\'
+  )`);
+    }
+
+    if (query.hasActiveJobs) {
+      conditions.push(Prisma.sql`
+    EXISTS (
+      SELECT 1
+      FROM public.jobs j
+      WHERE j.company_id = c.id
+        AND j.status = ${JobStatus.PUBLISHED}::job_status
+        AND (j.deadline IS NULL OR j.deadline >= ${todayVn}::date)
+    )
+  `);
+    }
+
+    const whereClause = Prisma.join(conditions, ' AND ');
+
+    // Bước 1: Đếm tổng doanh nghiệp khớp + lấy id kèm activeJobCount của trang hiện tại
+    const [countRows, idRows] = await this.prisma.$transaction([
+      this.prisma.$queryRaw<Array<{ total: number }>>`
+    SELECT COUNT(*)::int AS total
+    FROM public.companies c
+    WHERE ${whereClause}
+  `,
+      this.prisma.$queryRaw<Array<{ id: string; activeJobCount: number }>>`
+    SELECT
+      c.id,
+      (
+        SELECT COUNT(*)::int
+        FROM public.jobs j
+        WHERE j.company_id = c.id
+          AND j.status = ${JobStatus.PUBLISHED}::job_status
+          AND (j.deadline IS NULL OR j.deadline >= ${todayVn}::date)
+      ) AS "activeJobCount"
+    FROM public.companies c
+    WHERE ${whereClause}
+    ORDER BY LOWER(c.name) ASC, c.id ASC
+    LIMIT ${limit}
+    OFFSET ${offset}
+  `,
+    ]);
+
+    const total = Number(countRows[0]?.total ?? 0);
+    const ids = idRows.map((row) => row.id);
+
+    if (ids.length === 0) {
+      return {
+        items: [],
+        meta: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit),
+        },
+      };
+    }
+
+    const activeJobCountMap = new Map(
+      idRows.map((row) => [row.id, Number(row.activeJobCount ?? 0)]),
+    );
+
+    // Bước 2: Tải trường công khai bằng allowlist và tái khẳng định APPROVED
+    const records = await this.prisma.company.findMany({
+      where: {
+        id: { in: ids },
+        verificationStatus: CompanyVerificationStatus.APPROVED,
+      },
+      select: PUBLIC_COMPANY_BASE_SELECT,
+    });
+
+    const recordMap = new Map(records.map((company) => [company.id, company]));
+    const orderedCompanies = ids
+      .map((id) => recordMap.get(id))
+      .filter((company): company is PublicCompanyDirectoryRecord =>
+        Boolean(company),
+      );
+
+    const logoUrlMap = await this.resolveUniqueLogoUrls(
+      orderedCompanies.map((company) => company.logoFile?.storageKey),
+    );
+
+    const items = orderedCompanies.map((company) => {
+      const storageKey = company.logoFile?.storageKey ?? null;
+      const { logoFile: _ignoredLogoFile, ...companyPublicFields } = company;
+
+      return {
+        ...companyPublicFields,
+        logoUrl: storageKey ? (logoUrlMap.get(storageKey) ?? null) : null,
+        activeJobCount: activeJobCountMap.get(company.id) ?? 0,
+      };
+    });
 
     return {
       items,

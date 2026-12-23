@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  IsNumber,
   Max,
   MaxLength,
   Min,
@@ -18,6 +19,7 @@ import { getRawValue, IsDateOnlyString } from './create-job.dto';
 export const MAX_PUBLIC_JOB_PAGE = 100000;
 export const MAX_PUBLIC_JOB_LIMIT = 100;
 export const MAX_PUBLIC_JOB_SKILL_FILTERS = 20;
+export const MAX_PUBLIC_JOB_SALARY = 9_999_999_999_999;
 
 export interface RawTransformParams {
   obj: unknown;
@@ -30,7 +32,7 @@ export interface RawTransformParams {
  * chuỗi rỗng chuyển thành undefined để bỏ qua bộ lọc.
  * Giá trị không phải string (ví dụ object/array lồng nhau) giữ nguyên để validator trả 400.
  */
-function normalizeOptionalText(raw: unknown): unknown {
+export function normalizeOptionalText(raw: unknown): unknown {
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw !== 'string') return raw;
   const trimmed = raw.trim();
@@ -272,4 +274,52 @@ export class QueryPublicJobsDto {
       'deadlineTo không đúng định dạng YYYY-MM-DD hoặc ngày không tồn tại trên lịch.',
   })
   deadlineTo?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Lọc tin có mức lương tối thiểu đáp ứng ngưỡng này (VNĐ). Tin lương thỏa thuận (cả min và max đều null) sẽ không khớp.',
+    minimum: 0,
+    maximum: MAX_PUBLIC_JOB_SALARY,
+    example: 10000000,
+  })
+  @Transform(({ obj, key, value }: RawTransformParams) =>
+    normalizePaginationNumber(getRawValue(obj, key, value)),
+  )
+  @IsOptional()
+  @IsNumber(
+    { allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 },
+    {
+      message:
+        'Mức lương tối thiểu (salaryMin) phải là số hợp lệ (tối đa 2 chữ số thập phân).',
+    },
+  )
+  @Min(0, { message: 'Mức lương tối thiểu (salaryMin) không được âm.' })
+  @Max(MAX_PUBLIC_JOB_SALARY, {
+    message: `Mức lương tối thiểu (salaryMin) không được vượt quá ${MAX_PUBLIC_JOB_SALARY}.`,
+  })
+  salaryMin?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Lọc tin có mức lương giao với ngưỡng tối đa này (VNĐ). Tin lương thỏa thuận (cả min và max đều null) sẽ không khớp.',
+    minimum: 0,
+    maximum: MAX_PUBLIC_JOB_SALARY,
+    example: 20000000,
+  })
+  @Transform(({ obj, key, value }: RawTransformParams) =>
+    normalizePaginationNumber(getRawValue(obj, key, value)),
+  )
+  @IsOptional()
+  @IsNumber(
+    { allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 },
+    {
+      message:
+        'Mức lương tối đa (salaryMax) phải là số hợp lệ (tối đa 2 chữ số thập phân).',
+    },
+  )
+  @Min(0, { message: 'Mức lương tối đa (salaryMax) không được âm.' })
+  @Max(MAX_PUBLIC_JOB_SALARY, {
+    message: `Mức lương tối đa (salaryMax) không được vượt quá ${MAX_PUBLIC_JOB_SALARY}.`,
+  })
+  salaryMax?: number;
 }
