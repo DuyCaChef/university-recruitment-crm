@@ -3,13 +3,19 @@
 **Mã tài liệu:** `CRM-SRS-JDISC-07`\
 **Dự án:** Web CRM Sinh viên -- Doanh nghiệp\
 **Module:** `07 — Job Discovery`\
-**Phiên bản:** `1.0.2 (READY FOR IMPLEMENTATION)`\
+**Phiên bản:** `1.1.0 (BACKEND SYNCHRONIZED)`\
 **Priority:** `P0 (Job Discovery Core) + P1 (Bookmark)`\
-**Trạng thái:** `100% (9/9) DECISION POINTS CHỐT — SẴN TRIỂN KHAI`\
+**Trạng thái:** `Backend P0/P1 và unit test service đã triển khai; kiểm thử tích hợp/Postman cuối Sprint 3 và Frontend UI chưa triển khai trong tài liệu này`\
 **CSDL:** PostgreSQL 16\
 **ORM/Data Access:** Prisma
 
 > **Baseline:** Tài liệu được xây dựng dựa trên Scope v1.1, Functional Requirements, tài liệu chốt luồng/nghiệp vụ, Technical Architecture và Database Architecture Specification của Web CRM. Module này đặc tả nghiệp vụ Job Discovery thuộc phạm vi MVP; không mở rộng sang các chức năng ngoài scope như AI matching, semantic search, multi-university.
+
+### Lịch sử hiệu chỉnh
+
+| Phiên bản | Nội dung |
+| --- | --- |
+| `1.1.0` | Đồng bộ Backend thực tế sau `TASK-S3-08`, `TASK-S3-09`, lọc `salaryMin`/`salaryMax`, endpoint `GET /api/v1/jobs/companies` và unit test `job-discovery.service.spec.ts`; đánh dấu riêng phần Postman/E2E và Frontend chưa thực hiện. |
 
 ---
 
@@ -95,7 +101,7 @@ Các chức năng sau không thuộc phạm vi MVP của Module 07:
 | **Student**                | Tìm kiếm, lọc, xem danh sách và chi tiết Job; Bookmark job (P1)                                     |
 | **Employer/Recruiter**     | Có thể tra cứu Job công khai (sau khi đăng nhập); việc xem Job nội bộ của công ty sử dụng Module 06 |
 | **Career Center**          | Có thể tra cứu Job công khai (sau khi đăng nhập); hàng đợi duyệt thuộc Module 06                    |
-| **System Admin**           | Có quyền truy cập chức năng tìm kiếm theo ma trận yêu cầu                                           |
+| **System Admin** (mã role trong DB/`seed.ts`: **`ADMIN`**) | Có quyền tìm kiếm công khai theo quyền `JOB_SEARCH`; không nhận quyền Bookmark                                  |
 
 > **Quyết định chốt #4 (XONG):** Guest yêu cầu đăng nhập mới được xem Job Discovery. Bookmark luôn yêu cầu Student đăng nhập (BR-JDISC-15).
 
@@ -132,25 +138,31 @@ CREATE TABLE saved_jobs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     student_id UUID NOT NULL,
     job_id UUID NOT NULL,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    CONSTRAINT fk_student FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE RESTRICT,
-    CONSTRAINT uq_student_job UNIQUE(student_id, job_id)
+    created_at TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
+    CONSTRAINT saved_jobs_student_id_fkey FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT saved_jobs_job_id_fkey FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE ON UPDATE CASCADE
 );
+
+CREATE UNIQUE INDEX uq_saved_jobs_pair ON saved_jobs(student_id, job_id);
+CREATE INDEX idx_saved_jobs_student_created_id_desc ON saved_jobs(student_id, created_at DESC, id DESC);
+CREATE INDEX idx_saved_jobs_job_id ON saved_jobs(job_id);
 ```
 
 | Cột                            | Kiểu        | Null | Default | Ý nghĩa                          |
 | ------------------------------ | ----------- | ---- | ------- | -------------------------------- |
 | `id`                           | UUID        | NO   | UUID    | PK                               |
-| `student_id`                   | UUID        | NO   | ---     | FK students.id; RESTRICT khi xóa |
-| `job_id`                       | UUID        | NO   | ---     | FK jobs.id; RESTRICT khi xóa     |
-| `created_at`                   | TIMESTAMPTZ | NO   | now()   | Thời điểm lưu                    |
-| **UNIQUE(student_id, job_id)** | ---         | ---  | ---     | Ngăn lưu trùng                   |
+| `student_id`                   | UUID        | NO   | ---     | FK `students.id`; `ON DELETE CASCADE` |
+| `job_id`                       | UUID        | NO   | ---     | FK `jobs.id`; `ON DELETE CASCADE`     |
+| `created_at`                   | TIMESTAMPTZ(6) | NO | `now()` | Thời điểm lưu; dùng để sắp xếp mới lưu trước |
+| `uq_saved_jobs_pair`           | UNIQUE INDEX | --- | --- | Chặn lưu trùng `(student_id, job_id)` ở PostgreSQL |
+| `idx_saved_jobs_student_created_id_desc` | INDEX | --- | --- | Tối ưu `(student_id, created_at DESC, id DESC)` |
+| `idx_saved_jobs_job_id`        | INDEX       | ---  | ---     | Tối ưu tra cứu và `CASCADE DELETE` theo `job_id` |
 
 **Chính sách xóa (ON DELETE):**
 
-- **RESTRICT**: Không cho phép xóa Student hoặc Job nếu còn bản ghi Bookmark liên quan. Đây là cách bảo vệ lịch sử Bookmark của người dùng.
-- Nếu cần khác, phải chốt rõ quy tắc khi Student bị deactivated hoặc Job bị xóa.
+- **CASCADE** cho cả `student_id` và `job_id`: chỉ `ON DELETE CASCADE` kích hoạt khi bản ghi cha được xóa vật lý.
+- Bỏ lưu chỉ thực hiện `DELETE` dòng `saved_jobs`; nó **không** xóa `jobs`.
+- Tin chuyển sang `CLOSED` hoặc hết hạn chỉ thay đổi trạng thái/snapshot thời gian, nên Bookmark cũ không bị xóa và vẫn được giữ trong danh sách.
 
 ### 4.3. Trường `work_mode` trên bảng `jobs` (đã bổ sung ở `TASK-S3-04`)
 
@@ -177,20 +189,23 @@ CREATE TYPE "work_mode" AS ENUM ('ONSITE', 'REMOTE', 'HYBRID');
 
 | Bộ lọc              | Trường hoặc nguồn dữ liệu         | Ghi chú                                         |
 | ------------------- | --------------------------------- | ----------------------------------------------- |
-| **Keyword**         | `jobs.title`, `jobs.description`  | Tìm theo tiêu đề và nội dung phù hợp            |
+| **Keyword**         | `jobs.title`, `jobs.description`, `companies.name` | Tìm không dấu trên tiêu đề, mô tả và tên doanh nghiệp |
 | **Industry**        | `companies.industry` `VARCHAR(100) NULL` | Lọc theo lĩnh vực doanh nghiệp (khớp `schema.prisma`) |
-| **Skill**           | `job_skills.skill_name`           | Lọc theo kỹ năng yêu cầu                        |
+| **Skills**          | `job_skills.skill_name`           | OR logic; nhận `?skills=Java,Python` hoặc `?skills=Java&skills=Python`, tối đa 20 |
 | **Location**        | `jobs.location`                   | Lọc theo địa điểm làm việc                      |
 | **Employment Type** | `jobs.employment_type`            | FULL_TIME / PART_TIME / INTERNSHIP / CONTRACT   |
 | **Work Mode**       | `jobs.work_mode` (enum `work_mode`, đã bổ sung ở `TASK-S3-04`) | ONSITE / REMOTE / HYBRID |
-| **Deadline**        | `jobs.deadline`                   | Lọc theo hạn ứng tuyển                          |
-| **Company**         | `jobs.company_id` + Company info  | Tìm Job của một doanh nghiệp cụ thể             |
+| **Deadline**        | `jobs.deadline`                   | `deadlineFrom`/`deadlineTo` định dạng `YYYY-MM-DD` |
+| **Company**         | `jobs.company_id` + Company info  | `companyId` UUID v4 của một doanh nghiệp cụ thể |
+| **Salary**          | `jobs.salary_min`, `jobs.salary_max` | `salaryMin`/`salaryMax` VNĐ, overlap hai khoảng, không âm, tối đa 2 chữ số thập phân |
 
 ### 5.2. Bộ lọc ngoài P0
 
 | Bộ lọc    | Trạng thái                                               |
 | --------- | -------------------------------------------------------- |
 | **Major** | Chưa đưa vào P0 cho đến khi có quan hệ Job–Major rõ ràng |
+
+**Quy tắc lọc lương:** khi `salaryMin`/`salaryMax` được gửi, hệ thống dùng khoảng giao nhau (overlap): `COALESCE(j.salary_max, j.salary_min) >= salaryMin` và `COALESCE(j.salary_min, j.salary_max) <= salaryMax`. Job có cả hai cột lương `NULL` được loại khi áp dụng bộ lọc mức lương; `salaryMin <= salaryMax`, giá trị từ 0 đến 9.999.999.999.999 và tối đa 2 chữ số thập phân.
 
 ---
 
@@ -316,19 +331,19 @@ Do schema cho phép `deadline = NULL`, quy tắc sau được chốt:
 | `BR-JDISC-11` | Khi kết hợp nhiều bộ lọc khác loại, hệ thống áp dụng điều kiện AND.                                               |
 | `BR-JDISC-12` | Nếu một bộ lọc cho phép chọn nhiều giá trị, các giá trị trong cùng bộ lọc kết hợp bằng OR.                        |
 | `BR-JDISC-13` | Khi xóa bộ lọc, hệ thống truy vấn lại theo các điều kiện còn lại.                                                 |
-| `BR-JDISC-14` | Khi đổi điều kiện tìm kiếm, nên đặt lại trang về trang đầu tiên.                                                  |
+| `BR-JDISC-14` | Khi đổi điều kiện tìm kiếm, Frontend chịu trách nhiệm đặt lại `page = 1`; Backend không tự thay đổi request của client.        |
 | `BR-JDISC-15` | Chỉ Student đã đăng nhập mới được tạo hoặc xóa Bookmark.                                                          |
-| `BR-JDISC-16` | Một Student không thể Bookmark trùng cùng một Job.                                                                |
+| `BR-JDISC-16` | Một Student không thể Bookmark trùng cùng một Job; lưu trùng trả `409 Conflict` và DB giữ duy nhất 1 dòng.              |
 | `BR-JDISC-17` | Student chỉ xem và quản lý Bookmark của chính mình.                                                               |
 | `BR-JDISC-18` | Bỏ Bookmark không xóa Job.                                                                                        |
-| `BR-JDISC-19` | Job đã đóng hoặc hết hạn có thể được giữ trong danh sách Bookmark với trạng thái không còn tuyển.                 |
+| `BR-JDISC-19` | Job đã đóng hoặc hết hạn có thể được giữ trong danh sách Bookmark với `isAvailable=false` và `availabilityStatus` tương ứng. |
 | `BR-JDISC-20` | Chỉ cho phép tạo Bookmark MỚI với Job đang công khai (status=PUBLISHED, chưa hết hạn, Company đủ điều kiện).      |
-| `BR-JDISC-21` | Bookmark cũ được GIỮ khi Job đóng/hết hạn, nhưng phải hiển thị trạng thái "không còn tuyển" rõ ràng.              |
+| `BR-JDISC-21` | Bookmark cũ được GIỮ khi Job đóng/hết hạn hoặc Company không APPROVED; trả `CLOSED`, `EXPIRED` hoặc `UNAVAILABLE` và không lộ `status`/`verificationStatus` gốc. |
 | `BR-JDISC-22` | Company phải được xác minh là APPROVED bởi Career Center mới được tuyển dụng; không chỉ kiểm tra không SUSPENDED. |
 | `BR-JDISC-23` | Guest (chưa đăng nhập) phải đăng nhập mới được xem danh sách Job, chi tiết Job, hay tạo Bookmark.                 |
 | `BR-JDISC-24` | Tìm kiếm không phân biệt dấu tiếng Việt: "công nghệ" = "cong nghe" (sử dụng unaccent).                            |
 | `BR-JDISC-25` | Khi Student chọn nhiều kỹ năng, Job phải yêu cầu ít nhất một trong các kỹ năng đó (OR logic).                     |
-| `BR-JDISC-26` | API error: Dùng 404 thống nhất cho Job không công khai; 400 cho tham số không hợp lệ; 401 cho chưa đăng nhập.     |
+| `BR-JDISC-26` | API error: 404 cho Job không công khai hoặc Bookmark không tồn tại; 400 cho tham số không hợp lệ; 401 khi chưa đăng nhập; 403 khi thiếu quyền/hồ sơ Student; 409 khi lưu trùng. |
 
 ---
 
@@ -497,7 +512,9 @@ Do schema cho phép `deadline = NULL`, quy tắc sau được chốt:
 
 - [ ] Student đã đăng nhập + Job công khai → Bookmark thành công.
 - [ ] Job không còn công khai → từ chối tạo Bookmark mới; trả HTTP 400 hoặc 404.
-- [ ] Bookmark trùng → không tạo bản ghi mới (idempotent hoặc trả lỗi UNIQUE violation).
+- [ ] Bookmark trùng → trả `409 Conflict`; PostgreSQL `uq_saved_jobs_pair` chỉ giữ duy nhất 1 dòng.
+- [ ] Job không công khai → trả `404 Not Found`, không tạo bản ghi.
+- [ ] Thiếu hồ sơ sinh viên → trả `403 Forbidden`.
 - [ ] Student không thể bookmark Job khác tên/ID.
 
 ---
@@ -517,7 +534,9 @@ Do schema cho phép `deadline = NULL`, quy tắc sau được chốt:
 #### Acceptance Criteria
 
 - [ ] Bỏ bookmark thành công.
+- [ ] Bỏ tin chưa lưu, đã bỏ trước đó hoặc thuộc Student khác → `404 Not Found`.
 - [ ] Student không thể xóa bookmark của Student khác.
+- [ ] Thiếu hồ sơ sinh viên → `403 Forbidden`.
 
 ---
 
@@ -540,7 +559,9 @@ Do schema cho phép `deadline = NULL`, quy tắc sau được chốt:
 #### Acceptance Criteria
 
 - [ ] Danh sách chỉ chứa bookmark của Student hiện tại.
-- [ ] Job đã đóng vẫn xuất hiện; hiển thị trạng thái không còn tuyển.
+- [ ] Job đã đóng/hết hạn/công ty không APPROVED vẫn xuất hiện và có `isAvailable=false`.
+- [ ] `availabilityStatus` chính xác là `AVAILABLE | CLOSED | EXPIRED | UNAVAILABLE`.
+- [ ] Response không lộ `job.status`, `company.verificationStatus`, `logoFile` hoặc `storageKey`.
 
 ---
 
@@ -573,17 +594,18 @@ React Frontend
          ▼
 
 Module 07 — Job Discovery
-  ├─ Controller
-  ├─ Query / Use Case
-  ├─ DTO
-  └─ Validation
+  ├─ JobDiscoveryController (đặt trong JobModule)
+  ├─ JobDiscoveryService
+  ├─ Query DTO / Validation
+  └─ SavedJob queries
 
          │
          ▼
 
-Public Contract của Module 06
-  ├─ Truy vấn Job
-  └─ Trường dữ liệu được phép công khai
+Prisma + PostgreSQL public tables
+  ├─ INNER JOIN jobs/companies
+  ├─ Bước 1 $queryRaw: COUNT và danh sách ID
+  └─ Bước 2 Prisma findMany theo allowlist công khai
 
          │
          ▼
@@ -599,6 +621,8 @@ PostgreSQL
 - **Không import hoặc sử dụng trực tiếp repository nội bộ của Module 06**.
 - **Không tự ghi trạng thái Job**.
 - Nếu Module 07 cần dữ liệu Company, sử dụng contract phù hợp để lấy dữ liệu được phép công khai.
+- `JobDiscoveryController` và `JobDiscoveryService` thuộc `JobModule`, tách hoàn toàn khỏi `/api/v1/employer/jobs` và `/api/v1/career-center/jobs`.
+- Truy vấn danh sách INNER JOIN `public.companies` để hỗ trợ `unaccent` tên/ngành, lọc `APPROVED` và phân trang chính xác. Logo tái sử dụng `CompanyService.resolveLogoUrl()`.
 - **Module 08 phải tự xác minh** điều kiện ứng tuyển khi tạo Application; không tin vào kết quả truy vấn trước đó từ frontend.
 - Bookmark, nếu triển khai, phải được bảo vệ bằng RBAC và ownership.
 
@@ -606,37 +630,36 @@ PostgreSQL
 
 ## 13. API REQUIREMENTS
 
-### 13.1. Endpoints P0
+Tiền tố thực tế: `/api/v1/jobs`.
 
-| Method | Endpoint       | Mục đích                                                    |
-| ------ | -------------- | ----------------------------------------------------------- |
-| `GET`  | `/jobs`        | Danh sách, tìm kiếm, lọc, sắp xếp, phân trang Job công khai |
-| `GET`  | `/jobs/:jobId` | Xem chi tiết Job công khai                                  |
+| Method | Endpoint | Quyền thực tế | Mục đích |
+| ------ | -------- | ------------- | -------- |
+| `GET` | `/api/v1/jobs` | `JOB_SEARCH` | Danh sách, tìm kiếm, lọc, sắp xếp và phân trang |
+| `GET` | `/api/v1/jobs/bookmarks` | `STUDENT` + `JOB_BOOKMARK` | Danh sách Bookmark của sinh viên |
+| `POST` | `/api/v1/jobs/:jobId/bookmark` | `STUDENT` + `JOB_BOOKMARK` | Lưu Bookmark, `201 Created` |
+| `DELETE` | `/api/v1/jobs/:jobId/bookmark` | `STUDENT` + `JOB_BOOKMARK` | Bỏ Bookmark, `200 OK` |
+| `GET` | `/api/v1/jobs/companies` | `JOB_SEARCH` | Danh bạ doanh nghiệp APPROVED |
+| `GET` | `/api/v1/jobs/:id` | `JOB_SEARCH` | Chi tiết Job công khai |
 
-### 13.2. Endpoints P1
-
-| Method   | Endpoint                | Mục đích             |
-| -------- | ----------------------- | -------------------- |
-| `POST`   | `/jobs/:jobId/bookmark` | Lưu Job              |
-| `DELETE` | `/jobs/:jobId/bookmark` | Bỏ lưu Job           |
-| `GET`    | `/jobs/bookmarks`       | Danh sách Job đã lưu |
+Route tĩnh `bookmarks` và `companies` phải được khai báo trước `:id` để chuỗi tĩnh không bị `ParseUUIDPipe` xử lý như UUID.
 
 ### 13.3. Ví dụ truy vấn danh sách
 
 ```
-GET /jobs?keyword=backend&location=Ho%20Chi%20Minh&employmentType=INTERNSHIP&page=1&limit=10
+GET /api/v1/jobs?keyword=backend&location=Ho%20Chi%20Minh&employmentType=INTERNSHIP&skills=Java,Python&salaryMin=10000000&salaryMax=20000000&page=1&limit=10
 ```
 
 **Tham số:**
 
-- `keyword`: Tìm trong title và description.
+- `keyword`: Tìm không dấu trong `title`, `description` và `companies.name`.
 - `location`: Lọc theo địa điểm.
 - `employmentType`: Lọc theo loại hình công việc.
 - `workMode`: Lọc theo hình thức làm việc (nếu bổ sung).
 - `industry`: Lọc theo lĩnh vực doanh nghiệp.
-- `skill`: Lọc theo kỹ năng.
-- `company`: Lọc theo công ty.
+- `skills`: OR logic, nhận `Java,Python` hoặc các tham số lặp, tối đa 20 kỹ năng.
+- `companyId`: UUID v4 của công ty.
 - `deadlineFrom`, `deadlineTo`: Lọc theo khoảng hạn ứng tuyển.
+- `salaryMin`, `salaryMax`: Mức lương VNĐ, lọc overlap; tối đa 2 chữ số thập phân.
 - `page`: Trang hiện tại (default 1).
 - `limit`: Số bản ghi/trang (default 10, tối đa 100).
 
@@ -644,7 +667,10 @@ GET /jobs?keyword=backend&location=Ho%20Chi%20Minh&employmentType=INTERNSHIP&pag
 
 ```json
 {
-  "data": [
+  "statusCode": 200,
+  "message": "Lấy danh sách việc làm công khai thành công.",
+  "data": {
+    "items": [
     {
       "id": "job-uuid",
       "title": "Backend Developer Intern",
@@ -657,14 +683,78 @@ GET /jobs?keyword=backend&location=Ho%20Chi%20Minh&employmentType=INTERNSHIP&pag
       "employmentType": "INTERNSHIP",
       "workMode": "REMOTE",
       "deadline": null,
-      "createdAt": "2026-10-08T09:00:00Z"
+      "createdAt": "2026-10-08T09:00:00Z",
+      "isBookmarked": true
     }
-  ],
-  "meta": {
-    "page": 1,
-    "limit": 10,
-    "totalItems": 1,
-    "totalPages": 1
+    ],
+    "meta": {
+      "total": 1,
+      "page": 1,
+      "limit": 10,
+      "totalPages": 1
+    }
+  }
+}
+```
+
+**Ví dụ POST bookmark:**
+
+```json
+{
+  "statusCode": 201,
+  "message": "Lưu tin tuyển dụng thành công.",
+  "data": {
+    "id": "saved-job-uuid",
+    "jobId": "job-uuid",
+    "isBookmarked": true,
+    "savedAt": "2026-12-21T10:00:00.000Z"
+  }
+}
+```
+
+**Ví dụ DELETE bookmark:**
+
+```json
+{
+  "statusCode": 200,
+  "message": "Bỏ lưu tin tuyển dụng thành công.",
+  "data": {
+    "jobId": "job-uuid",
+    "isBookmarked": false
+  }
+}
+```
+
+**Ví dụ phần tử GET bookmarks:**
+
+```json
+{
+  "id": "saved-job-uuid",
+  "jobId": "job-uuid",
+  "savedAt": "2026-12-21T10:00:00.000Z",
+  "isAvailable": false,
+  "availabilityStatus": "EXPIRED",
+  "job": {}
+}
+```
+
+**Ví dụ GET companies:**
+
+```json
+{
+  "statusCode": 200,
+  "message": "Lấy danh sách doanh nghiệp công khai thành công.",
+  "data": {
+    "items": [
+      {
+        "id": "company-uuid",
+        "name": "Công ty Công nghệ AGU",
+        "industry": "Phần mềm",
+        "logoUrl": "https://minio.local/logos/company.png",
+        "activeJobCount": 3
+      }
+    ],
+    "meta": { "total": 1, "page": 1, "limit": 10, "totalPages": 1 }
   }
 }
 ```
@@ -679,6 +769,8 @@ GET /jobs?keyword=backend&location=Ho%20Chi%20Minh&employmentType=INTERNSHIP&pag
    - **404 Not Found:** Job không tồn tại, hoặc không còn đủ điều kiện công khai (status ≠ PUBLISHED, hết hạn, Company không APPROVED, v.v.). Cách này tránh tiết lộ sự tồn tại của Job không được công khai.
    - **400 Bad Request:** Tham số không hợp lệ (page, limit, filter không hợp lệ).
    - **401 Unauthorized:** Student chưa đăng nhập khi truy cập API yêu cầu đăng nhập (Bookmark endpoints).
+   - **403 Forbidden:** Thiếu quyền/hồ sơ sinh viên; thiếu hồ sơ sinh viên khi tạo/xem/xóa Bookmark.
+   - **409 Conflict:** Student lưu trùng cùng một Job; bắt `P2002` ra ngoài `$transaction`.
 6. API Bookmark phải kiểm tra ownership ở backend.
 7. Không trả thông tin ứng viên, ghi chú nội bộ CRM, hay dữ liệu xác minh Company không dành cho công chúng.
 8. Các cột trong response danh sách **chỉ bao gồm thông tin được phép công khai**.
@@ -706,11 +798,13 @@ GET /jobs?keyword=backend&location=Ho%20Chi%20Minh&employmentType=INTERNSHIP&pag
 | `TC-JDISC-11`  | Tìm từ khóa không có kết quả                    | Trả danh sách rỗng                                                   |
 | `TC-JDISC-12`  | Truyền page hoặc limit không hợp lệ             | Backend trả lỗi validation phù hợp                                   |
 | `TC-JDISC-13`  | Mở URL của Job không còn công khai              | Trả 404 Not Found (không lộ tồn tại)                                 |
-| `TC-JDISC-14`  | Student truy cập Bookmark của Student khác      | Bị từ chối (P1)                                                      |
-| `TC-JDISC-15`  | Bookmark cùng Job nhiều lần                     | Không tạo bản ghi trùng (P1)                                         |
-| `TC-JDISC-16`  | Tạo Bookmark Job không còn công khai            | Backend từ chối, trả HTTP 400/404 (P1)                               |
-| `TC-JDISC-17`  | Job đóng/hết hạn sau khi đã Bookmark            | Vẫn xuất hiện trong Saved Jobs với trạng thái "không còn tuyển" (P1) |
+| `TC-JDISC-14`  | Student truy cập/xóa Bookmark của Student khác | Trả `404 Not Found` (P1)                                             |
+| `TC-JDISC-15`  | Bookmark cùng Job nhiều lần                     | Trả `409 Conflict`; DB chỉ giữ 1 dòng qua `uq_saved_jobs_pair` (P1) |
+| `TC-JDISC-16`  | Tạo Bookmark Job không còn công khai            | Trả `404 Not Found`, không tạo dòng mới (P1)                         |
+| `TC-JDISC-17`  | Job đóng/hết hạn sau khi đã Bookmark            | `isAvailable=false`, `availabilityStatus` đúng; không lộ `status`/`verificationStatus` (P1) |
 | `TC-JDISC-18`  | Module 08 nhận yêu cầu Apply cho Job đã hết hạn | Module 08 từ chối Application                                        |
+
+Các kịch bản bổ sung trong `job-discovery.service.spec.ts` bao gồm: DTO `salaryMin=0`, lọc overlap bằng `COALESCE`, `salaryMin > salaryMax`, cờ `isBookmarked` cho Student và role khác, 4 trạng thái Bookmark, mã `403/404/409`, và `GET /jobs/companies` ẩn dữ liệu CRM/kèm `activeJobCount`. Kết quả chạy thực tế: 1 suite, 26 test đều PASS. `TC-JDISC-18` thuộc Module 08 và chưa được đánh dấu hoàn thành.
 
 ---
 
@@ -741,6 +835,9 @@ GET /jobs?keyword=backend&location=Ho%20Chi%20Minh&employmentType=INTERNSHIP&pag
 
 - Có phân trang để truy vấn danh sách có kiểm soát.
 - Truy vấn lọc và danh sách công khai tận dụng hệ thống index thực tế đã triển khai ở `TASK-S3-04`: `idx_jobs_published_recent` (Partial Index `created_at DESC, id DESC WHERE status = 'PUBLISHED'`), `idx_jobs_status_deadline`, `idx_jobs_company_id`, `idx_jobs_created_id_desc`, và `idx_job_skills_lower_skill_name`.
+- `saved_jobs` có `uq_saved_jobs_pair`, `idx_saved_jobs_student_created_id_desc` và `idx_saved_jobs_job_id`.
+- Danh sách công khai dùng chiến lược hai bước: `$queryRaw` đếm/lấy ID theo điều kiện công khai rồi Prisma `findMany` theo allowlist; không tải toàn bộ dữ liệu trong bước đếm.
+- Truy vấn `isBookmarked` gom danh sách jobId một lượt (`resolveBookmarkedJobIds`) và logo gom theo `storageKey` (`resolveUniqueLogoUrls`) để tránh N+1.
 - Truy vấn lọc kỹ năng (OR logic) nên so khớp theo biểu thức `LOWER(btrim("skill_name"))` để tận dụng Expression Index `idx_job_skills_lower_skill_name`.
 
 ### 16.3. Data Integrity
@@ -822,8 +919,11 @@ Module 07 được xem là hoàn thành MVP khi:
 - [ ] Job hết deadline bị loại khỏi danh sách dù tác vụ tự động đóng chưa chạy.
 - [ ] Job của Company SUSPENDED không hiển thị.
 - [ ] Module 08 từ chối Application nếu Job không còn đủ điều kiện.
-- [ ] Bookmark Job (P1) được triển khai đúng nếu chốt thực hiện P1.
-- [ ] Bookmark không tạo bản ghi trùng.
+- [x] Backend `TASK-S3-08`/`TASK-S3-09` đã triển khai danh sách, chi tiết, Bookmark và danh bạ công ty.
+- [x] Unit test `job-discovery.service.spec.ts` đã triển khai các kịch bản DTO, lương, `isBookmarked`, Bookmark và companies.
+- [ ] Kiểm thử tích hợp/Postman cuối Sprint 3.
+- [ ] Frontend UI và E2E cho Module 07.
+- [ ] Bookmark không tạo bản ghi trùng (đã enforce DB/unit test; E2E chưa thực hiện).
 - [ ] Student không thể xem/xóa Bookmark của Student khác.
 - [ ] Backend enforce tất cả điều kiện công khai; Frontend chỉ hỗ trợ UX.
 - [ ] Không có chức năng ngoài scope MVP được đưa vào acceptance baseline.
@@ -875,7 +975,8 @@ MODULE 07 — JOB DISCOVERY
 Luồng chính (P0)
 ├── Danh sách Job công khai
 ├── Tìm kiếm Job
-├── Lọc Job (Keyword, Industry, Skill, Location, Employment Type, Work Mode, Deadline, Company)
+├── Lọc Job (Keyword, Industry, Skills, Location, Employment Type, Work Mode, Deadline, Company, salaryMin/salaryMax)
+├── Danh bạ công ty APPROVED (GET /api/v1/jobs/companies)
 ├── Sắp xếp kết quả
 ├── Phân trang
 └── Xem chi tiết Job

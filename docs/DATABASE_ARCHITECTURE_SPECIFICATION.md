@@ -724,11 +724,16 @@ CREATE TABLE saved_jobs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     student_id UUID NOT NULL,
     job_id UUID NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    created_at TIMESTAMPTZ(6) NOT NULL DEFAULT now(),
     CONSTRAINT fk_saved_jobs_student FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
-    CONSTRAINT fk_saved_jobs_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
-    CONSTRAINT uq_saved_jobs_pair UNIQUE (student_id, job_id)
+    CONSTRAINT fk_saved_jobs_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
 );
+
+-- Prisma tạo uq_saved_jobs_pair dưới dạng UNIQUE INDEX, không phải CHECK/constraint UNIQUE.
+CREATE UNIQUE INDEX uq_saved_jobs_pair ON saved_jobs(student_id, job_id);
+CREATE INDEX idx_saved_jobs_student_created_id_desc
+    ON saved_jobs(student_id, created_at DESC, id DESC);
+CREATE INDEX idx_saved_jobs_job_id ON saved_jobs(job_id);
 ```
 
 | Cột | Kiểu dữ liệu | Nullable | Mặc định | Ý nghĩa / Ràng buộc toàn vẹn |
@@ -736,7 +741,9 @@ CREATE TABLE saved_jobs (
 | `id` | `UUID` | **NO** | `gen_random_uuid()` | Khóa chính. |
 | `student_id` | `UUID` | **NO** | — | FK tham chiếu `students(id)` ON DELETE CASCADE. |
 | `job_id` | `UUID` | **NO** | — | FK tham chiếu `jobs(id)` ON DELETE CASCADE. |
-| `created_at` | `TIMESTAMPTZ` | **NO** | `now()` | Thời điểm lưu bookmark; UNIQUE `(student_id, job_id)`. |
+| `created_at` | `TIMESTAMPTZ(6)` | **NO** | `now()` | Thời điểm lưu bookmark. |
+
+**Index thực tế:** `uq_saved_jobs_pair` (`UNIQUE(student_id, job_id)`), `idx_saved_jobs_student_created_id_desc` (`student_id, created_at DESC, id DESC`) và `idx_saved_jobs_job_id` (`job_id`). `uq_saved_jobs_pair` là UNIQUE INDEX do Prisma sinh ra, chặn lưu trùng kể cả khi hai request đồng thời. Hai FK đều `ON DELETE CASCADE`; chính sách này chỉ kích hoạt khi xóa vật lý Student/Job, không xóa Bookmark khi Job chuyển `CLOSED` hoặc hết hạn.
 
 ---
 
@@ -1187,7 +1194,7 @@ Hệ thống thiết lập chiến lược đánh chỉ mục toàn diện, ưu 
 | `company_verification_requests` | `INDEX(company_id)`<br>`INDEX(status, created_at DESC)` | Truy vấn lịch sử thẩm định; sắp xếp hàng đợi xét duyệt của Career Center. |
 | `jobs` | `idx_jobs_company_id` (`company_id`)<br>`idx_jobs_status_deadline` (`status, deadline`)<br>`idx_jobs_created_id_desc` (`created_at DESC, id DESC`)<br>`idx_jobs_published_recent` (Partial Index: `created_at DESC, id DESC WHERE status = 'PUBLISHED'`) | Cổng tìm việc sinh viên (Job Discovery Hot Path); phân trang ổn định keyset/offset; quản lý tin doanh nghiệp. |
 | `job_skills` | `uq_job_skills_name` (`UNIQUE(job_id, LOWER(btrim(skill_name)))`)<br>`idx_job_skills_lower_skill_name` (`INDEX(LOWER(btrim(skill_name)))`) | Chống trùng kỹ năng yêu cầu không phân biệt hoa/thường; tối ưu bộ lọc kỹ năng (OR logic) ở Module 07. |
-| `saved_jobs` | `UNIQUE(student_id, job_id)`<br>`INDEX(student_id, created_at DESC)` | Truy vấn danh sách việc làm đã lưu của sinh viên. |
+| `saved_jobs` | `uq_saved_jobs_pair` (`UNIQUE(student_id, job_id)`)<br>`idx_saved_jobs_student_created_id_desc` (`student_id, created_at DESC, id DESC`)<br>`idx_saved_jobs_job_id` (`job_id`) | Chống lưu trùng; truy vấn/xếp mới lưu trước; hỗ trợ CASCADE DELETE theo Job. |
 | `applications`| `UNIQUE(job_id, student_id)`<br>`INDEX(job_id, status)`<br>`INDEX(student_id, status)`<br>`INDEX(applied_at DESC)` | Quản lý bảng Kanban phễu tuyển dụng (Module 09); chống nộp trùng hồ sơ. |
 | `application_cv_snapshots` | `UNIQUE(application_id)`<br>`UNIQUE(storage_key)` | Tải xem bản CV đóng băng bất biến của đơn ứng tuyển. |
 | `application_status_histories` | `INDEX(application_id, changed_at DESC)` | Dòng thời gian chuyển bước tuyển dụng (Single Source Timeline). |

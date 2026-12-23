@@ -637,6 +637,8 @@ Module 06 — Job Management ───────────► Module 15 — 
         └──► Module 12 — Notification (Notification Event)
 ```
 
+**Ghi chú liên module:** Backend Module 07 (Job Discovery/Bookmark) đã triển khai trong `JobModule` cùng `JobDiscoveryController`/`JobDiscoveryService` nhưng tách route công khai `/api/v1/jobs` khỏi `/api/v1/employer/jobs` và `/api/v1/career-center/jobs`. Bảng `saved_jobs` thuộc phạm vi sở hữu P1 của Module 07; không thay đổi các `OQ-JOB-*` đang chờ quyết định.
+
 Required: Module 01, Module 04 eligibility contract và Module 15 Audit contract. Module 12 được tích hợp khi phát sinh notification thuộc baseline. Không phụ thuộc AI, SSO, OTP, external job posting hoặc third-party ATS.
 
 ---

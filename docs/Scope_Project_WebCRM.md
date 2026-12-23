@@ -274,7 +274,7 @@ Xây dựng một hệ thống Web CRM tập trung, hỗ trợ trường đại 
 | **MOD-04** | **Company Registration & Verification** | Doanh nghiệp tự đăng ký, gửi yêu cầu xét duyệt, quy trình duyệt/từ chối/nộp lại của trường. | **P0** |
 | **MOD-05** | **Company CRM** | Hồ sơ doanh nghiệp, danh bạ liên hệ, trạng thái quan hệ hợp tác, góc nhìn Company 360°. | **P0** |
 | **MOD-06** | **Job Management** | Tạo, gửi duyệt, phê duyệt, công bố, chỉnh sửa và đóng tin tuyển dụng (Job Lifecycle). | **P0** |
-| **MOD-07** | **Job Discovery** | Tra cứu, lọc theo tiêu chí, xem chi tiết tin tuyển dụng công khai (P0); Bookmark Job (P1). | **P0 / P1** |
+| **MOD-07** | **Job Discovery** | Tra cứu công khai, tìm không dấu, lọc tiêu chí (bao gồm `salaryMin`/`salaryMax` theo overlap), xem chi tiết, danh bạ công ty `APPROVED` qua `GET /api/v1/jobs/companies` và cờ `isBookmarked` (P0); Bookmark P1 qua `saved_jobs`, `ON DELETE CASCADE`, `uq_saved_jobs_pair` (`409` trùng, `404` bỏ lưu/tin không công khai). Major không thuộc P0 và Guest không được xem tin. Backend P0/P1 và unit test service đã triển khai; Frontend/UI, E2E/Postman cuối Sprint 3 chưa hoàn thành. | **P0 / P1** |
 | **MOD-08** | **Application Management** | Nộp hồ sơ, rút đơn, đóng băng CV Snapshot bất biến, lưu vết lịch sử trạng thái ứng tuyển. | **P0** |
 | **MOD-09** | **Recruitment Pipeline** | Giao diện Kanban điều phối ứng viên, liên kết thực thi trạng thái qua Module 08. | **P0** |
 | **MOD-10** | **Interview** | Thiết lập lịch hẹn phỏng vấn, liên kết đơn ứng tuyển, ghi nhận kết quả phỏng vấn cơ bản. | **P0** |

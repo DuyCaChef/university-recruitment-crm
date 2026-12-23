@@ -388,10 +388,11 @@ Một doanh nghiệp có thể khai báo nhiều người liên hệ tuyển d�
 
 ## 16. KHÁM PHÁ CƠ HỘI VIỆC LÀM (JOB DISCOVERY)
 
-* **Cổng thông tin việc làm công khai:** Sinh viên AGU có thể tra cứu danh sách việc làm mà không bắt buộc phải đăng nhập trước.
-* **Điều kiện hiển thị:** Chỉ các tin tuyển dụng thỏa mãn đồng thời: `status = 'PUBLISHED'` và `deadline >= CURRENT_TIMESTAMP` và doanh nghiệp đang hoạt động hợp lệ.
-* **Bộ lọc đa tiêu chí:** Tìm kiếm từ khóa theo vị trí tuyển dụng; lọc theo chuyên ngành đào tạo, kỹ năng yêu cầu, địa điểm, hình thức làm việc (Full-time, Part-time, Internship), mức lương.
-* **Bookmark Job (Phân hệ P1):** Sinh viên đã đăng nhập có thể đánh dấu lưu lại các việc làm quan tâm vào bảng `saved_jobs` để xem lại sau.
+* **Cổng thông tin việc làm công khai:** Chỉ tài khoản đã đăng nhập và có quyền `JOB_SEARCH` mới truy cập danh sách/chi tiết công khai; Guest không được xem.
+* **Điều kiện hiển thị:** Chỉ các tin `PUBLISHED`, chưa hết hạn theo ngày UTC+7 và công ty `APPROVED`.
+* **Bộ lọc đa tiêu chí:** Tìm không dấu trên tên Job, mô tả và tên công ty; lọc lĩnh vực, kỹ năng (OR), địa điểm, loại hình, Work Mode, deadline, công ty và `salaryMin`/`salaryMax` theo overlap. Major không thuộc P0.
+* **Danh bạ công ty:** `GET /api/v1/jobs/companies` chỉ trả công ty APPROVED kèm số tin công khai còn hạn.
+* **Bookmark Job (Phân hệ P1):** Sinh viên đã đăng nhập có thể lưu/bỏ/xem Bookmark trong `saved_jobs`; FK dùng `ON DELETE CASCADE`, UNIQUE INDEX `uq_saved_jobs_pair`; lưu trùng `409`, bỏ lưu/tin không công khai `404`, thiếu hồ sơ sinh viên `403`.
 * **Không lệ thuộc AI:** Phân hệ tìm kiếm cốt lõi P0 hoạt động dựa trên truy vấn lọc quan hệ và tìm kiếm văn bản chuẩn mực của PostgreSQL; không đưa AI matching vào điều kiện nghiệm thu lõi.
 
 ---

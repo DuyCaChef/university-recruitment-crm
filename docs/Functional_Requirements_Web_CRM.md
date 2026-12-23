@@ -325,12 +325,15 @@ Tài liệu này chuẩn hóa và chuyển đổi toàn bộ phạm vi nghiệp 
 #### FR-JDISC-01: Tra cứu và Lọc việc làm công khai
 
 - **Priority:** P0
-- **Actor:** Student, Khách vãng lai
+- **Actor:** Student, Employer/Recruiter, Career Center, Admin và các role có quyền `JOB_SEARCH`; **không cho Guest chưa đăng nhập**
 - **Hành vi hệ thống:**
-  1. Tìm kiếm theo từ khóa vị trí, công ty.
-  2. Bộ lọc đa tiêu chí: Lọc theo kỹ năng yêu cầu, mức lương, loại hình công việc (`FULL_TIME`, `PART_TIME`, `INTERNSHIP`, `CONTRACT`), chế độ làm việc (`work_mode`: `ONSITE`, `REMOTE`, `HYBRID`), địa điểm, lĩnh vực doanh nghiệp (`industry`), hạn nộp, doanh nghiệp (lọc theo chuyên ngành/Major nằm ngoài phạm vi P0, đồng bộ SRS Module 07).
-  3. Chỉ hiển thị các tin tuyển dụng thỏa mãn đồng thời: `status = 'PUBLISHED'` và `(deadline IS NULL OR deadline >= ngày hiện tại theo múi giờ Asia/Ho_Chi_Minh)` (tin có `deadline` hết hạn sau cuối ngày `23:59:59` UTC+7) và doanh nghiệp đang hoạt động bình thường.
-  4. Hỗ trợ sắp xếp theo tin mới nhất, hạn nộp gần nhất và phân trang danh sách.
+  1. Tìm không dấu theo `jobs.title`, `jobs.description` và `companies.name`; tối đa 200 ký tự.
+  2. Bộ lọc đa tiêu chí: `industry`, `location`, `employmentType`, `workMode`, `skills`, `companyId`, `deadlineFrom`/`deadlineTo`, `salaryMin`/`salaryMax`. Lọc Major không thuộc P0.
+  3. `skills` hỗ trợ `?skills=Java,Python` hoặc `?skills=Java&skills=Python`, logic OR, tối đa 20 kỹ năng.
+  4. `salaryMin`/`salaryMax` lọc khoảng giao nhau bằng `COALESCE`; tin cả hai cột lương `NULL` bị loại khi lọc lương; giá trị tối thiểu 0, tối đa 2 chữ số thập phân.
+  5. Chỉ hiển thị tin `PUBLISHED`, `(deadline IS NULL OR deadline >= ngày hiện tại UTC+7)` và công ty `APPROVED`.
+  6. Sắp xếp mặc định `created_at DESC, id DESC`, phân trang `page/limit`.
+  7. Student nhận thêm `isBookmarked`; role khác trả `false` và không truy vấn `saved_jobs`.
 
 #### FR-JDISC-02: Xem chi tiết Cơ hội Việc làm
 
@@ -342,7 +345,7 @@ Tài liệu này chuẩn hóa và chuyển đổi toàn bộ phạm vi nghiệp 
 
 - **Priority:** P1
 - **Actor:** Student
-- **Hành vi hệ thống:** Cho phép sinh viên đã đăng nhập lưu các tin việc làm vào danh mục quan tâm (`saved_jobs`), xóa tin khỏi danh mục lưu và xem lại danh sách công việc đã đánh dấu.
+- **Hành vi hệ thống:** Cho phép sinh viên đã đăng nhập lưu tin công khai vào `saved_jobs`, bỏ lưu và xem danh sách đã lưu. Hai FK `student_id`/`job_id` dùng `ON DELETE CASCADE`; UNIQUE INDEX `uq_saved_jobs_pair` chặn trùng. Lưu trùng trả `409`, tin không công khai trả `404`, bỏ lưu bản ghi chưa lưu trả `404`, thiếu hồ sơ sinh viên trả `403`; danh sách giữ Bookmark của tin đóng/hết hạn với `isAvailable` và `availabilityStatus` (`AVAILABLE/CLOSED/EXPIRED/UNAVAILABLE`).
 
 ---
 

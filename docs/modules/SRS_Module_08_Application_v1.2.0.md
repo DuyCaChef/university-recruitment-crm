@@ -231,6 +231,7 @@ Sơ đồ trên chỉ thể hiện các transition đã thống nhất. Nhánh `
 - `Job.status` phải là `PUBLISHED` tại thời điểm backend xác minh.
 - Company phải `APPROVED` theo Module 04 contract; Company `PENDING`, `REJECTED` hoặc `SUSPENDED` không được nhận Application.
 - Deadline phải được kiểm tra ở thời điểm Apply, không phụ thuộc việc scheduler đã kịp đóng Job hay chưa.
+- Module 07 đã dùng helper ngày UTC+7 `job-date.util.ts` để thống nhất ngày VN; Module 08 khi triển khai phải tự áp dụng quy tắc tương đương và không chỉ dựa vào kết quả hiển thị của Module 07 (`TC-JDISC-18`).
 - Quy ước `deadline` đã chốt thống nhất cho Module 06/07/08 (kiểu `DATE NULL`):
   - Tin có `deadline` hết hạn **sau cuối ngày `deadline` (`23:59:59`)** theo múi giờ **`Asia/Ho_Chi_Minh` (UTC+7)** (`còn hạn`: `deadline >= today_vn`, `hết hạn`: `deadline < today_vn`).
   - Lưu ý kỹ thuật: container PostgreSQL thường chạy UTC nên **không dùng `CURRENT_DATE` trực tiếp** — dùng `(NOW() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date` hoặc truyền ngày hiện tại theo múi giờ `Asia/Ho_Chi_Minh` từ Backend.
