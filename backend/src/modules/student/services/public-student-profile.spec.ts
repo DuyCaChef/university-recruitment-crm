@@ -1,5 +1,4 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { AuditLogService } from '../../../infrastructure/audit/audit-log.service';
@@ -76,8 +75,8 @@ function buildPublicStudentRecord(overrides: Record<string, unknown> = {}) {
     ],
     experiences: [
       {
-        companyName: 'AGU Tech',
-        position: 'Backend Intern',
+        companyName: 'AGU Tech 0912345678',
+        position: 'Backend Intern hr@company.vn',
         startDate: new Date('2026-06-01T00:00:00.000Z'),
         endDate: null,
         description: 'Gọi trực tiếp +84 987 654 321 hoặc email hr@test.vn.',
@@ -85,11 +84,11 @@ function buildPublicStudentRecord(overrides: Record<string, unknown> = {}) {
     ],
     projects: [
       {
-        name: 'Web CRM Tuyển dụng',
+        name: 'Web CRM 089203001234',
         description: 'Hỗ trợ qua số bàn 0296.384.1110.',
-        role: 'Backend Dev',
-        technologies: 'NestJS, Prisma, PostgreSQL',
-        projectUrl: 'https://github.com/agu-crm/recruitment-crm',
+        role: 'Lead lead@proj.vn',
+        technologies: 'NestJS, 0987654321',
+        projectUrl: 'https://github.com/agu-crm/0912345678-demo',
         startDate: new Date('2026-01-01T00:00:00.000Z'),
         endDate: new Date('2026-05-01T00:00:00.000Z'),
       },
@@ -122,10 +121,11 @@ function createPrismaMock() {
   return mock;
 }
 
-describe('TASK-S3-10 — Public Student Profiles & Data Masking', () => {
+describe('TASK-S3-10 / S3-10a — Public Student Profiles, Data Masking & Audit Log', () => {
   let service: StudentService;
   let prisma: ReturnType<typeof createPrismaMock>;
   let storageService: { getFileUrl: jest.Mock };
+  let auditLogService: { record: jest.Mock };
   let companyService: {
     resolveEmployerCompanyIdOrThrow: jest.Mock;
     canCompanyRecruit: jest.Mock;
@@ -138,6 +138,9 @@ describe('TASK-S3-10 — Public Student Profiles & Data Masking', () => {
         async (_bucket: string, key: string) => `https://signed.local/${key}`,
       ),
     };
+    auditLogService = {
+      record: jest.fn().mockResolvedValue(undefined),
+    };
     companyService = {
       resolveEmployerCompanyIdOrThrow: jest.fn(async () => 'company-1'),
       canCompanyRecruit: jest.fn(async () => true),
@@ -146,7 +149,7 @@ describe('TASK-S3-10 — Public Student Profiles & Data Masking', () => {
     service = new StudentService(
       prisma as unknown as PrismaService,
       storageService as unknown as StorageService,
-      {} as AuditLogService,
+      auditLogService as unknown as AuditLogService,
       companyService as unknown as CompanyService,
     );
   });
@@ -221,7 +224,7 @@ describe('TASK-S3-10 — Public Student Profiles & Data Masking', () => {
       expect(prisma.$queryRaw).not.toHaveBeenCalled();
     });
 
-    it('lọc cứng visibility=TRUE, user=ACTIVE, student_status=ACTIVE, unaccent, EXISTS OR skills và không quét bio', async () => {
+    it('lọc cứng visibility=TRUE, user=ACTIVE, student_status=ACTIVE, unaccent, EXISTS OR skills và không quét display_name/bio/description', async () => {
       prisma.$queryRaw
         .mockResolvedValueOnce([{ total: 0 }])
         .mockResolvedValueOnce([]);
@@ -251,12 +254,13 @@ describe('TASK-S3-10 — Public Student Profiles & Data Masking', () => {
         'LOWER(btrim(ss.skill_name)) IN (java,nestjs)',
       );
       expect(countSql).toContain('NOT EXISTS');
+      expect(countSql).not.toContain('s.display_name');
       expect(countSql).not.toContain('s.bio');
       expect(countSql).not.toContain('description');
       expect(prisma.student.findMany).not.toHaveBeenCalled();
     });
 
-    it('giữ đúng thứ tự Bước 1, che mờ PII trong free-text và tuyệt đối không lộ trường nhạy cảm', async () => {
+    it('giữ đúng thứ tự Bước 1, che mờ PII cả trường ngắn (trừ projectUrl) và tuyệt đối không lộ trường nhạy cảm', async () => {
       prisma.$queryRaw
         .mockResolvedValueOnce([{ total: 2 }])
         .mockResolvedValueOnce([{ id: 'stu-2' }, { id: 'stu-1' }]);
@@ -280,19 +284,25 @@ describe('TASK-S3-10 — Public Student Profiles & Data Masking', () => {
         'stu-1',
       ]);
       expect(res.data.items[0].fullName).toBe('Trần Minh 091****678');
-      expect(res.data.items[1].bio).toContain('091****678');
-      expect(res.data.items[1].bio).toContain('an***@student.agu.edu.vn');
-      expect(res.data.items[1].bio).toContain('089******234');
-      expect(res.data.items[1].experiences[0].description).toContain(
-        '+84****321',
+
+      const sv1 = res.data.items[1];
+      expect(sv1.bio).toContain('091****678');
+      expect(sv1.bio).toContain('an***@student.agu.edu.vn');
+      expect(sv1.bio).toContain('089******234');
+      expect(sv1.experiences[0].companyName).toBe('AGU Tech 091****678');
+      expect(sv1.experiences[0].position).toBe(
+        'Backend Intern hr***@company.vn',
       );
-      expect(res.data.items[1].experiences[0].description).toContain(
-        'h***@test.vn',
+      expect(sv1.experiences[0].description).toContain('+84****321');
+      expect(sv1.experiences[0].description).toContain('h***@test.vn');
+      expect(sv1.projects[0].name).toBe('Web CRM 089******234');
+      expect(sv1.projects[0].description).toContain('029****110');
+      expect(sv1.projects[0].role).toBe('Lead le***@proj.vn');
+      expect(sv1.projects[0].technologies).toBe('NestJS, 098****321');
+      expect(sv1.projects[0].projectUrl).toBe(
+        'https://github.com/agu-crm/0912345678-demo',
       );
-      expect(res.data.items[1].projects[0].description).toContain('029****110');
-      expect(res.data.items[1].avatarUrl).toBe(
-        'https://signed.local/avatars/stu-1.png',
-      );
+      expect(sv1.avatarUrl).toBe('https://signed.local/avatars/stu-1.png');
 
       for (const item of res.data.items) {
         expect(item).not.toHaveProperty('phone');
@@ -309,6 +319,78 @@ describe('TASK-S3-10 — Public Student Profiles & Data Masking', () => {
         expect(item).not.toHaveProperty('avatarFile');
       }
       expect(storageService.getFileUrl).toHaveBeenCalledTimes(1);
+      expect(auditLogService.record).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getEmployerStudentProfile (Detail + VIEW_PUBLIC_STUDENT_PROFILE)', () => {
+    it('chặn 403 khi công ty chưa APPROVED và không ghi audit log', async () => {
+      companyService.canCompanyRecruit.mockResolvedValueOnce(false);
+
+      await expect(
+        service.getEmployerStudentProfile('user-emp-pending', 'stu-1'),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.student.findFirst).not.toHaveBeenCalled();
+      expect(auditLogService.record).not.toHaveBeenCalled();
+    });
+
+    it('ném 404 khi hồ sơ ẩn/không tồn tại và không ghi audit log', async () => {
+      prisma.student.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        service.getEmployerStudentProfile('user-emp-1', 'hidden-id'),
+      ).rejects.toThrow(NotFoundException);
+      expect(auditLogService.record).not.toHaveBeenCalled();
+    });
+
+    it('trả chi tiết đã che mờ PII và ghi audit VIEW_PUBLIC_STUDENT_PROFILE không chứa PII', async () => {
+      prisma.student.findFirst.mockResolvedValueOnce(
+        buildPublicStudentRecord(),
+      );
+
+      const res = await service.getEmployerStudentProfile(
+        'user-emp-1',
+        'stu-1',
+      );
+
+      expect(res.statusCode).toBe(200);
+      expect(res.data.studentId).toBe('stu-1');
+      expect(res.data.experiences[0].companyName).toBe('AGU Tech 091****678');
+      expect(res.data.projects[0].projectUrl).toBe(
+        'https://github.com/agu-crm/0912345678-demo',
+      );
+      expect(auditLogService.record).toHaveBeenCalledTimes(1);
+      expect(auditLogService.record).toHaveBeenCalledWith({
+        actorUserId: 'user-emp-1',
+        action: 'VIEW_PUBLIC_STUDENT_PROFILE',
+        resourceType: 'STUDENT',
+        resourceId: 'stu-1',
+        newValues: {
+          viewerRole: 'EMPLOYER',
+          companyId: 'company-1',
+          endpoint: 'EMPLOYER_STUDENT_PROFILES',
+        },
+      });
+    });
+
+    it('vẫn trả 200 nếu ghi audit log gặp lỗi tạm thời (fail-open + log cảnh báo)', async () => {
+      const warnSpy = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      prisma.student.findFirst.mockResolvedValueOnce(
+        buildPublicStudentRecord(),
+      );
+      auditLogService.record.mockRejectedValueOnce(new Error('Audit DB down'));
+
+      const res = await service.getEmployerStudentProfile(
+        'user-emp-1',
+        'stu-1',
+      );
+
+      expect(res.statusCode).toBe(200);
+      expect(res.data.studentId).toBe('stu-1');
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      warnSpy.mockRestore();
     });
   });
 
@@ -332,15 +414,39 @@ describe('TASK-S3-10 — Public Student Profiles & Data Masking', () => {
       expect(res.data.total).toBe(1);
       expect(res.data.meta.total).toBe(1);
       expect(res.data.items).toHaveLength(1);
+      expect(auditLogService.record).not.toHaveBeenCalled();
     });
 
-    it('getPublicCareerProfile trả 404 khi hồ sơ ẩn/không tồn tại', async () => {
+    it('getPublicCareerProfile ghi log VIEW_PUBLIC_STUDENT_PROFILE cho CAREER_CENTER', async () => {
+      prisma.userRole.findFirst.mockResolvedValueOnce({ userId: 'user-cc-1' });
+      prisma.student.findFirst.mockResolvedValueOnce(
+        buildPublicStudentRecord(),
+      );
+
+      const res = await service.getPublicCareerProfile('user-cc-1', 'stu-1');
+
+      expect(res.statusCode).toBe(200);
+      expect(auditLogService.record).toHaveBeenCalledWith({
+        actorUserId: 'user-cc-1',
+        action: 'VIEW_PUBLIC_STUDENT_PROFILE',
+        resourceType: 'STUDENT',
+        resourceId: 'stu-1',
+        newValues: {
+          viewerRole: 'CAREER_CENTER',
+          companyId: null,
+          endpoint: 'CAREER_PROFILES',
+        },
+      });
+    });
+
+    it('getPublicCareerProfile trả 404 khi hồ sơ ẩn/không tồn tại và không ghi log', async () => {
       prisma.userRole.findFirst.mockResolvedValueOnce({ userId: 'user-cc-1' });
       prisma.student.findFirst.mockResolvedValueOnce(null);
 
       await expect(
         service.getPublicCareerProfile('user-cc-1', 'hidden-id'),
       ).rejects.toThrow(NotFoundException);
+      expect(auditLogService.record).not.toHaveBeenCalled();
     });
   });
 });

@@ -1119,38 +1119,34 @@ export class StudentService {
 
   /**
    * Xem chi tiết hồ sơ nghề nghiệp công khai (GET /api/v1/career-profiles/:studentId).
-   * Đổi sang select allowlist + che mờ PII trong văn bản tự do + kiểm tra APPROVED cho EMPLOYER.
+   * Đổi sang select allowlist + che mờ PII + kiểm tra APPROVED cho EMPLOYER
+   * + ghi audit log VIEW_PUBLIC_STUDENT_PROFILE.
    */
   async getPublicCareerProfile(actorId: string, studentId: string) {
-    await this.assertCareerProfileViewerAccess(actorId);
-
-    const student = await this.prisma.student.findFirst({
-      where: {
-        id: studentId,
-        careerProfileVisibility: true,
-        user: { status: UserStatus.ACTIVE },
-        studentMaster: {
-          status: { in: [...DISCOVERABLE_STUDENT_STATUSES] },
-        },
-      },
-      select: PUBLIC_STUDENT_PROFILE_SELECT,
+    const viewer = await this.assertCareerProfileViewerAccess(actorId);
+    return this.fetchAndFormatPublicCareerProfileDetail({
+      actorId,
+      studentId,
+      viewerRole: viewer.viewerRole,
+      companyId: viewer.companyId,
+      endpoint: 'CAREER_PROFILES',
     });
+  }
 
-    if (!student) {
-      throw new NotFoundException(
-        'Không tìm thấy hồ sơ nghề nghiệp công khai.',
-      );
-    }
-
-    const avatarUrl = await this.resolveAvatarUrl(
-      student.avatarFile?.storageKey,
-    );
-
-    return {
-      statusCode: 200,
-      message: 'Lấy hồ sơ nghề nghiệp công khai thành công.',
-      data: this.mapPublicCareerProfile(student, avatarUrl),
-    };
+  /**
+   * API chuyên biệt cho Doanh nghiệp xem chi tiết hồ sơ công khai
+   * (GET /api/v1/employer/student-profiles/:studentId — TASK-S3-10a).
+   * Bắt buộc kiểm tra công ty APPROVED và ghi audit log VIEW_PUBLIC_STUDENT_PROFILE.
+   */
+  async getEmployerStudentProfile(actorId: string, studentId: string) {
+    const companyId = await this.assertEmployerCompanyApproved(actorId);
+    return this.fetchAndFormatPublicCareerProfileDetail({
+      actorId,
+      studentId,
+      viewerRole: 'EMPLOYER',
+      companyId,
+      endpoint: 'EMPLOYER_STUDENT_PROFILES',
+    });
   }
 
   // =========================================================================
@@ -1256,9 +1252,11 @@ export class StudentService {
 
   /**
    * Xác thực doanh nghiệp của tài khoản EMPLOYER đã được Career Center APPROVED.
-   * Đi qua public contract của CompanyService (đúng ranh giới Modular Monolith).
+   * Trả về companyId để tái sử dụng khi ghi audit log (không tốn thêm query).
    */
-  private async assertEmployerCompanyApproved(actorId: string): Promise<void> {
+  private async assertEmployerCompanyApproved(
+    actorId: string,
+  ): Promise<string> {
     const companyId =
       await this.companyService.resolveEmployerCompanyIdOrThrow(actorId);
     const isApproved = await this.companyService.canCompanyRecruit(companyId);
@@ -1268,15 +1266,18 @@ export class StudentService {
         'Doanh nghiệp của bạn chưa được phê duyệt (APPROVED) hoặc đang tạm ngưng, nên chưa thể tra cứu hồ sơ sinh viên.',
       );
     }
+
+    return companyId;
   }
 
   /**
    * Phân nhánh quyền xem hồ sơ công khai giữa CAREER_CENTER và EMPLOYER
    * mà không giả định cấu trúc req.user.roles trong JWT.
    */
-  private async assertCareerProfileViewerAccess(
-    actorId: string,
-  ): Promise<void> {
+  private async assertCareerProfileViewerAccess(actorId: string): Promise<{
+    viewerRole: 'EMPLOYER' | 'CAREER_CENTER';
+    companyId: string | null;
+  }> {
     const isCareerCenter = await this.prisma.userRole.findFirst({
       where: {
         userId: actorId,
@@ -1286,10 +1287,11 @@ export class StudentService {
     });
 
     if (isCareerCenter) {
-      return;
+      return { viewerRole: 'CAREER_CENTER', companyId: null };
     }
 
-    await this.assertEmployerCompanyApproved(actorId);
+    const companyId = await this.assertEmployerCompanyApproved(actorId);
+    return { viewerRole: 'EMPLOYER', companyId };
   }
 
   /**
@@ -1326,12 +1328,11 @@ export class StudentService {
     ];
 
     // Tìm kiếm từ khóa không dấu tiếng Việt trên các trường nghề nghiệp có cấu trúc
-    // (Cố tình KHÔNG quét bio/description để tránh kẻ xấu dò ngược PII đã che mờ)
+    // (Không quét s.display_name, s.bio hay description để giảm nguy cơ dò ngược PII đã che mờ)
     if (query.keyword) {
       const escapedKeyword = this.escapeLikePattern(query.keyword);
       conditions.push(Prisma.sql`(
         LOWER(unaccent(sm.full_name)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\'
-        OR (s.display_name IS NOT NULL AND LOWER(unaccent(s.display_name)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\')
         OR LOWER(unaccent(sm.major)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\'
         OR (sm.faculty IS NOT NULL AND LOWER(unaccent(sm.faculty)) LIKE '%' || LOWER(unaccent(${escapedKeyword})) || '%' ESCAPE '\\')
         OR EXISTS (
@@ -1643,17 +1644,17 @@ export class StudentService {
         proficiency: skill.proficiency,
       })),
       experiences: student.experiences.map((exp) => ({
-        companyName: exp.companyName,
-        position: exp.position,
+        companyName: maskPiiInFreeText(exp.companyName) ?? exp.companyName,
+        position: maskPiiInFreeText(exp.position) ?? exp.position,
         startDate: exp.startDate,
         endDate: exp.endDate,
         description: maskPiiInFreeText(exp.description),
       })),
       projects: student.projects.map((project) => ({
-        name: project.name,
+        name: maskPiiInFreeText(project.name) ?? project.name,
         description: maskPiiInFreeText(project.description),
-        role: project.role,
-        technologies: project.technologies,
+        role: maskPiiInFreeText(project.role),
+        technologies: maskPiiInFreeText(project.technologies),
         projectUrl: project.projectUrl,
         startDate: project.startDate,
         endDate: project.endDate,
@@ -1679,5 +1680,84 @@ export class StudentService {
           }
         : null,
     };
+  }
+
+  /**
+   * Tải chi tiết 01 hồ sơ nghề nghiệp công khai dùng chung cho cả 2 route detail,
+   * đảm bảo chỉ ghi audit log VIEW_PUBLIC_STUDENT_PROFILE khi hồ sơ thực sự tồn tại & công khai.
+   */
+  private async fetchAndFormatPublicCareerProfileDetail(params: {
+    actorId: string;
+    studentId: string;
+    viewerRole: 'EMPLOYER' | 'CAREER_CENTER';
+    companyId: string | null;
+    endpoint: 'EMPLOYER_STUDENT_PROFILES' | 'CAREER_PROFILES';
+  }) {
+    const student = await this.prisma.student.findFirst({
+      where: {
+        id: params.studentId,
+        careerProfileVisibility: true,
+        user: { status: UserStatus.ACTIVE },
+        studentMaster: {
+          status: { in: [...DISCOVERABLE_STUDENT_STATUSES] },
+        },
+      },
+      select: PUBLIC_STUDENT_PROFILE_SELECT,
+    });
+
+    if (!student) {
+      throw new NotFoundException(
+        'Không tìm thấy hồ sơ nghề nghiệp công khai.',
+      );
+    }
+
+    const avatarUrl = await this.resolveAvatarUrl(
+      student.avatarFile?.storageKey,
+    );
+
+    await this.recordPublicProfileViewAudit({
+      actorId: params.actorId,
+      studentId: student.id,
+      viewerRole: params.viewerRole,
+      companyId: params.companyId,
+      endpoint: params.endpoint,
+    });
+
+    return {
+      statusCode: 200,
+      message: 'Lấy hồ sơ nghề nghiệp công khai thành công.',
+      data: this.mapPublicCareerProfile(student, avatarUrl),
+    };
+  }
+
+  /**
+   * Ghi nhận lượt xem chi tiết hồ sơ SV công khai vào activity_logs (không lưu PII).
+   * Tách lỗi độc lập (fail-open với warning) để sự cố ghi log tạm thời không làm gián đoạn thao tác đọc GET.
+   */
+  private async recordPublicProfileViewAudit(params: {
+    actorId: string;
+    studentId: string;
+    viewerRole: 'EMPLOYER' | 'CAREER_CENTER';
+    companyId: string | null;
+    endpoint: 'EMPLOYER_STUDENT_PROFILES' | 'CAREER_PROFILES';
+  }): Promise<void> {
+    try {
+      await this.auditLogService.record({
+        actorUserId: params.actorId,
+        action: 'VIEW_PUBLIC_STUDENT_PROFILE',
+        resourceType: 'STUDENT',
+        resourceId: params.studentId,
+        newValues: {
+          viewerRole: params.viewerRole,
+          companyId: params.companyId,
+          endpoint: params.endpoint,
+        },
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Không thể ghi audit log VIEW_PUBLIC_STUDENT_PROFILE [studentId=${params.studentId}, actorId=${params.actorId}]:`,
+        error,
+      );
+    }
   }
 }

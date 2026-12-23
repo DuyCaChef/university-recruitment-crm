@@ -170,6 +170,7 @@ model StudentMaster {
   // Liên kết 1-1 tới hồ sơ cá nhân
   studentProfile Student?
 
+  @@index([status, academicYear], map: "idx_student_masters_status_academic_year")
   @@map("student_masters")
 }
 
@@ -204,9 +205,11 @@ model Student {
   cvs         StudentCv[]
   savedJobs   SavedJob[]
 
+  @@index([careerProfileVisibility, updatedAt(sort: Desc), id(sort: Desc)], map: "idx_students_visibility_updated_id_desc")
   @@map("students")
 }
 
+/// Ghi chú: Unique case-insensitive và expression index LOWER(btrim(skill_name)) được tạo qua migration.sql
 model StudentSkill {
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   studentId   String   @map("student_id") @db.Uuid
@@ -432,10 +435,10 @@ model Job {
   updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   // Ràng buộc quan hệ & bảo toàn lịch sử tuyển dụng
-  company  Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  creator  User       @relation("CreatedJobs", fields: [createdBy], references: [id], onDelete: Restrict)
-  reviewer User?      @relation("ReviewedJobs", fields: [reviewedBy], references: [id], onDelete: SetNull)
-  skills   JobSkill[]
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  creator   User       @relation("CreatedJobs", fields: [createdBy], references: [id], onDelete: Restrict)
+  reviewer  User?      @relation("ReviewedJobs", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  skills    JobSkill[]
   savedJobs SavedJob[]
 
   // Chỉ mục tối ưu truy vấn
@@ -482,7 +485,6 @@ model SavedJob {
   @@index([jobId], map: "idx_saved_jobs_job_id")
   @@map("saved_jobs")
 }
-
 
 // ===================================================================
 // HỆ THỐNG LƯU TRỮ TỆP (MINIO) & NHẬT KÝ KIỂM TOÁN (AUDIT LOG)
