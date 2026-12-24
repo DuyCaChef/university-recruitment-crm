@@ -1,27 +1,26 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { normalizeRequiredString } from './create-job.dto';
+
+interface RawTransformParams {
+  obj: unknown;
+  key: string;
+  value: unknown;
+}
 
 export class RejectJobDto {
   @ApiProperty({
-    example:
-      'Mô tả công việc còn thiếu yêu cầu kỹ năng chuyên môn và hạn nộp hồ sơ đã qua. Vui lòng bổ sung rồi gửi duyệt lại.',
-    description:
-      'Lý do từ chối tin tuyển dụng. Bắt buộc nhập và không được chỉ chứa khoảng trắng.',
+    type: String,
+    description: 'Lý do từ chối tin tuyển dụng',
     maxLength: 2000,
+    example: 'Thiếu yêu cầu kỹ năng và hạn nộp đã qua.',
   })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
+  @Transform(({ obj, key, value }: RawTransformParams) =>
+    normalizeRequiredString(obj, key, value),
   )
-  @IsString({
-    message: 'Lý do từ chối (rejectionReason) phải là chuỗi ký tự.',
-  })
-  @IsNotEmpty({
-    message:
-      'Bắt buộc nhập lý do từ chối (rejectionReason) và không được để trống.',
-  })
-  @MaxLength(2000, {
-    message: 'Lý do từ chối (rejectionReason) không được vượt quá 2000 ký tự.',
-  })
-  rejectionReason: string;
+  @IsString({ message: 'Lý do từ chối phải là chuỗi ký tự.' })
+  @IsNotEmpty({ message: 'Lý do từ chối không được để trống.' })
+  @MaxLength(2000, { message: 'Lý do từ chối không được vượt quá 2000 ký tự.' })
+  rejectionReason!: string;
 }
