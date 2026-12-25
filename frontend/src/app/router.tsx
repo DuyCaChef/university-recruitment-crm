@@ -19,6 +19,7 @@ const ChangePasswordPage     = lazy(() => import("@/features/auth/pages/ChangePa
 const StudentJobsPage        = lazy(() => import("@/features/students/pages/StudentJobsPage"));
 const StudentProfilePage     = lazy(() => import("@/features/students/pages/StudentProfilePage"));
 const EmployerJobsPage       = lazy(() => import("@/features/jobs/pages/EmployerJobsPage"));
+const EmployerJobCreatePage  = lazy(() => import("@/features/jobs/pages/EmployerJobCreatePage"));
 const EmployerJobPlaceholderPage = lazy(() => import("@/features/jobs/pages/EmployerJobPlaceholderPage"));
 const EmployerPipelinePage   = lazy(() => import("@/features/pipeline/pages/EmployerPipelinePage"));
 const CareerCenterCrmPage    = lazy(() => import("@/features/crm/pages/CareerCenterCrmPage"));
@@ -90,7 +91,7 @@ export function AppRouter() {
                 <Route path="/employer/verification-status"  element={<CompanyVerificationStatusPage />} />
                 <Route path="/employer/dashboard"            element={<EmployerPipelinePage />} />
                 <Route path="/employer/jobs"                 element={<EmployerJobsPage />} />
-                <Route path="/employer/jobs/new"             element={<EmployerJobPlaceholderPage mode="create" />} />
+                <Route path="/employer/jobs/new"             element={<EmployerJobCreatePage />} />
                 <Route path="/employer/jobs/:jobId"          element={<EmployerJobPlaceholderPage mode="detail" />} />
                 <Route path="/employer/jobs/:jobId/edit"     element={<EmployerJobPlaceholderPage mode="edit" />} />
                 <Route path="/employer/pipeline"             element={<EmployerPipelinePage />} />

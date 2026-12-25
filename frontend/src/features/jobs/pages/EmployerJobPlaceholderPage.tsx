@@ -1,13 +1,6 @@
 import type { ReactElement } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import {
-  AlertCircle,
-  ArrowLeft,
-  Briefcase,
-  Eye,
-  FilePlus2,
-  Pencil,
-} from "lucide-react";
+import { AlertCircle, ArrowLeft, Briefcase, Eye, Pencil } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { useMyCompany } from "@/features/companies/hooks/useCompanyQueries";
@@ -27,18 +20,18 @@ import {
 import { useMyJobDetail } from "../hooks/useEmployerJobs";
 
 interface EmployerJobPlaceholderPageProps {
-  mode: "create" | "detail" | "edit";
+  mode: "detail" | "edit";
 }
 
 interface LocationBackState {
   from?: string;
+  notice?: string;
 }
 
 /**
- * Trang đích điều hướng cho /employer/jobs/new, /employer/jobs/:jobId và /employer/jobs/:jobId/edit.
- * Bảo đảm luồng điều hướng từ Danh sách tin hoạt động trọn vẹn (không rơi vào 404),
- * hiển thị dữ liệu tóm tắt từ GET /employer/jobs/:id và Onboarding Gate trước khi
- * triển khai đầy đủ Form tạo/sửa và thao tác vòng đời ở các task tiếp theo của Module 06.
+ * Trang đích điều hướng cho /employer/jobs/:jobId và /employer/jobs/:jobId/edit.
+ * Bảo đảm luồng điều hướng từ Danh sách tin & Tạo tin nháp hoạt động trọn vẹn,
+ * hiển thị dữ liệu thực từ GET /employer/jobs/:id (bao gồm kỹ năng, lương, hạn nộp).
  */
 export default function EmployerJobPlaceholderPage({
   mode,
@@ -50,13 +43,14 @@ export default function EmployerJobPlaceholderPage({
     state?.from && state.from.startsWith("/employer/jobs")
       ? state.from
       : "/employer/jobs";
+  const notice = state?.notice;
 
   const companyQuery = useMyCompany();
   const company = companyQuery.data;
   const isCompanyApproved = company?.verificationStatus === "APPROVED";
   const canUpdatePermission = usePermission("JOB_UPDATE");
 
-  const shouldLoadJob = (mode === "detail" || mode === "edit") && Boolean(jobId);
+  const shouldLoadJob = Boolean(jobId);
   const jobQuery = useMyJobDetail(shouldLoadJob ? jobId : undefined);
   const job = jobQuery.data;
   const todayVn = getTodayVnDateString();
@@ -69,17 +63,18 @@ export default function EmployerJobPlaceholderPage({
       })
     : null;
 
-  const ModeIcon =
-    mode === "create" ? FilePlus2 : mode === "edit" ? Pencil : Eye;
+  const ModeIcon = mode === "edit" ? Pencil : Eye;
   const heading =
-    mode === "create"
-      ? "Tạo tin tuyển dụng mới"
-      : mode === "edit"
-        ? "Chỉnh sửa tin tuyển dụng"
-        : "Chi tiết tin tuyển dụng";
+    mode === "edit" ? "Chỉnh sửa tin tuyển dụng" : "Chi tiết tin tuyển dụng";
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
+      {notice && (
+        <Alert variant="success" title="Thành công">
+          {notice}
+        </Alert>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to={backTo}
@@ -102,7 +97,7 @@ export default function EmployerJobPlaceholderPage({
         )}
       </div>
 
-      {(mode === "create" || mode === "edit") && (
+      {mode === "edit" && (
         <EmployerOnboardingGateBanner
           company={company}
           isLoading={companyQuery.isPending}
@@ -196,17 +191,38 @@ export default function EmployerJobPlaceholderPage({
                   {job.description}
                 </p>
               </div>
+
+              {job.skills.length > 0 && (
+                <div>
+                  <p className="text-caption font-semibold uppercase tracking-wider text-ink-3">
+                    Kỹ năng yêu cầu ({job.skills.length})
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {job.skills.map((skill) => (
+                      <span
+                        key={skill.id}
+                        className="inline-flex items-center gap-1.5 rounded-pill border border-brand-200 bg-brand-50 px-3 py-1 text-caption font-semibold text-brand-700"
+                      >
+                        <span>{skill.skillName}</span>
+                        {skill.requiredLevel && (
+                          <span className="rounded-pill bg-surface px-2 py-0.5 text-caption font-medium text-ink-2">
+                            {skill.requiredLevel}
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
           <div className="flex items-center gap-2.5 rounded-card border border-info-border bg-info-bg p-3.5 text-small text-info-ink">
             <Briefcase className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
-              {mode === "create"
-                ? "Khung điều hướng Tạo tin mới đã sẵn sàng cho bước triển khai Form Tạo/Chỉnh sửa tin tuyển dụng (Module 06)."
-                : mode === "edit"
-                  ? "Khung điều hướng Chỉnh sửa tin đã đồng bộ dữ liệu thực và sẽ được nâng cấp lên Form chỉnh sửa theo ma trận trạng thái ở task kế tiếp."
-                  : "Trang chi tiết đã kết nối dữ liệu thực từ API và sẽ bổ sung đầy đủ thao tác Gửi duyệt / Gửi lại / Đóng tin ở task Chi tiết tin."}
+              {mode === "edit"
+                ? "Khung điều hướng Chỉnh sửa tin đã đồng bộ dữ liệu thực và sẽ được nâng cấp lên Form chỉnh sửa theo ma trận trạng thái ở task kế tiếp."
+                : "Trang chi tiết đã kết nối dữ liệu thực từ API và sẽ bổ sung đầy đủ thao tác Gửi duyệt / Gửi lại / Đóng tin ở task Chi tiết tin."}
             </span>
           </div>
         </section>
