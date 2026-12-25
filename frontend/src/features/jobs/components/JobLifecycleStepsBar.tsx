@@ -62,7 +62,7 @@ export function JobLifecycleStepsBar({
                   className={cn(
                     "truncate text-caption leading-tight",
                     isActive &&
-                      "border-b-2 border-sand pb-0.5 font-bold text-white",
+                      "border-b-2 border-sand pb-0.5 font-bold text-sand",
                     isDone && "font-semibold text-white",
                     !isActive && !isDone && "font-medium text-white/70",
                   )}

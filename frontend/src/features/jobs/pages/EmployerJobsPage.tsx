@@ -249,7 +249,7 @@ export default function EmployerJobsPage(): ReactElement {
   const pageNumbers = buildPageNumbers(meta?.page ?? page, totalPages);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5">
+    <div className="mx-auto max-w-screen-2xl space-y-5">
       {/* Onboarding Gate Banner khi doanh nghiệp chưa APPROVED */}
       <EmployerOnboardingGateBanner
         company={company}

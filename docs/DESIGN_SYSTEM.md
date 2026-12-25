@@ -1,7 +1,7 @@
 # DESIGN_SYSTEM.md
 Quy ước thiết kế và frontend cho hệ thống Web CRM Kết nối Sinh viên – Doanh nghiệp (Cổng Việc làm AGU).
 
-- **Phiên bản:** 2.2.0 (chính thức, đồng bộ 100% với mã nguồn và kiến trúc hệ thống)
+- **Phiên bản:** 2.3.0 (chính thức, đồng bộ 100% với mã nguồn và kiến trúc hệ thống)
 - **Phạm vi:** toàn bộ giao diện React của 4 actor: Sinh viên, Doanh nghiệp, Cán bộ Career Center, Quản trị hệ thống.
 - **Nguyên tắc:** file này là nguồn duy nhất cho màu sắc, font, khoảng cách, bo góc, responsive và quy ước code. Không hard-code giá trị ngoài các token định nghĩa ở đây.
 
@@ -80,9 +80,9 @@ Nền tảng hiện hành: `html` 16px; `body` 14px với line-height 1.5; font 
 
 | Token | Mã | Dùng cho |
 | :-- | :-- | :-- |
-| `brand-50` | `#EEF5F6` | Nền nhấn nhẹ, hover của mục menu |
+| `brand-50` | `#EEF5F6` | Nền nhấn nhẹ |
 | `brand-100` | `#D5E5E9` | Nền badge thông tin, chọn trong danh sách |
-| `brand-200` | `#B2CDD5` | Viền nhấn |
+| `brand-200` | `#B2CDD5` | Viền nhấn, nền hover của mục menu lựa chọn |
 | `brand-300` | `#8FB5BF` | Icon phụ |
 | `brand-400` | `#5C8E9C` | Viền focus phụ, biểu đồ |
 | `brand-500` | `#3A7383` | Trạng thái hover của link |
@@ -366,6 +366,7 @@ Mọi component nằm trong `src/components/ui/` và chỉ dùng token của m�
 - Label luôn hiển thị phía trên ô nhập. Không dùng placeholder thay cho label.
 - Ô tìm kiếm có icon kính lúp bên trái, nút xóa bên phải khi có nội dung.
 - Select dùng component riêng (không dùng `<select>` gốc của trình duyệt) để đồng bộ màu và bo góc.
+- Với menu lựa chọn tùy biến, mục chưa chọn khi hover dùng nền `brand-200` và chữ `brand-800`; mục đang chọn giữ nền `brand-100`, chữ `brand-800` và dấu kiểm. Quy tắc này áp dụng nhất quán ở theme sáng/tối qua token, không dùng màu hard-code.
 
 ### 6.3 Badge và Chip
 - Badge trạng thái (Header, Card, Banner tổng hợp): `radius-pill`, `caption`, nền semantic nhạt, chữ đậm. Có icon nhỏ kèm chữ.
@@ -704,6 +705,7 @@ Dải thông báo đầu trang dùng component `Banner` với các biến thể 
 
 | Phiên bản | Ngày | Nội dung |
 | :-- | :-- | :-- |
+| 2.3.0 | 25/12/2026 | Chốt màu hover cho mục chưa chọn trong menu lựa chọn (`brand-200` + chữ `brand-800`), giữ trạng thái đang chọn với nền `brand-100` tại mục 3.4 và 6.2. |
 | 2.2.0 | 25/12/2026 | Bổ sung quy tắc icon tiêu đề mục: icon Lucide nét viền, không có nền bao quanh và dùng thống nhất màu chủ đạo `brand-600` tại mục 6.11. |
 | 2.1.0 | 16/12/2026 | Bổ sung quy chuẩn **Inline Status Indicator** cho cột trạng thái trong bảng và thẻ danh sách (icon ngữ nghĩa + chữ màu semantic, bỏ nền và viền bao quanh) tại mục 6.3 và 6.5. |
 | 2.0.0 | 18/11/2026 | Refactor toàn bộ frontend sang kiến trúc feature-based. Thêm `cva`, cập nhật Tailwind config với design tokens đầy đủ (tokens.css), gộp 3 layout thành AppLayout responsive 3 mốc, chốt Google SSO + JIT cho STUDENT, cập nhật mục 1/7.1/10.3/14. |

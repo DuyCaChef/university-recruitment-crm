@@ -102,7 +102,7 @@ export function EmployerJobsTable({
     <div className="hidden overflow-x-auto md:block">
       <table className="w-full min-w-[720px] border-collapse text-left text-small">
         <thead>
-          <tr className="sticky top-0 z-10 border-b border-line bg-subtle text-caption uppercase tracking-wider text-ink-3">
+          <tr className="sticky top-0 z-10 border-b border-brand-200 bg-brand-50 text-caption uppercase tracking-wider text-brand-800">
             <SortableHeader
               label="Tin tuyển dụng"
               field="title"
@@ -165,7 +165,7 @@ export function EmployerJobsTable({
                 className="group min-h-[56px] cursor-pointer transition-colors hover:bg-brand-50"
               >
                 {/* Cột 1: Tiêu đề, loại hình, kỹ năng, phản hồi từ chối */}
-                <td className="max-w-[380px] px-5 py-4 align-top">
+                <td className="max-w-[380px] px-5 py-4 align-top desktop:min-w-[320px]">
                   <div className="space-y-1.5">
                     <Link
                       to={detailPath}

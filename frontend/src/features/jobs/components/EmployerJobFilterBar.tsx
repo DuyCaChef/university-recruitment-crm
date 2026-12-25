@@ -176,7 +176,7 @@ function FilterSelectDropdown<T extends string>({
                   "flex w-full items-center justify-between gap-2 rounded-button px-3 py-2 text-left text-small transition-colors",
                   value === undefined
                     ? "bg-brand-100 font-semibold text-brand-800"
-                    : "text-ink hover:bg-brand-50 hover:text-brand-700",
+                    : "text-ink hover:bg-brand-200 hover:text-brand-800",
                 )}
               >
                 <span>Tất cả</span>
@@ -206,7 +206,7 @@ function FilterSelectDropdown<T extends string>({
                     "flex w-full items-center justify-between gap-2 rounded-button px-3 py-2 text-left text-small transition-colors",
                     selected
                       ? "bg-brand-100 font-semibold text-brand-800"
-                      : "text-ink hover:bg-brand-50 hover:text-brand-700",
+                      : "text-ink hover:bg-brand-200 hover:text-brand-800",
                   )}
                 >
                   <span className="inline-flex items-center gap-2">
@@ -279,21 +279,21 @@ export function EmployerJobFilterBar({
   return (
     <section
       aria-label="Tìm kiếm, lọc và sắp xếp tin tuyển dụng"
-      className="rounded-panel border border-line bg-surface shadow-sm"
+      className="rounded-panel border border-brand-200 bg-surface shadow-md"
     >
       {/* Thanh tiêu đề bộ lọc */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5 md:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-panel border-b border-brand-200 bg-brand-50 px-4 py-3 md:px-5">
         <div className="flex items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded-xs bg-brand-50 text-brand-600">
+          <span className="flex h-7 w-7 items-center justify-center rounded-xs border border-brand-200 bg-surface text-brand-700">
             <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
-          <span className="text-caption font-bold uppercase tracking-wider text-ink-2">
+          <span className="text-caption font-bold uppercase tracking-wider text-brand-800">
             Tìm kiếm &amp; Bộ lọc tin tuyển dụng
           </span>
         </div>
 
         {totalCount !== undefined && (
-          <span className="text-caption font-semibold tabular-nums text-ink-2">
+          <span className="inline-flex items-center rounded-pill border border-brand-200 bg-surface px-2.5 py-1 text-caption font-semibold tabular-nums text-brand-800">
             {hasActiveFilters
               ? `${totalCount} tin phù hợp`
               : `Tổng cộng ${totalCount} tin`}
