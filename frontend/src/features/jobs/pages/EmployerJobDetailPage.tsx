@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -7,9 +7,10 @@ import {
   Archive,
   ArrowLeft,
   BadgeCheck,
+  CheckCircle2,
+  Circle,
   Info,
   Lock,
-  Pencil,
   RefreshCw,
   Send,
   ShieldAlert,
@@ -30,6 +31,7 @@ import {
 import { EmployerOnboardingGateBanner } from "../components/EmployerOnboardingGateBanner";
 import { JobDossierDocument } from "../components/JobDossierContent";
 import { JobLifecycleStepsBar } from "../components/JobLifecycleStepsBar";
+import { JobModeSwitch } from "../components/JobModeSwitch";
 import { JobStatusHeroBadge } from "../components/JobStatusIndicator";
 import {
   evaluateJobLifecycleActions,
@@ -37,11 +39,13 @@ import {
   getEmployerOnboardingGateCopy,
   getTodayVnDateString,
 } from "../constants/jobDisplay";
+import { getJobReadinessChecklist } from "../constants/jobReadiness";
 import {
   useCloseEmployerJob,
   useMyJobDetail,
   useSubmitEmployerJob,
 } from "../hooks/useEmployerJobs";
+import { jobToFormValues } from "../schemas/jobForm.schema";
 
 interface DetailLocationState {
   from?: string;
@@ -86,6 +90,17 @@ export default function EmployerJobDetailPage(): ReactElement {
   const submitMutation = useSubmitEmployerJob();
   const closeMutation = useCloseEmployerJob();
   const todayVn = getTodayVnDateString();
+
+  useEffect(() => {
+    const title = jobQuery.data?.title;
+    if (!title) return;
+
+    const previousTitle = document.title;
+    document.title = `Xem tin • ${title}`;
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [jobQuery.data?.title]);
 
   if (jobQuery.isPending) {
     return (
@@ -161,6 +176,11 @@ export default function EmployerJobDetailPage(): ReactElement {
     canUpdatePermission,
     todayVn,
   });
+  const readinessChecklist = getJobReadinessChecklist(
+    jobToFormValues(job),
+    todayVn,
+  );
+  const readinessCount = readinessChecklist.filter((item) => item.ok).length;
 
   const handleConfirmSubmit = (): void => {
     setActionNotice(null);
@@ -298,9 +318,7 @@ export default function EmployerJobDetailPage(): ReactElement {
 
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-h2 text-white">
-                  Chi tiết &amp; Điều phối tin tuyển dụng
-                </h1>
+                <h1 className="truncate text-h2 text-white">{job.title}</h1>
                 <JobStatusHeroBadge status={job.status} />
                 {job.isExpired && (
                   <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-warning-border bg-warning-bg px-2.5 py-0.5 text-caption font-semibold text-warning-ink">
@@ -326,35 +344,23 @@ export default function EmployerJobDetailPage(): ReactElement {
 
           {/* Cụm nút thao tác vòng đời duy nhất */}
           <div className="flex flex-wrap items-center gap-2.5 desktop:shrink-0 desktop:justify-end">
-            {(job.status === "DRAFT" ||
-              job.status === "REJECTED" ||
-              job.status === "PUBLISHED") &&
-              (actions.edit.canEdit ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={isAnyActionPending}
-                  onClick={() =>
-                    navigate(`/employer/jobs/${job.id}/edit`, {
-                      state: { from: backTo },
-                    })
-                  }
-                  className="min-h-[40px] border-white/30 bg-white/10 text-white hover:border-white/50 hover:bg-white/20 hover:text-white"
-                >
-                  <Pencil className="h-4 w-4" aria-hidden="true" />
-                  <span>{actions.edit.actionLabel}</span>
-                </Button>
-              ) : (
-                <span
-                  title={actions.edit.lockReason ?? undefined}
-                  aria-label={`${actions.edit.actionLabel} đang khóa: ${actions.edit.lockReason ?? ""}`}
-                  className="inline-flex min-h-[40px] cursor-not-allowed items-center gap-1.5 rounded-button border border-white/20 bg-white/5 px-3.5 text-small font-medium text-white/60"
-                >
-                  <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{actions.edit.actionLabel}</span>
-                </span>
-              ))}
+            <JobModeSwitch
+              mode="view"
+              appearance="hero"
+              onView={() => undefined}
+              onEdit={() =>
+                navigate(`/employer/jobs/${job.id}/edit`, {
+                  state: { from: backTo },
+                })
+              }
+              editDisabled={!actions.edit.canEdit || isAnyActionPending}
+              editDisabledReason={
+                !actions.edit.canEdit
+                  ? actions.edit.lockReason ??
+                    "Không thể chỉnh sửa ở thời điểm này."
+                  : undefined
+              }
+            />
 
             {actions.submit.visible && (
               <Button
@@ -430,6 +436,53 @@ export default function EmployerJobDetailPage(): ReactElement {
             )}
           </div>
         </Alert>
+      )}
+
+      {job.status === "DRAFT" && (
+        <section className="flex flex-col gap-4 rounded-panel border border-line border-l-4 border-l-sage bg-surface p-5 shadow-sm md:flex-row md:items-center md:justify-between md:p-6">
+          <div className="min-w-0 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-h3 text-ink">Sẵn sàng gửi duyệt?</h2>
+              <span
+                className={`rounded-pill px-2.5 py-1 text-caption font-bold tabular-nums ${
+                  readinessCount === readinessChecklist.length
+                    ? "bg-success-bg text-success-ink"
+                    : "bg-warning-bg text-warning-ink"
+                }`}
+              >
+                {readinessCount}/{readinessChecklist.length} tiêu chí
+              </span>
+            </div>
+            <ul className="grid gap-2 text-caption text-ink-2 md:grid-cols-2 desktop:grid-cols-3">
+              {readinessChecklist.map((item) => (
+                <li key={item.id} className="inline-flex items-center gap-2">
+                  {item.ok ? (
+                    <CheckCircle2
+                      className="h-4 w-4 shrink-0 text-success-ink"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Circle
+                      className="h-4 w-4 shrink-0 text-ink-3"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{item.label}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="flex max-w-sm items-start gap-3 rounded-card border border-info-border bg-info-bg p-4 text-info-ink">
+            <Info className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <div className="space-y-1">
+              <h3 className="text-small font-bold">Quy trình tiếp theo</h3>
+              <p className="text-caption">
+                Sau khi gửi, tin sẽ chuyển sang Chờ duyệt và tạm khóa chỉnh sửa
+                trong khi Career Center AGU thẩm định.
+              </p>
+            </div>
+          </div>
+        </section>
       )}
 
       {/* Cảnh báo ngữ cảnh theo trạng thái vòng đời */}

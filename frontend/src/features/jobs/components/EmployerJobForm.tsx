@@ -41,6 +41,7 @@ import {
   getTodayVnDateString,
   WORK_MODE_LABELS,
 } from "../constants/jobDisplay";
+import { getJobReadinessChecklist } from "../constants/jobReadiness";
 import {
   addDaysToDateOnly,
   AGU_STANDARD_DESCRIPTION_TEMPLATE,
@@ -169,6 +170,7 @@ export interface EmployerJobFormProps {
   rejectionReason?: string | null;
   modeNotice?: ReactElement | null;
   footerNote?: string;
+  footerActions?: ReactElement | null;
   isSubmitting: boolean;
   disabled?: boolean;
   lockedNotice?: string | null;
@@ -194,6 +196,7 @@ export function EmployerJobForm({
   rejectionReason = null,
   modeNotice = null,
   footerNote,
+  footerActions,
   isSubmitting,
   disabled = false,
   lockedNotice = null,
@@ -229,12 +232,6 @@ export function EmployerJobForm({
   const todayVn = getTodayVnDateString();
   const minParsed = parseSalaryInput(watchedSalaryMin);
   const maxParsed = parseSalaryInput(watchedSalaryMax);
-  const hasSalaryRangeConflict =
-    minParsed.valid &&
-    maxParsed.valid &&
-    minParsed.value !== null &&
-    maxParsed.value !== null &&
-    maxParsed.value < minParsed.value;
 
   const errorEntries = collectErrorEntries(errors);
   const showSummary = isSubmitted && errorEntries.length > 0;
@@ -289,47 +286,20 @@ export function EmployerJobForm({
     watchedTitle.trim().length <= MAX_JOB_TITLE_LENGTH;
   const isTypeValid = watchedEmploymentType !== "";
   const isDescriptionValid = watchedDescription.trim().length > 0;
-  const isSalaryValid =
-    minParsed.valid && maxParsed.valid && !hasSalaryRangeConflict;
-  const isDeadlineValid =
-    watchedDeadline.trim() === "" ||
-    (!errors.deadline && watchedDeadline.trim() >= todayVn);
-
-  const checklist = [
+  const checklist = getJobReadinessChecklist(
     {
-      id: "title",
-      targetId: "job-title",
-      label: "Tiêu đề vị trí (1–200 ký tự)",
-      ok: isTitleValid,
+      title: watchedTitle,
+      description: watchedDescription,
+      employmentType: watchedEmploymentType,
+      salaryMin: watchedSalaryMin,
+      salaryMax: watchedSalaryMax,
+      deadline: watchedDeadline,
     },
-    {
-      id: "type",
-      targetId: "job-employment-type-internship",
-      label: "Loại hình tuyển dụng",
-      ok: isTypeValid,
-    },
-    {
-      id: "desc",
-      targetId: "job-description",
-      label: "Mô tả công việc chi tiết",
-      ok: isDescriptionValid,
-    },
-    {
-      id: "salary",
-      targetId: "job-salary-min",
-      label: "Mức lương hợp lệ / Thỏa thuận",
-      ok: isSalaryValid,
-    },
-    {
-      id: "deadline",
-      targetId: "job-deadline",
-      label:
-        watchedDeadline.trim() === ""
-          ? "Tuyển liên tục (không giới hạn)"
-          : `Hạn nộp ${formatDateOnlyVi(watchedDeadline.trim())}`,
-      ok: isDeadlineValid,
-    },
-  ];
+    todayVn,
+  );
+  const readinessById = new Map(checklist.map((item) => [item.id, item.ok]));
+  const isSalaryValid = readinessById.get("salary") ?? false;
+  const isDeadlineValid = readinessById.get("deadline") ?? false;
 
   const completedCount = checklist.filter((item) => item.ok).length;
   const progressPercent = Math.round((completedCount / checklist.length) * 100);
@@ -996,28 +966,30 @@ export function EmployerJobForm({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 md:flex md:shrink-0 md:items-center">
-            <Button
-              type="button"
-              variant="outline"
-              size="md"
-              disabled={isSubmitting}
-              onClick={onCancel}
-            >
-              <span>Hủy</span>
-            </Button>
+          {footerActions ?? (
+            <div className="grid grid-cols-2 gap-2.5 md:flex md:shrink-0 md:items-center">
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                disabled={isSubmitting}
+                onClick={onCancel}
+              >
+                <span>Hủy</span>
+              </Button>
 
-            <Button
-              type="submit"
-              variant="primary"
-              size="md"
-              disabled={disabled || isSubmitting}
-              isLoading={isSubmitting}
-            >
-              <Save className="h-4 w-4" aria-hidden="true" />
-              <span>{submitLabel}</span>
-            </Button>
-          </div>
+              <Button
+                type="submit"
+                variant="primary"
+                size="md"
+                disabled={disabled || isSubmitting}
+                isLoading={isSubmitting}
+              >
+                <Save className="h-4 w-4" aria-hidden="true" />
+                <span>{submitLabel}</span>
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 
