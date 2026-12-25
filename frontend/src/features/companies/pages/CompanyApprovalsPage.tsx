@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from "react";
 import {
-  ArrowDownUp,
+  ArrowDown,
+  ArrowUp,
   Building2,
   CheckCircle2,
   ChevronDown,
@@ -305,17 +306,31 @@ export default function CompanyApprovalsPage(): ReactElement {
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
-                className="h-10 shrink-0 bg-surface px-3"
+                size="md"
+                className="group h-11 shrink-0 gap-2 rounded-pill border-line-strong bg-surface px-2.5 text-ink-2 shadow-sm hover:border-brand-400 hover:bg-brand-100 hover:text-brand-800"
                 onClick={handleToggleSortOrder}
+                aria-pressed={sortOrder === "asc"}
                 title={
                   sortOrder === "asc"
-                    ? "Đang xếp tăng dần (Cũ nhất trước)"
-                    : "Đang xếp giảm dần (Mới nhất trước)"
+                    ? "Đang sắp xếp tăng dần (cũ nhất trước) — bấm để chuyển giảm dần"
+                    : "Đang sắp xếp giảm dần (mới nhất trước) — bấm để chuyển tăng dần"
+                }
+                aria-label={
+                  sortOrder === "asc"
+                    ? "Thứ tự tăng dần, cũ nhất trước; bấm để đổi sang giảm dần"
+                    : "Thứ tự giảm dần, mới nhất trước; bấm để đổi sang tăng dần"
                 }
               >
-                <ArrowDownUp className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{sortOrder === "asc" ? "Cũ nhất" : "Mới nhất"}</span>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-pill bg-brand-600 text-white shadow-sm transition-colors group-hover:bg-brand-700">
+                  {sortOrder === "asc" ? (
+                    <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </span>
+                <span className="hidden text-caption font-semibold desktop:inline">
+                  {sortOrder === "asc" ? "Tăng dần" : "Giảm dần"}
+                </span>
               </Button>
             </div>
           </div>

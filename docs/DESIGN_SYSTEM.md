@@ -1,7 +1,7 @@
 # DESIGN_SYSTEM.md
 Quy ước thiết kế và frontend cho hệ thống Web CRM Kết nối Sinh viên – Doanh nghiệp (Cổng Việc làm AGU).
 
-- **Phiên bản:** 2.3.0 (chính thức, đồng bộ 100% với mã nguồn và kiến trúc hệ thống)
+- **Phiên bản:** 2.4.0 (chính thức, đồng bộ 100% với mã nguồn và kiến trúc hệ thống)
 - **Phạm vi:** toàn bộ giao diện React của 4 actor: Sinh viên, Doanh nghiệp, Cán bộ Career Center, Quản trị hệ thống.
 - **Nguyên tắc:** file này là nguồn duy nhất cho màu sắc, font, khoảng cách, bo góc, responsive và quy ước code. Không hard-code giá trị ngoài các token định nghĩa ở đây.
 
@@ -358,6 +358,8 @@ Mọi component nằm trong `src/components/ui/` và chỉ dùng token của m�
 - Bo góc: `radius-button` (14px).
 - Trạng thái loading: giữ nguyên kích thước, thay nhãn bằng spinner nhỏ, vô hiệu hóa click.
 - Mỗi trang chỉ có một nút `primary` nổi bật. Nếu có nhiều, các nút còn lại dùng `outline` hoặc `ghost`.
+- Nút đổi chiều sắp xếp dùng dạng pill cao 44px, trạng thái nghỉ có nền `surface`, viền `line-strong` và chữ `ink-2` để đồng bộ với ô mở menu. Icon mũi tên nằm trong vòng tròn 28px nền `brand-600`, chữ trắng; hover dùng viền `brand-400`, nền `brand-100`, chữ `brand-800` và vòng icon `brand-700`.
+- Nhãn nút ghi rõ `Tăng dần` hoặc `Giảm dần`; ở màn hình hẹp có thể ẩn nhãn nếu `aria-label` vẫn thông báo chiều hiện tại và hành động khi bấm. Dùng `aria-pressed` để công bố trạng thái.
 
 ### 6.2 Input, Select, Textarea
 - Chiều cao: 44px. Bo góc: `radius-input` (12px). Viền: `line-strong`.
@@ -705,6 +707,7 @@ Dải thông báo đầu trang dùng component `Banner` với các biến thể 
 
 | Phiên bản | Ngày | Nội dung |
 | :-- | :-- | :-- |
+| 2.4.0 | 26/12/2026 | Chuẩn hóa nút đổi chiều sắp xếp dạng pill, trạng thái nghỉ/hover, icon mũi tên và trợ năng `aria-pressed` tại mục 6.1. |
 | 2.3.0 | 25/12/2026 | Chốt màu hover cho mục chưa chọn trong menu lựa chọn (`brand-200` + chữ `brand-800`), giữ trạng thái đang chọn với nền `brand-100` tại mục 3.4 và 6.2. |
 | 2.2.0 | 25/12/2026 | Bổ sung quy tắc icon tiêu đề mục: icon Lucide nét viền, không có nền bao quanh và dùng thống nhất màu chủ đạo `brand-600` tại mục 6.11. |
 | 2.1.0 | 16/12/2026 | Bổ sung quy chuẩn **Inline Status Indicator** cho cột trạng thái trong bảng và thẻ danh sách (icon ngữ nghĩa + chữ màu semantic, bỏ nền và viền bao quanh) tại mục 6.3 và 6.5. |
