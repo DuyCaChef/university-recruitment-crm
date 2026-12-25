@@ -3,12 +3,12 @@ import { Link } from "react-router-dom";
 import {
   AlertCircle,
   Archive,
-  BadgeCheck,
   Banknote,
   Briefcase,
   Building2,
   CalendarClock,
   Clock,
+  ClipboardList,
   ExternalLink,
   FileText,
   Globe,
@@ -104,12 +104,12 @@ function FormattedJobDescription({
       {blocks.map((block, index) => {
         if (block.kind === "heading") {
           return (
-            <h3
+            <h4
               key={`h-${index}-${block.text.slice(0, 20)}`}
               className="border-l-4 border-l-brand-600 pl-3 pt-1 text-body font-bold text-ink"
             >
               {block.text}
-            </h3>
+            </h4>
           );
         }
 
@@ -170,7 +170,6 @@ export interface JobDossierDocumentProps {
   company: MyCompanyProfile | undefined;
   todayVn: string;
   actions: JobLifecycleActions;
-  isCompanyApproved: boolean;
   isCompanySuspended: boolean;
   isAnyActionPending: boolean;
   onRequestCloseJob: () => void;
@@ -188,7 +187,6 @@ export function JobDossierDocument({
   company,
   todayVn,
   actions,
-  isCompanyApproved,
   isCompanySuspended,
   isAnyActionPending,
   onRequestCloseJob,
@@ -220,12 +218,29 @@ export function JobDossierDocument({
       icon: MapPin,
     },
     {
-      label: "Yêu cầu năng lực",
+      label: "Kỹ năng yêu cầu",
       value:
         job.skills.length > 0
           ? `${job.skills.length} kỹ năng`
-          : "Không giới hạn",
+          : "Chưa khai báo",
       icon: ListChecks,
+    },
+    {
+      label: "Mức lương",
+      value: formatJobSalaryRange(job.salaryMin, job.salaryMax),
+      icon: Banknote,
+    },
+    {
+      label: "Hạn nộp hồ sơ",
+      value: (
+        <JobDeadlineInfo
+          deadline={job.deadline}
+          status={job.status}
+          isExpired={job.isExpired}
+          todayVn={todayVn}
+        />
+      ),
+      icon: CalendarClock,
     },
   ] as const;
 
@@ -257,12 +272,6 @@ export function JobDossierDocument({
             <h2 className="text-h1 text-ink">{job.title}</h2>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-small">
               <span className="font-semibold text-ink">{companyName}</span>
-              {isCompanyApproved && (
-                <span className="inline-flex items-center gap-1 rounded-pill border border-success-border bg-success-bg px-2 py-0.5 text-caption font-semibold text-success-ink">
-                  <BadgeCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span>Đối tác xác thực AGU</span>
-                </span>
-              )}
               {company?.industry && (
                 <span className="text-ink-2">• {company.industry}</span>
               )}
@@ -272,48 +281,56 @@ export function JobDossierDocument({
             </div>
           </div>
         </div>
-
-        {/* Khối Mức đãi ngộ & Hạn nộp nổi bật */}
-        <div className="shrink-0 rounded-card border border-warning-border/70 bg-sand-100/55 px-4 py-3.5 desktop:min-w-[260px]">
-          <div className="flex items-center gap-1.5 text-caption font-bold uppercase tracking-wider text-clay-ink">
-            <Banknote className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Mức đãi ngộ dự kiến</span>
-          </div>
-          <p className="mt-1 text-h3 font-bold tabular-nums text-clay-ink">
-            {formatJobSalaryRange(job.salaryMin, job.salaryMax)}
-          </p>
-          <div className="mt-2 border-t border-warning-border/40 pt-2">
-            <JobDeadlineInfo
-              deadline={job.deadline}
-              status={job.status}
-              isExpired={job.isExpired}
-              todayVn={todayVn}
-            />
-          </div>
-        </div>
       </header>
 
-      {/* 2. Key Facts Bar (4 thông số cốt lõi, không lặp lại) */}
-      <dl className="grid grid-cols-2 divide-y divide-line border-b border-line bg-canvas/60 desktop:grid-cols-4 desktop:divide-x desktop:divide-y-0">
-        {keyFacts.map((fact) => {
-          const Icon = fact.icon;
-          return (
-            <div key={fact.label} className="flex items-center gap-3 px-5 py-3.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-input border border-line bg-surface text-brand-600">
-                <Icon className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <dt className="text-caption text-ink-3">{fact.label}</dt>
-                <dd className="truncate text-small font-semibold text-ink">
+      {/* 2. Thông tin chung: các trường thực có trong hồ sơ tin tuyển dụng */}
+      <section
+        aria-labelledby="dossier-overview-heading"
+        className="border-b border-line px-5 py-6 md:px-7 md:py-7"
+      >
+        <div className="flex items-start gap-3">
+          <ClipboardList
+            className="mt-0.5 h-5 w-5 shrink-0 text-brand-600"
+            aria-hidden="true"
+          />
+          <div>
+            <h3
+              id="dossier-overview-heading"
+              className="text-h3 font-bold text-ink"
+            >
+              Thông tin chung
+            </h3>
+            <p className="mt-0.5 text-small text-ink-2">
+              Các thông tin cốt lõi để rà soát nhanh nội dung tin tuyển dụng.
+            </p>
+          </div>
+        </div>
+
+        <dl className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 desktop:grid-cols-3">
+          {keyFacts.map((fact) => {
+            const Icon = fact.icon;
+            return (
+              <div
+                key={fact.label}
+                className="min-w-0 rounded-card border border-line bg-canvas/60 p-4"
+              >
+                <dt className="flex items-center gap-2 text-caption font-semibold text-ink-2">
+                  <Icon
+                    className="h-4 w-4 shrink-0 text-brand-600"
+                    aria-hidden="true"
+                  />
+                  <span>{fact.label}</span>
+                </dt>
+                <dd className="mt-1 break-words pl-6 text-small font-semibold text-ink">
                   {fact.value}
                 </dd>
               </div>
-            </div>
-          );
-        })}
-      </dl>
+            );
+          })}
+        </dl>
+      </section>
 
-      {/* 3. Thân Dossier 2 cột kiểu CV */}
+      {/* 3. Nội dung tin và hồ sơ đối chiếu */}
       <div className="grid grid-cols-1 desktop:grid-cols-12">
         {/* Cột chính (8/12): Mô tả biên tập + Ma trận kỹ năng */}
         <div className="min-w-0 space-y-8 p-5 md:p-7 desktop:col-span-8">
@@ -414,7 +431,7 @@ export function JobDossierDocument({
             </div>
 
             {company?.description?.trim() ? (
-              <p className="line-clamp-4 text-small leading-relaxed text-ink-2">
+              <p className="text-small leading-relaxed text-ink-2">
                 {company.description}
               </p>
             ) : (

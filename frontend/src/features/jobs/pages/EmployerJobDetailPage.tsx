@@ -585,7 +585,6 @@ export default function EmployerJobDetailPage(): ReactElement {
         company={company}
         todayVn={todayVn}
         actions={actions}
-        isCompanyApproved={isCompanyApproved}
         isCompanySuspended={isCompanySuspended}
         isAnyActionPending={isAnyActionPending}
         onRequestCloseJob={() => setCloseDialogOpen(true)}
