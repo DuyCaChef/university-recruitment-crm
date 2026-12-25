@@ -287,7 +287,7 @@ function EmployerJobEditContent({
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <header className="rounded-panel border border-line border-t-4 border-t-sand bg-brand-200 p-5 text-ink shadow-md md:p-6">
+      <header className="rounded-panel border border-brand-700/20 bg-[var(--c-signature-hero-from)] p-5 text-white shadow-md md:p-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -295,7 +295,7 @@ function EmployerJobEditContent({
               onClick={handleRequestCancel}
               aria-label="Quay lại chi tiết tin tuyển dụng"
               title="Quay lại chi tiết tin"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-button border border-line bg-surface text-ink-2 transition-colors hover:border-line-strong hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-button border border-white/25 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -304,10 +304,10 @@ function EmployerJobEditContent({
               <img
                 src={company.logoUrl}
                 alt={`Logo ${companyName}`}
-                className="hidden h-11 w-11 shrink-0 rounded-input border border-line bg-surface object-cover md:block"
+                className="hidden h-11 w-11 shrink-0 rounded-input border border-white/25 bg-surface object-cover md:block"
               />
             ) : (
-              <div className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-input border border-line bg-sand-100 text-small font-bold text-sand-ink md:flex">
+              <div className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-input border border-white/25 bg-white/15 text-small font-bold text-sand md:flex">
                 {getCompanyInitials(companyName)}
               </div>
             )}
@@ -326,10 +326,10 @@ function EmployerJobEditContent({
                   </span>
                 )}
               </div>
-              <h1 className="mt-1 truncate text-h2 text-ink">
+              <h1 className="mt-1 truncate text-h2 text-white">
                 {job.title}
               </h1>
-              <p className="mt-0.5 truncate text-small text-ink-2">
+              <p className="mt-0.5 truncate text-small text-white/80">
                 {companyName}
               </p>
             </div>
@@ -338,11 +338,11 @@ function EmployerJobEditContent({
           <div className="flex flex-col items-start gap-2 md:items-end">
             <JobModeSwitch
               mode="edit"
-              appearance="surface"
+              appearance="hero"
               onView={handleRequestView}
               onEdit={() => undefined}
             />
-            <p className="text-caption font-medium text-ink-2">
+            <p className="text-caption font-medium text-white/80">
               {job.status === "DRAFT"
                 ? "Bản nháp • Bước 1/4"
                 : job.status === "REJECTED"
