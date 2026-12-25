@@ -286,6 +286,111 @@ export function evaluateJobEditAccess(
   };
 }
 
+export interface JobActionState {
+  visible: boolean;
+  allowed: boolean;
+  label: string;
+  isResubmit?: boolean;
+  reason: string | null;
+}
+
+export interface JobLifecycleActions {
+  edit: JobEditAccess;
+  submit: JobActionState;
+  close: JobActionState;
+  /** Cờ nhắc gia hạn/bỏ hạn nộp cho DRAFT hoặc REJECTED trước khi gửi duyệt */
+  needsDeadlineRenewal: boolean;
+}
+
+/**
+ * Đánh giá quyền thao tác vòng đời trên tin tuyển dụng (Module 06):
+ * - Tạo/Sửa/Gửi duyệt (submit): bắt buộc doanh nghiệp APPROVED và có quyền JOB_UPDATE.
+ * - Đóng tin thủ công (close): CHỈ cần quyền JOB_UPDATE và status === PUBLISHED;
+ *   CỐ Ý KHÔNG khóa theo isCompanyApproved để doanh nghiệp SUSPENDED vẫn tự đóng tin được
+ *   (đồng bộ với Backend JobService.closeJobByEmployer).
+ * - Không bao giờ có hành động mở lại tin CLOSED trong P0 (BR-JOB-15).
+ */
+export function evaluateJobLifecycleActions(
+  job: Pick<EmployerJobItem, "status" | "isExpired" | "deadline">,
+  options: {
+    isCompanyApproved: boolean;
+    isCompanyLoading?: boolean;
+    canUpdatePermission: boolean;
+    todayVn?: string;
+  },
+): JobLifecycleActions {
+  const todayVn = options.todayVn ?? getTodayVnDateString();
+  const edit = evaluateJobEditAccess(job, {
+    isCompanyApproved: options.isCompanyApproved,
+    isCompanyLoading: options.isCompanyLoading,
+    canUpdatePermission: options.canUpdatePermission,
+  });
+
+  const isSubmittableStatus =
+    job.status === "DRAFT" || job.status === "REJECTED";
+  const isResubmit = job.status === "REJECTED";
+  const needsDeadlineRenewal =
+    isSubmittableStatus && isDeadlinePastInVn(job.deadline, todayVn);
+
+  let submit: JobActionState = {
+    visible: isSubmittableStatus,
+    allowed: false,
+    label: isResubmit ? "Gửi duyệt lại" : "Gửi duyệt",
+    isResubmit,
+    reason: null,
+  };
+
+  if (isSubmittableStatus) {
+    if (options.isCompanyLoading) {
+      submit = {
+        ...submit,
+        reason: "Đang kiểm tra trạng thái xác thực doanh nghiệp...",
+      };
+    } else if (!options.canUpdatePermission) {
+      submit = {
+        ...submit,
+        reason: "Tài khoản không có quyền gửi duyệt tin tuyển dụng (JOB_UPDATE).",
+      };
+    } else if (!options.isCompanyApproved) {
+      submit = {
+        ...submit,
+        reason:
+          "Chỉ doanh nghiệp đã được xác thực (APPROVED) mới có thể gửi duyệt tin tuyển dụng.",
+      };
+    } else if (needsDeadlineRenewal) {
+      submit = {
+        ...submit,
+        reason:
+          "Hạn nộp hồ sơ đã qua so với hôm nay (giờ Việt Nam UTC+7). Vui lòng chỉnh sửa để gia hạn hoặc chuyển sang Tuyển liên tục trước khi gửi duyệt.",
+      };
+    } else {
+      submit = { ...submit, allowed: true, reason: null };
+    }
+  }
+
+  const isClosableStatus = job.status === "PUBLISHED";
+  let close: JobActionState = {
+    visible: isClosableStatus,
+    allowed: false,
+    label: "Đóng tin tuyển dụng",
+    reason: null,
+  };
+
+  if (isClosableStatus) {
+    if (!options.canUpdatePermission) {
+      close = {
+        ...close,
+        reason: "Tài khoản không có quyền đóng tin tuyển dụng (JOB_UPDATE).",
+      };
+    } else {
+      // Cố ý cho phép đóng tin ngay cả khi công ty đang SUSPENDED hoặc tin vừa quá hạn chờ auto-close
+      close = { ...close, allowed: true, reason: null };
+    }
+  }
+
+  return { edit, submit, close, needsDeadlineRenewal };
+}
+
 export interface OnboardingGateCopy {
   tone: "warning" | "danger";
   badgeLabel: string;
@@ -356,9 +461,9 @@ export function getEmployerOnboardingGateCopy(
         badgeLabel: "Tạm ngưng tuyển dụng",
         title: "Tài khoản doanh nghiệp đang tạm ngưng hoạt động tuyển dụng",
         description:
-          "Bạn vẫn có thể tra cứu lại các tin tuyển dụng đã tạo trước đây, nhưng thao tác tạo mới, chỉnh sửa và gửi duyệt tin mới hiện bị khóa. Vui lòng liên hệ Career Center AGU để được hỗ trợ.",
+          "Bạn vẫn có thể tra cứu lại các tin tuyển dụng cũ và chủ động đóng các tin đang tuyển (PUBLISHED), nhưng thao tác tạo mới, chỉnh sửa và gửi duyệt tin hiện bị khóa. Vui lòng liên hệ Career Center AGU để được hỗ trợ.",
         lockHint:
-          "Tài khoản doanh nghiệp đang tạm ngưng (SUSPENDED). Không thể tạo hoặc chỉnh sửa tin tuyển dụng.",
+          "Tài khoản doanh nghiệp đang tạm ngưng (SUSPENDED). Không thể tạo, chỉnh sửa hoặc gửi duyệt tin tuyển dụng.",
         primaryCtaLabel: "Xem chi tiết trạng thái",
         primaryCtaTo: "/employer/verification-status",
         secondaryCtaLabel: "Xem hồ sơ công ty",

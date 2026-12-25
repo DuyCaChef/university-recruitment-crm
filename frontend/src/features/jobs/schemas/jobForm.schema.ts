@@ -5,7 +5,9 @@ import {
 } from "../constants/jobDisplay";
 import type {
   CreateEmployerJobPayload,
+  EmployerJobItem,
   EmploymentType,
+  UpdateEmployerJobPayload,
   WorkMode,
 } from "../types";
 
@@ -439,4 +441,158 @@ export function buildCreateJobPayload(
     deadline: trimmedDeadline || null,
     skills,
   };
+}
+
+/**
+ * Schema tối giản khi tin đang ở trạng thái PUBLISHED (chỉ cho phép sửa trực tiếp description).
+ */
+export function createPublishedDescriptionOnlySchema() {
+  return z.object({
+    title: z.string(),
+    description: z
+      .string()
+      .trim()
+      .min(1, "Vui lòng nhập mô tả chi tiết công việc."),
+    location: z.string(),
+    employmentType: z.enum([
+      "",
+      "FULL_TIME",
+      "PART_TIME",
+      "INTERNSHIP",
+      "CONTRACT",
+    ]),
+    workMode: z.enum(["", "ONSITE", "REMOTE", "HYBRID"]),
+    salaryMin: z.string(),
+    salaryMax: z.string(),
+    deadline: z.string(),
+    skills: z.array(jobSkillFieldSchema),
+  });
+}
+
+/**
+ * Đưa dữ liệu tin tuyển dụng từ API về dạng giá trị hiển thị trên form chỉnh sửa.
+ */
+export function jobToFormValues(job: EmployerJobItem): EmployerJobFormValues {
+  const cleanDeadline = job.deadline
+    ? job.deadline.includes("T")
+      ? job.deadline.split("T")[0]
+      : job.deadline
+    : "";
+
+  return {
+    title: job.title ?? "",
+    description: job.description ?? "",
+    location: job.location ?? "",
+    employmentType: job.employmentType,
+    workMode: job.workMode ?? "",
+    salaryMin: job.salaryMin !== null ? String(job.salaryMin) : "",
+    salaryMax: job.salaryMax !== null ? String(job.salaryMax) : "",
+    deadline: cleanDeadline,
+    skills: job.skills.map((skill) => ({
+      skillName: skill.skillName,
+      requiredLevel: skill.requiredLevel ?? "",
+    })),
+  };
+}
+
+function areSkillArraysEqual(
+  current: EmployerJobItem["skills"],
+  incoming: Array<{ skillName: string; requiredLevel: string | null }>,
+): boolean {
+  if (current.length !== incoming.length) return false;
+  const sortFn = (
+    a: { skillName: string; requiredLevel: string | null },
+    b: { skillName: string; requiredLevel: string | null },
+  ) => a.skillName.toLowerCase().localeCompare(b.skillName.toLowerCase());
+
+  const sortedCurrent = [...current]
+    .map((s) => ({
+      skillName: s.skillName.trim(),
+      requiredLevel: s.requiredLevel?.trim() || null,
+    }))
+    .sort(sortFn);
+  const sortedIncoming = [...incoming].sort(sortFn);
+
+  return sortedCurrent.every(
+    (item, idx) =>
+      item.skillName === sortedIncoming[idx].skillName &&
+      item.requiredLevel === sortedIncoming[idx].requiredLevel,
+  );
+}
+
+/**
+ * Tính diff tối thiểu gửi lên PATCH /employer/jobs/:id.
+ * - Với chế độ `description_only` (PUBLISHED): CHỈ gửi duy nhất `{ description }`.
+ * - Với chế độ `full` (DRAFT / REJECTED): chỉ gửi các trường thực sự thay đổi.
+ * - Trả về `null` nếu không có thay đổi nào (tránh gửi body rỗng bị Backend trả 400).
+ */
+export function buildUpdateJobPayload(
+  original: EmployerJobItem,
+  values: EmployerJobFormValues,
+  mode: "full" | "description_only",
+): UpdateEmployerJobPayload | null {
+  const nextDescription = values.description.trim();
+
+  if (mode === "description_only") {
+    if (nextDescription === original.description.trim()) {
+      return null;
+    }
+    return { description: nextDescription };
+  }
+
+  const payload: UpdateEmployerJobPayload = {};
+  const nextTitle = values.title.trim();
+  const nextLocation = values.location.trim() || null;
+  const nextWorkMode = values.workMode === "" ? null : values.workMode;
+  const minParsed = parseSalaryInput(values.salaryMin);
+  const maxParsed = parseSalaryInput(values.salaryMax);
+  const nextSalaryMin = minParsed.valid ? minParsed.value : null;
+  const nextSalaryMax = maxParsed.valid ? maxParsed.value : null;
+  const nextDeadline = values.deadline.trim() || null;
+  const origDeadline = original.deadline
+    ? original.deadline.includes("T")
+      ? original.deadline.split("T")[0]
+      : original.deadline
+    : null;
+
+  if (nextTitle !== original.title.trim()) {
+    payload.title = nextTitle;
+  }
+  if (nextDescription !== original.description.trim()) {
+    payload.description = nextDescription;
+  }
+  if (nextLocation !== (original.location?.trim() || null)) {
+    payload.location = nextLocation;
+  }
+  if (
+    values.employmentType !== "" &&
+    values.employmentType !== original.employmentType
+  ) {
+    payload.employmentType = values.employmentType;
+  }
+  if (nextWorkMode !== (original.workMode ?? null)) {
+    payload.workMode = nextWorkMode;
+  }
+  if (nextSalaryMin !== original.salaryMin) {
+    payload.salaryMin = nextSalaryMin;
+  }
+  if (nextSalaryMax !== original.salaryMax) {
+    payload.salaryMax = nextSalaryMax;
+  }
+  if (nextDeadline !== origDeadline) {
+    payload.deadline = nextDeadline;
+  }
+
+  const normalizedSkills = values.skills
+    .map((item) => ({
+      skillName: item.skillName.trim(),
+      requiredLevel: item.requiredLevel.trim() || null,
+    }))
+    .filter((item) => item.skillName.length > 0);
+
+  if (!areSkillArraysEqual(original.skills, normalizedSkills)) {
+    payload.skills = normalizedSkills;
+  }
+
+  return Object.keys(payload).length > 0 ? payload : null;
 }

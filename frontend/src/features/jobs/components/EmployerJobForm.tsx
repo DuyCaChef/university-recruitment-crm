@@ -19,8 +19,10 @@ import {
   GraduationCap,
   Info,
   Laptop,
+  Lock,
   MapPin,
   Save,
+  ShieldAlert,
   Wand2,
   X,
 } from "lucide-react";
@@ -50,6 +52,7 @@ import {
   parseSalaryInput,
   type EmployerJobFormValues,
 } from "../schemas/jobForm.schema";
+import type { JobStatus } from "../types";
 import {
   EmploymentTypeSelector,
   WorkModeSelector,
@@ -161,6 +164,11 @@ export interface EmployerJobFormProps {
   company?: MyCompanyProfile;
   formId?: string;
   submitLabel?: string;
+  currentStatus?: JobStatus;
+  descriptionOnly?: boolean;
+  rejectionReason?: string | null;
+  modeNotice?: ReactElement | null;
+  footerNote?: string;
   isSubmitting: boolean;
   disabled?: boolean;
   lockedNotice?: string | null;
@@ -171,8 +179,8 @@ export interface EmployerJobFormProps {
 }
 
 /**
- * Biểu mẫu Tạo tin tuyển dụng nháp theo định vị Academic Recruitment CRM (AGU):
- * - Thanh điều hướng nhảy nhanh giữa các nhóm nội dung.
+ * Biểu mẫu Tạo/Chỉnh sửa tin tuyển dụng theo định vị Academic Recruitment CRM (AGU):
+ * - Hỗ trợ đầy đủ tạo mới (DRAFT), sửa toàn bộ (DRAFT / REJECTED) và chỉ sửa mô tả (PUBLISHED).
  * - Presets thông minh cho Mô tả chuẩn AGU, Địa điểm khu vực, Lương VNĐ và Hạn nộp UTC+7.
  * - Cột phải gọn trong 1 màn hình: Live Student Card Preview + Tiến độ hoàn thiện click-to-focus.
  */
@@ -181,6 +189,11 @@ export function EmployerJobForm({
   company,
   formId = "employer-job-create-form",
   submitLabel = "Lưu bản nháp",
+  currentStatus = "DRAFT",
+  descriptionOnly = false,
+  rejectionReason = null,
+  modeNotice = null,
+  footerNote,
   isSubmitting,
   disabled = false,
   lockedNotice = null,
@@ -349,6 +362,7 @@ export function EmployerJobForm({
   ];
 
   const isFieldsetDisabled = disabled || isSubmitting;
+  const isOtherFieldsLocked = isFieldsetDisabled || descriptionOnly;
 
   const previewSalary = isSalaryValid
     ? formatJobSalaryRange(minParsed.value, maxParsed.value)
@@ -397,6 +411,25 @@ export function EmployerJobForm({
         {lockedNotice && (
           <Alert variant="warning" title="Biểu mẫu tạm khóa">
             {lockedNotice}
+          </Alert>
+        )}
+
+        {modeNotice}
+
+        {rejectionReason && (
+          <Alert
+            variant="danger"
+            title="Lý do từ chối từ Career Center AGU (cần khắc phục trước khi gửi lại)"
+          >
+            <div className="flex items-start gap-2">
+              <ShieldAlert
+                className="mt-0.5 h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
+              <p className="whitespace-pre-line font-medium">
+                {rejectionReason}
+              </p>
+            </div>
           </Alert>
         )}
 
@@ -489,9 +522,13 @@ export function EmployerJobForm({
                 placeholder="VD: Thực tập sinh Backend NestJS / Chuyên viên Kinh doanh"
                 maxLength={MAX_JOB_TITLE_LENGTH}
                 required
-                disabled={isFieldsetDisabled}
+                disabled={isOtherFieldsLocked}
                 error={errors.title?.message}
-                helperText="Ngắn gọn, nêu rõ vị trí và cấp bậc hoặc lĩnh vực chính."
+                helperText={
+                  descriptionOnly
+                    ? "Đã khóa chỉnh sửa khi tin đang công khai (Đang tuyển)."
+                    : "Ngắn gọn, nêu rõ vị trí và cấp bậc hoặc lĩnh vực chính."
+                }
                 {...register("title")}
               />
               <div className="flex justify-end">
@@ -508,7 +545,7 @@ export function EmployerJobForm({
                 <EmploymentTypeSelector
                   id="job-employment-type"
                   value={field.value}
-                  disabled={isFieldsetDisabled}
+                  disabled={isOtherFieldsLocked}
                   error={errors.employmentType?.message}
                   onChange={(next) => field.onChange(next)}
                   onBlur={field.onBlur}
@@ -591,12 +628,18 @@ export function EmployerJobForm({
                   </p>
                 </div>
               </div>
-              <span className="rounded-pill border border-info-border/60 bg-surface px-2.5 py-0.5 text-caption font-semibold text-mist-ink">
-                02 • Môi trường
+              <span className="inline-flex items-center gap-1 rounded-pill border border-info-border/60 bg-surface px-2.5 py-0.5 text-caption font-semibold text-mist-ink">
+                {descriptionOnly && (
+                  <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                )}
+                <span>{descriptionOnly ? "Đã khóa khi đang tuyển" : "02 • Môi trường"}</span>
               </span>
             </div>
 
-            <div className="space-y-4 p-5 md:p-6">
+            <fieldset
+              disabled={isOtherFieldsLocked}
+              className="space-y-4 p-5 disabled:opacity-75 md:p-6"
+            >
 
             <Controller
               control={control}
@@ -661,7 +704,7 @@ export function EmployerJobForm({
                 </span>
               </div>
             </div>
-            </div>
+            </fieldset>
           </section>
 
           {/* Nhóm 3: Mức lương & Hạn nộp hồ sơ — Điểm nhấn Sand / Clay */}
@@ -689,12 +732,22 @@ export function EmployerJobForm({
                   </p>
                 </div>
               </div>
-              <span className="rounded-pill border border-warning-border/70 bg-surface px-2.5 py-0.5 text-caption font-semibold text-clay-ink">
-                03 • Quyền lợi &amp; Thời hạn
+              <span className="inline-flex items-center gap-1 rounded-pill border border-warning-border/70 bg-surface px-2.5 py-0.5 text-caption font-semibold text-clay-ink">
+                {descriptionOnly && (
+                  <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  {descriptionOnly
+                    ? "Đã khóa khi đang tuyển"
+                    : "03 • Quyền lợi & Thời hạn"}
+                </span>
               </span>
             </div>
 
-            <div className="space-y-5 p-5 md:p-6">
+            <fieldset
+              disabled={isOtherFieldsLocked}
+              className="space-y-5 p-5 disabled:opacity-75 md:p-6"
+            >
 
             {/* Chọn nhanh khung lương sinh viên / fresher */}
             <div className="flex flex-wrap items-center gap-1.5">
@@ -876,7 +929,7 @@ export function EmployerJobForm({
                 />
               </div>
             </div>
-            </div>
+            </fieldset>
           </section>
 
           {/* Nhóm 4: Kỹ năng yêu cầu — Điểm nhấn Mauve + Icon Award */}
@@ -907,16 +960,19 @@ export function EmployerJobForm({
                   </p>
                 </div>
               </div>
-              <span className="rounded-pill border border-line bg-surface px-2.5 py-0.5 text-caption font-semibold text-mauve-ink">
-                04 • Năng lực
+              <span className="inline-flex items-center gap-1 rounded-pill border border-line bg-surface px-2.5 py-0.5 text-caption font-semibold text-mauve-ink">
+                {descriptionOnly && (
+                  <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                )}
+                <span>{descriptionOnly ? "Đã khóa khi đang tuyển" : "04 • Năng lực"}</span>
               </span>
             </div>
 
-            <div className="p-5 md:p-6">
+            <div className={cn("p-5 md:p-6", descriptionOnly && "opacity-75")}>
               <JobSkillsEditor
                 control={control}
                 errors={errors}
-                disabled={isFieldsetDisabled}
+                disabled={isOtherFieldsLocked}
               />
             </div>
           </section>
@@ -930,9 +986,13 @@ export function EmployerJobForm({
               aria-hidden="true"
             />
             <span>
-              Tin mới được lưu ở trạng thái{" "}
-              <strong className="font-semibold text-ink">Bản nháp</strong> — chỉ
-              hiện với sinh viên sau khi Career Center AGU phê duyệt.
+              {footerNote ?? (
+                <>
+                  Tin mới được lưu ở trạng thái{" "}
+                  <strong className="font-semibold text-ink">Bản nháp</strong>{" "}
+                  — chỉ hiện với sinh viên sau khi Career Center AGU phê duyệt.
+                </>
+              )}
             </span>
           </div>
 
@@ -973,7 +1033,7 @@ export function EmployerJobForm({
               <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Góc nhìn sinh viên AGU</span>
             </span>
-            <JobStatusHeroBadge status="DRAFT" />
+            <JobStatusHeroBadge status={currentStatus} />
           </div>
 
           <div className="p-4">
