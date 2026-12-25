@@ -1,0 +1,109 @@
+/**
+ * Kiểu dữ liệu quản lý tin tuyển dụng của Doanh nghiệp (Module 06 — Job Management).
+ * Đồng bộ 100% với EmployerJobController, QueryEmployerJobsDto và JobService.mapJobResponse.
+ */
+
+export type JobStatus =
+  | "DRAFT"
+  | "PENDING_APPROVAL"
+  | "PUBLISHED"
+  | "REJECTED"
+  | "CLOSED";
+
+export type EmploymentType =
+  | "FULL_TIME"
+  | "PART_TIME"
+  | "INTERNSHIP"
+  | "CONTRACT";
+
+export type WorkMode = "ONSITE" | "REMOTE" | "HYBRID";
+
+export type EmployerJobSortBy =
+  | "createdAt"
+  | "updatedAt"
+  | "deadline"
+  | "title";
+
+export type SortOrder = "asc" | "desc";
+
+export interface JobSkillItem {
+  id: string;
+  skillName: string;
+  requiredLevel: string | null;
+}
+
+export interface JobSkillPayloadItem {
+  skillName: string;
+  requiredLevel?: string | null;
+}
+
+export interface EmployerJobItem {
+  id: string;
+  companyId: string;
+  createdBy: string;
+  title: string;
+  description: string;
+  location: string | null;
+  employmentType: EmploymentType;
+  workMode: WorkMode | null;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  /** Chuỗi ngày định dạng YYYY-MM-DD (múi giờ Việt Nam UTC+7) hoặc null */
+  deadline: string | null;
+  status: JobStatus;
+  /** Cờ dẫn xuất động từ Backend: chỉ true khi status === "PUBLISHED" && deadline < todayVn */
+  isExpired: boolean;
+  rejectionReason: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  skills: JobSkillItem[];
+}
+
+export interface PaginationMeta {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface EmployerJobListResponse {
+  items: EmployerJobItem[];
+  meta: PaginationMeta;
+}
+
+export interface QueryEmployerJobsParams {
+  page?: number;
+  limit?: number;
+  status?: JobStatus;
+  employmentType?: EmploymentType;
+  workMode?: WorkMode;
+  search?: string;
+  sortBy?: EmployerJobSortBy;
+  sortOrder?: SortOrder;
+}
+
+export interface CreateEmployerJobPayload {
+  title: string;
+  description: string;
+  location?: string | null;
+  employmentType: EmploymentType;
+  workMode?: WorkMode | null;
+  salaryMin?: number | null;
+  salaryMax?: number | null;
+  deadline?: string | null;
+  skills?: JobSkillPayloadItem[];
+}
+
+export interface UpdateEmployerJobPayload {
+  title?: string;
+  description?: string;
+  location?: string | null;
+  employmentType?: EmploymentType;
+  workMode?: WorkMode | null;
+  salaryMin?: number | null;
+  salaryMax?: number | null;
+  deadline?: string | null;
+  skills?: JobSkillPayloadItem[];
+}

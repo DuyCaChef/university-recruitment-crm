@@ -59,6 +59,49 @@ export function resolveHeaderPageMeta(
     };
   }
 
+  if (pathname === "/employer/jobs/new") {
+    return {
+      title: "Tạo tin tuyển dụng mới",
+      breadcrumbs: [
+        { label: "Tin tuyển dụng", to: "/employer/jobs" },
+        { label: "Tạo tin mới" },
+      ],
+      backTo: "/employer/jobs",
+    };
+  }
+
+  if (matchPath("/employer/jobs/:jobId/edit", pathname)) {
+    return {
+      title: "Chỉnh sửa tin tuyển dụng",
+      breadcrumbs: [
+        { label: "Tin tuyển dụng", to: "/employer/jobs" },
+        { label: "Chỉnh sửa tin" },
+      ],
+      backTo: "/employer/jobs",
+    };
+  }
+
+  if (matchPath("/employer/jobs/:jobId", pathname)) {
+    return {
+      title: "Chi tiết tin tuyển dụng",
+      breadcrumbs: [
+        { label: "Tin tuyển dụng", to: "/employer/jobs" },
+        { label: "Chi tiết tin" },
+      ],
+      backTo: "/employer/jobs",
+    };
+  }
+
+  if (pathname === "/employer/jobs") {
+    return {
+      title: "Tin tuyển dụng",
+      breadcrumbs: [
+        { label: "Tuyển dụng" },
+        { label: "Danh sách tin" },
+      ],
+    };
+  }
+
   if (pathname.startsWith("/career-center/approvals/companies")) {
     return {
       title: "Thẩm định Doanh nghiệp",

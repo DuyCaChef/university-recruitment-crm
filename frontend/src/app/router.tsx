@@ -18,6 +18,8 @@ const ForbiddenPage          = lazy(() => import("@/features/auth/pages/Forbidde
 const ChangePasswordPage     = lazy(() => import("@/features/auth/pages/ChangePasswordPage"));
 const StudentJobsPage        = lazy(() => import("@/features/students/pages/StudentJobsPage"));
 const StudentProfilePage     = lazy(() => import("@/features/students/pages/StudentProfilePage"));
+const EmployerJobsPage       = lazy(() => import("@/features/jobs/pages/EmployerJobsPage"));
+const EmployerJobPlaceholderPage = lazy(() => import("@/features/jobs/pages/EmployerJobPlaceholderPage"));
 const EmployerPipelinePage   = lazy(() => import("@/features/pipeline/pages/EmployerPipelinePage"));
 const CareerCenterCrmPage    = lazy(() => import("@/features/crm/pages/CareerCenterCrmPage"));
 const CrmCompaniesPage       = lazy(() => import("@/features/crm/pages/CrmCompaniesPage"));
@@ -87,7 +89,10 @@ export function AppRouter() {
                 <Route path="/employer"                      element={<Navigate to="/employer/jobs" replace />} />
                 <Route path="/employer/verification-status"  element={<CompanyVerificationStatusPage />} />
                 <Route path="/employer/dashboard"            element={<EmployerPipelinePage />} />
-                <Route path="/employer/jobs"                 element={<EmployerPipelinePage />} />
+                <Route path="/employer/jobs"                 element={<EmployerJobsPage />} />
+                <Route path="/employer/jobs/new"             element={<EmployerJobPlaceholderPage mode="create" />} />
+                <Route path="/employer/jobs/:jobId"          element={<EmployerJobPlaceholderPage mode="detail" />} />
+                <Route path="/employer/jobs/:jobId/edit"     element={<EmployerJobPlaceholderPage mode="edit" />} />
                 <Route path="/employer/pipeline"             element={<EmployerPipelinePage />} />
                 <Route path="/employer/candidates"             element={<CareerProfilesPage />} />
                 <Route path="/employer/candidates/:studentId"  element={<CareerProfileDetailPage />} />

@@ -94,6 +94,8 @@ export function AppLayout({
   const isVerificationPage =
     location.pathname === "/pending-approval" ||
     location.pathname === "/employer/verification-status";
+  const hasPageOwnedOnboardingGate =
+    location.pathname.startsWith("/employer/jobs");
 
   const displayVerificationState = employerCompany?.displayVerificationState ?? null;
   const verificationStatus = employerCompany?.verificationStatus ?? null;
@@ -102,6 +104,7 @@ export function AppLayout({
   const renderEmployerVerificationBanner = (): ReactElement | null => {
     if (
       role !== "EMPLOYER" ||
+      hasPageOwnedOnboardingGate ||
       !employerCompany ||
       verificationStatus === null ||
       verificationStatus === "APPROVED"
