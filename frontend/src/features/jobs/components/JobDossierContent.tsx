@@ -234,8 +234,6 @@ export function JobDossierDocument({
       aria-label="Hồ sơ tin tuyển dụng chi tiết"
       className="overflow-hidden rounded-panel border border-line bg-surface shadow-md"
     >
-      {/* Dải màu thương hiệu đỉnh tờ hồ sơ */}
-      <div className="agu-signature-hero h-2 w-full" aria-hidden="true" />
 
       {/* 1. Corporate Letterhead Header */}
       <header className="flex flex-col gap-5 border-b border-line p-5 md:p-7 desktop:flex-row desktop:items-center desktop:justify-between">
