@@ -528,22 +528,24 @@ Hiển thị tức thời trên trang chủ làm việc của từng nhóm ngư�
 * Bảng `activity_logs` tự động ghi nhận các biến động dữ liệu quan trọng phục vụ tra cứu kiểm toán:
   * Đăng nhập/Đăng xuất, Đổi mật khẩu, Khóa/Mở khóa tài khoản, Gán Role/Permission, Chuyển giao quyền sở hữu tài khoản doanh nghiệp (`TRANSFER_COMPANY_OWNERSHIP`).
   * Thẩm định & Hồ sơ doanh nghiệp: Duyệt, Từ chối, Nộp lại hồ sơ xét duyệt, Cập nhật hồ sơ (kèm cờ hậu kiểm `requiresPostApprovalReview: true` / `alertType: APPROVED_COMPANY_NAME_CHANGED` khi doanh nghiệp `APPROVED` đổi tên) và Quản lý danh bạ liên hệ.
+  * Hồ sơ Sinh viên & Khám phá (Module 02 & 03): Bật/tắt công khai hồ sơ (`STUDENT_CAREER_PROFILE_VISIBILITY_CHANGED`), cập nhật tên hiển thị (`STUDENT_DISPLAY_NAME_UPDATED`), cập nhật/xóa ảnh đại diện (`STUDENT_AVATAR_UPDATED`, `STUDENT_AVATAR_DELETED`), xóa CV (`STUDENT_CV_DELETED`), và xem chi tiết hồ sơ công khai (`VIEW_PUBLIC_STUDENT_PROFILE` — `resourceType: 'STUDENT'`, `newValues: { viewerRole, companyId, endpoint }`, chỉ ghi ở API chi tiết `:studentId` khi tìm thấy hồ sơ công khai, xử lý fail-open kèm `logger.warn`, không lưu PII).
   * Vòng đời việc làm: Duyệt tin, Từ chối tin, Công bố, Đóng tin.
   * Diễn biến ứng tuyển: Nộp đơn, Rút đơn, Chuyển trạng thái tuyển dụng, Lên lịch phỏng vấn.
   * Nghiệp vụ CRM: Cập nhật trạng thái quan hệ hợp tác, Thay đổi cán bộ phụ trách nhiệm vụ Follow-up.
 * **Cấu trúc bản ghi:** Tác nhân (`actor_user_id`), Hành động (`action`), Đối tượng tác động (`resource_type`, `resource_id`), Dữ liệu biến đổi (`old_values`, `new_values` dạng JSONB), Địa chỉ IP và Thời điểm (`created_at`).
-* **Quy tắc an toàn bảo mật (Data Scrubbing & Masking):**
-  * Tuyệt đối nghiêm cấm ghi nhận mật khẩu, mật khẩu băm, chuỗi token phiên vào bảng kiểm toán.
-  * Che mờ thông tin cá nhân (PII Masking) như SĐT, CCCD khi hiển thị nhật ký qua giao diện người dùng.
+* **Quy tắc an toàn bảo mật (Phân biệt Data Scrubbing & Data Masking):**
+  * **Data Scrubbing trước khi ghi `activity_logs`:** `AuditLogService` tự động thay thế giá trị của mọi key chứa `password`, `token`, `secret`, `hash`, `authorization` bằng `[REDACTED]`, đồng thời không ghi PII sinh viên vào `VIEW_PUBLIC_STUDENT_PROFILE`.
+  * **Data Masking ở response API công khai (`maskPiiInFreeText`):** Che mờ email, SĐT Việt Nam (`VN_PHONE_REGEX`) và chuỗi nghi CCCD 12 số khi trả về văn bản tự do trong Module 03 (giữ nguyên `projectUrl`), tách biệt với cơ chế Scrubbing của tầng Audit Log.
 
 ---
 
 ## 28. QUYỀN RIÊNG TƯ VÀ BẢO VỆ DỮ LIỆU SINH VIÊN
 
-* **Phân định rõ ràng hai lớp dữ liệu:**
-  1. **Hồ sơ nghề nghiệp công khai (Public Career Profile):** Họ và tên sinh viên, chuyên ngành đào tạo, kỹ năng, kinh nghiệm thực tế, dự án tiêu biểu. Doanh nghiệp và Career Center có thể tìm kiếm khi sinh viên bật chế độ hiển thị công khai.
-  2. **Dữ liệu riêng tư của sinh viên (Private Student Data):** Số điện thoại cá nhân, email cá nhân, bảng điểm chi tiết, danh mục CV cá nhân.
-* **Nguyên tắc bộc lộ dữ liệu:** Doanh nghiệp chỉ được quyền xem số điện thoại liên hệ và tải CV chi tiết của sinh viên khi sinh viên **chủ động nộp đơn ứng tuyển** vào tin tuyển dụng của doanh nghiệp đó.
+* **Phân định rõ ràng hai lớp dữ liệu & 3 chốt điều kiện công khai (Module 03 — `TASK-S3-10`, `TASK-S3-10a`):**
+  1. **Hồ sơ nghề nghiệp công khai (Public Career Profile):** Gồm `studentId`, `fullName` (`displayName ?? fullName`), `avatarUrl` (Presigned URL 1h), `major`, `faculty`, `academicYear`, `bio`, `skills[]`, `experiences[]`, `projects[]`. Chỉ hiển thị khi thỏa đồng thời: `career_profile_visibility = TRUE` (`Boolean`), `users.status = 'ACTIVE'`, và **Quyết định 2C** (`student_masters.status IN [ACTIVE]` trong MVP, sẵn sàng mở rộng `GRADUATED` về sau). Doanh nghiệp gọi API bắt buộc phải ở trạng thái `APPROVED` (cùng quyền `STUDENT_PROFILE_READ`; `ADMIN` và `STUDENT` bị chặn `403`).
+  2. **Dữ liệu riêng tư của sinh viên (Private Student Data):** `phone`, `address`, `dateOfBirth`, `gender`, `gpa`, `studentCode`, `institutionalEmail`, `citizenId`, `student_cvs`, `storageKey`. Bị loại hoàn toàn ngay từ tầng `SELECT` allowlist (`PUBLIC_STUDENT_PROFILE_SELECT`).
+* **Chống dò ngược PII & Data Masking 2 lớp:** Truy vấn tìm kiếm không dấu (`unaccent`, lọc `skills` OR tối đa 20) cố tình **không quét `display_name`, `bio`, `description`** để chống Search Oracle Attack; đồng thời tầng trả về chạy `maskPiiInFreeText` che mờ email, SĐT VN, CCCD 12 số trong văn bản tự do (giữ nguyên `projectUrl`).
+* **Nguyên tắc bộc lộ dữ liệu & Ranh giới liên hệ:** MVP không mở liên hệ trực tiếp từ Public Career Profile; doanh nghiệp chỉ tiếp cận được CV Snapshot và thông tin liên hệ chính thức khi sinh viên **chủ động nộp đơn ứng tuyển** vào tin tuyển dụng của doanh nghiệp đó (Module 08), hoặc qua tính năng mở rộng *"Mời ứng tuyển" (Invite to Apply)* dùng `notifications` ở giai đoạn P1/P2.
 
 ---
 
@@ -587,6 +589,8 @@ Hiển thị tức thời trên trang chủ làm việc của từng nhóm ngư�
 └──────────────────────────────────────┘  └──────────────────────────────┘
 ```
 
+*(Ghi chú phân bổ NestJS Backend thực tế: Không tạo `CareerDiscoveryModule` riêng; nhánh Career Profile Discovery của Module 03 được triển khai trong **`StudentModule`** — import một chiều `CompanyModule`, còn nhánh Job Discovery & Bookmark P1 đặt trong **`JobModule`** tại `JobDiscoveryController` / `JobDiscoveryService`, đồng bộ Module 07.)*
+
 ---
 
 ## 31. NGỮ CẢNH TRƯỜNG ĐẠI HỌC AN GIANG (AGU CONTEXT)
@@ -612,6 +616,7 @@ Hiển thị tức thời trên trang chủ làm việc của từng nhóm ngư�
 | **Tạo và Chỉnh sửa Tin tuyển dụng** | – | Của mình | Xem / Hỗ trợ | – |
 | **Phê duyệt Tin tuyển dụng** | – | – | **✓** | – |
 | **Tìm kiếm & Xem Tin tuyển dụng** | **✓** | **✓** | **✓** | **✓** |
+| **Tìm kiếm & Xem Hồ sơ SV Công khai (Module 03)** | – | Công ty `APPROVED` + `STUDENT_PROFILE_READ` | Toàn trường (`STUDENT_PROFILE_READ`) | – *(bị chặn `403`)* |
 | **Nộp đơn Ứng tuyển & Rút đơn** | **✓** | – | – | – |
 | **Xem Danh sách Ứng viên** | Đơn của mình | Vị trí của mình | Giám sát toàn trường | – |
 | **Điều phối Ứng viên trên Kanban** | – | **✓** | Giám sát | – |
@@ -733,7 +738,7 @@ Hiển thị tức thời trên trang chủ làm việc của từng nhóm ngư�
 ### 35.1. P0 — Bắt buộc hoàn thành để nghiệm thu (Core MVP)
 1. **Module 01 (Auth & RBAC):** Đăng nhập/Đăng xuất, Quản lý tài khoản, Đổi mật khẩu, Phân quyền RBAC đa tầng, Khóa/Mở tài khoản.
 2. **Module 02 (Student Profile):** Đăng ký theo Student Master Data không OTP, Quản lý hồ sơ, Kỹ năng, Kinh nghiệm, Dự án, Đa bản CV.
-3. **Module 03 (Student Career Discovery):** Tìm kiếm và xem hồ sơ nghề nghiệp công khai của sinh viên.
+3. **Module 03 (Student Career Discovery):** Tìm kiếm không dấu (`unaccent`), lọc đa tiêu chí (`skills` OR tối đa 20) và xem chi tiết hồ sơ SV công khai cho `EMPLOYER` (công ty `APPROVED`) & `CAREER_CENTER`; Quyết định 2C chỉ mở `ACTIVE` trong MVP, Data Masking 2 lớp, chống dò ngược PII và ghi audit `VIEW_PUBLIC_STUDENT_PROFILE` (đã triển khai Backend `TASK-S3-10`, `TASK-S3-10a` trong `StudentModule` + nhánh Job trong `JobModule`).
 4. **Module 04 (Company Verification):** Doanh nghiệp tự đăng ký, Gửi hồ sơ xét duyệt, Career Center duyệt/từ chối kèm lý do, Nộp lại hồ sơ.
 5. **Module 05 (Company CRM):** Quản lý hồ sơ doanh nghiệp, Danh bạ người liên hệ (tối đa 1 Primary Contact), Trạng thái quan hệ hợp tác, Màn hình điều hành Company 360°.
 6. **Module 06 (Job Management):** Vòng đời tin tuyển dụng (Draft $\rightarrow$ Submit $\rightarrow$ Approve $\rightarrow$ Publish $\rightarrow$ Close).

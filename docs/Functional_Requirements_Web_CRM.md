@@ -196,20 +196,23 @@ Tài liệu này chuẩn hóa và chuyển đổi toàn bộ phạm vi nghiệp 
 #### FR-SCD-01: Tìm kiếm và Lọc ứng viên công khai
 
 - **Priority:** P0
-- **Actor:** Employer, Career Center
-- **Preconditions:** Doanh nghiệp có `verification_status = 'APPROVED'`.
-- **Hành vi hệ thống:** Cung cấp API truy vấn tổng hợp (Read-only):
-  1. Tìm kiếm theo từ khóa vị trí, chuyên ngành đào tạo, kỹ năng (`skills`).
-  2. Lọc theo trạng thái sinh viên (`ACTIVE`, `GRADUATED`).
-  3. Kết quả chỉ trả về các sinh viên đang bật `career_profile_visibility = TRUE`.
-  4. Hỗ trợ phân trang (`page`, `limit`) bắt buộc.
+- **Actor:** Employer (`STUDENT_PROFILE_READ`), Career Center (`STUDENT_PROFILE_READ`) — `ADMIN` và `STUDENT` bị chặn `403`.
+- **Preconditions:** Nếu là Employer, doanh nghiệp bắt buộc có `verification_status = 'APPROVED'` và contact `is_active = TRUE` (`403` nếu `PENDING` / `REJECTED` / `SUSPENDED`).
+- **Hành vi hệ thống:** Cung cấp API truy vấn 2 bước (Read-only, `GET /api/v1/employer/student-profiles` và `GET /api/v1/career-profiles`):
+  1. Tìm kiếm `keyword` (`<= 200`, hỗ trợ tiếng Việt không dấu `unaccent`, escape `\`, `%`, `_`) trên họ tên gốc, ngành, khoa, tên kỹ năng, công ty/vị trí kinh nghiệm và tên/vai trò/công nghệ dự án. **Cố tình không quét `display_name`, `bio`, `description`** để chống dò ngược PII (Search Oracle Attack).
+  2. Bộ lọc kết hợp `AND`: `major` (`<= 150`, không dấu), `faculty` (`<= 150`, không dấu), `academicYear` (`1..9999`), `skills` (tối đa `20`, hỗ trợ `?skills=A,B` và `?skills=A&skills=B`, **logic `OR`** dùng `EXISTS` chống nhân bản dòng, so khớp chính xác `LOWER(btrim(skill_name))` để `Java` không lẫn với `JavaScript`, giữ alias `skill` đơn tương thích ngược), `hasExperience` (boolean nghiêm ngặt), `experienceKeyword`, `hasProject` (boolean nghiêm ngặt), `projectKeyword`.
+  3. **Quyết định 2C (Lọc trạng thái):** Kết quả chỉ trả về sinh viên thỏa đồng thời 3 chốt: `students.career_profile_visibility = TRUE` (`Boolean`), `users.status = 'ACTIVE'`, và `student_masters.status IN (DISCOVERABLE_STUDENT_STATUSES)` — MVP cố định `[ACTIVE]`, sẵn sàng mở rộng `GRADUATED` về sau khi có chính sách cựu sinh viên.
+  4. Hỗ trợ phân trang bắt buộc (`page` `1..100000`, `limit` `1..100`) và sắp xếp theo whitelist `sortBy` (`updatedAt`, `fullName`, `academicYear`), `sortOrder` (`asc` | `desc`, mặc định `updatedAt DESC, id DESC`); kiểm tra tham số gốc chặn chuỗi rỗng/sai kiểu bằng `400 Bad Request`. Không hỗ trợ lọc `gpa`, giới tính, tuổi, mức lương kỳ vọng hoặc `proficiency` trong MVP.
 
 #### FR-SCD-02: Xem chi tiết Hồ sơ Năng lực Công khai
 
 - **Priority:** P0
-- **Actor:** Employer, Career Center
-- **Hành vi hệ thống:** Hiển thị trang Public Career Profile gồm họ tên, chuyên ngành, kỹ năng, kinh nghiệm và dự án.
-- **Ràng buộc an toàn dữ liệu:** Bảo vệ tuyệt đối thông tin nhạy cảm: Không hiển thị số điện thoại cá nhân, điểm GPA chi tiết, bảng điểm và danh mục CV riêng tư. Nhà tuyển dụng chỉ tiếp cận được CV cụ thể khi sinh viên chủ động nộp đơn ứng tuyển vào Job của mình.
+- **Actor:** Employer (`APPROVED`, `STUDENT_PROFILE_READ`), Career Center (`STUDENT_PROFILE_READ`)
+- **Hành vi hệ thống:** Hiển thị chi tiết Public Career Profile (`GET /api/v1/employer/student-profiles/:studentId` và `GET /api/v1/career-profiles/:studentId`, `ParseUUIDPipe` v4) gồm `studentId`, `fullName` (`displayName ?? studentMaster.fullName`), `avatarUrl` (Presigned URL 1h hoặc `null`), `major`, `faculty`, `academicYear`, `bio`, `skills[]`, `experiences[]`, `projects[]`. Nếu hồ sơ ẩn hoặc không đủ 3 điều kiện hiển thị, trả `404 Not Found` thống nhất.
+- **Ràng buộc an toàn dữ liệu (Data Masking 2 lớp):**
+  - *Lớp 1 (`SELECT` Allowlist):* Không nạp lên RAM Node.js `phone`, `address`, `dateOfBirth`, `gender`, `gpa`, `studentCode`, `institutionalEmail`, `citizenId`, `student_cvs`, `passwordHash`, `storageKey`. Nhà tuyển dụng chỉ tiếp cận được CV Snapshot khi sinh viên chủ động nộp đơn ứng tuyển vào Job của mình (Module 08).
+  - *Lớp 2 (`maskPiiInFreeText`):* Tự động che mờ email, SĐT Việt Nam (`VN_PHONE_REGEX`) và chuỗi nghi CCCD 12 số trên `fullName`/`displayName`, `bio`, `experiences` (`companyName`, `position`, `description`), `projects` (`name`, `description`, `role`, `technologies`) — **giữ nguyên `projectUrl`** để không làm hỏng liên kết GitHub/demo.
+- **Audit Log:** Chỉ ghi `VIEW_PUBLIC_STUDENT_PROFILE` (`resourceType: 'STUDENT'`, `newValues: { viewerRole, companyId, endpoint }`, fail-open, không chứa PII) khi gọi API xem chi tiết `:studentId` và hồ sơ thực sự tồn tại & công khai.
 
 ---
 
@@ -632,7 +635,8 @@ Tài liệu này chuẩn hóa và chuyển đổi toàn bộ phạm vi nghiệp 
 | **FR-AUTH-04**  |  M01, M04  | `users`, `companies`, `company_contacts`, `company_verification_requests` | `POST /api/v1/auth/register-company` (alias `/company/register`) | Bắt buộc `taxCode`; trùng MST trả `409 (E02)` kèm email Primary Contact che mờ; tạo User + Company `PENDING` + Request `PENDING`. |
 | **FR-STU-02**   |    M02     | `student_skills`, `student_experiences`        | `POST/PUT /students/me/skills`          | Thêm/sửa kỹ năng đúng sinh viên; sinh viên khác không sửa được.               |
 | **FR-STU-03**   |    M02     | `student_cvs`, MinIO Storage                   | `POST /students/me/cvs`                 | Upload CV lên MinIO thành công; DB lưu metadata; kiểm tra MIME/size.          |
-| **FR-SCD-01**   |    M03     | `students`, `student_skills`                   | `GET /students/public`                  | Chỉ tìm thấy sinh viên bật Public Profile; che giấu dữ liệu riêng tư.         |
+| **FR-SCD-01**   |    M03     | `students`, `student_masters`, `users`, `student_skills`, `student_experiences`, `student_projects` | `GET /api/v1/employer/student-profiles`<br>`GET /api/v1/career-profiles` | Chỉ công ty `APPROVED` (hoặc `CAREER_CENTER`) tìm thấy SV `visibility=TRUE`, `user=ACTIVE`, `student=ACTIVE` (Quyết định 2C); `unaccent` + `skills` OR; không quét `display_name`/`bio`/`description`. |
+| **FR-SCD-02**   |    M03     | `students`, `student_masters`, `files`         | `GET /api/v1/employer/student-profiles/:studentId`<br>`GET /api/v1/career-profiles/:studentId` | Bảo vệ PII 2 lớp (`SELECT` allowlist + `maskPiiInFreeText`, giữ `projectUrl`); hồ sơ ẩn trả `404`; ghi audit `VIEW_PUBLIC_STUDENT_PROFILE` fail-open không PII. |
 | **FR-CVR-02**   |    M04     | `companies`, `company_verification_requests`   | `POST /companies/:id/approve`           | Cập nhật `APPROVED`; mở khóa quyền tạo Job; phát thông báo In-app.            |
 | **FR-CVR-03**   |    M04     | `company_verification_requests`                | `POST /companies/:id/reject`            | Bắt buộc nhập lý do từ chối; công ty được sửa và Resubmit.                    |
 | **FR-CRM-02**   |    M05     | `company_contacts`                             | `POST /companies/:id/contacts`          | Chỉ cho phép duy nhất 1 Primary Contact; bảo vệ chống xung đột đồng thời.     |

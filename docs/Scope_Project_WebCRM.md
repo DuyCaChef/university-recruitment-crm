@@ -201,8 +201,11 @@ Xây dựng một hệ thống Web CRM tập trung, hỗ trợ trường đại 
 * Quyền riêng tư hồ sơ nghề nghiệp: Sinh viên có quyền bật/tắt chế độ hiển thị hồ sơ năng lực công khai (Public Career Profile).
 
 ### 8.3. Khám phá ứng viên (Module 03)
-* Cho phép Nhà tuyển dụng và Cán bộ Career Center tìm kiếm, lọc danh sách sinh viên đang bật hồ sơ công khai theo kỹ năng, chuyên ngành và kinh nghiệm.
-* Phân tách nghiêm ngặt quyền riêng tư: Public Career Profile chỉ hiển thị họ tên, kỹ năng, dự án; các thông tin nhạy cảm (Số điện thoại, Bảng điểm chi tiết, CV riêng tư) được bảo vệ tuyệt đối và chỉ tiếp cận khi sinh viên chủ động nộp hồ sơ ứng tuyển.
+* **Phân bổ kiến trúc:** Không tạo module tách rời; nhánh *Career Profile Discovery* đặt trong **`StudentModule`** (import `CompanyModule` một chiều), còn nhánh *Job Discovery & Bookmark (P1)* đặt trong **`JobModule`** (đồng bộ Module 07 — `TASK-S3-08`, `TASK-S3-09`).
+* **Điều kiện hiển thị & Quyền truy cập (`STUDENT_PROFILE_READ`):** Doanh nghiệp gọi API bắt buộc phải ở trạng thái **`APPROVED`** (`403` nếu `PENDING` / `REJECTED` / `SUSPENDED`); `CAREER_CENTER` được tra cứu toàn trường (không cần `company_contacts`); `ADMIN` và `STUDENT` không có quyền `STUDENT_PROFILE_READ` nên bị chặn `403`. Hồ sơ sinh viên chỉ xuất hiện khi thỏa đồng thời 3 chốt: `students.career_profile_visibility = TRUE` (`Boolean`), `users.status = 'ACTIVE'`, và **Quyết định 2C** (`DISCOVERABLE_STUDENT_STATUSES = [ACTIVE]` trong MVP, sẵn sàng mở rộng `GRADUATED` về sau).
+* **Tìm kiếm & Lọc đa tiêu chí:** Hỗ trợ tìm tiếng Việt không dấu (`unaccent`), lọc `skills` theo logic `OR` (tối đa 20 kỹ năng, khớp chính xác `LOWER(btrim(skill_name))` để `Java` không nhầm `JavaScript`), `major`, `faculty`, `academicYear`, `hasExperience`/`experienceKeyword`, `hasProject`/`projectKeyword`, phân trang & sắp xếp theo whitelist (`updatedAt`, `fullName`, `academicYear`).
+* **Bảo vệ PII 2 lớp & Chống dò ngược:** Tầng `SELECT` allowlist loại bỏ hoàn toàn `phone`, `address`, `dateOfBirth`, `gender`, `gpa`, `studentCode`, `institutionalEmail`, `citizenId`, `student_cvs`, `storageKey` (`avatarUrl` trả Presigned URL 1h); tầng `maskPiiInFreeText` che mờ email, SĐT VN và CCCD 12 số trong văn bản tự do (giữ nguyên `projectUrl`); đồng thời truy vấn `keyword` **cố tình không quét `display_name`, `bio`, `description`** để chống dò ngược PII (Search Oracle Attack).
+* **Audit & Ranh giới liên hệ:** API xem chi tiết (`:studentId`) ghi `VIEW_PUBLIC_STUDENT_PROFILE` (fail-open, không PII); không mở liên hệ trực tiếp trong MVP — luồng liên hệ chuẩn đi qua ứng tuyển ở Module 08 hoặc định hướng mở rộng *"Mời ứng tuyển" (Invite to Apply)* qua `notifications` ở P1/P2.
 
 ### 8.4. Đăng ký & Thẩm định doanh nghiệp (Module 04)
 * Vòng đời xét duyệt doanh nghiệp: `PENDING` → `APPROVED` hoặc `REJECTED` → `RESUBMIT` → `PENDING`; trạng thái vi phạm: `SUSPENDED`.
@@ -270,7 +273,7 @@ Xây dựng một hệ thống Web CRM tập trung, hỗ trợ trường đại 
 | :---: | :--- | :--- | :---: |
 | **MOD-01** | **Authentication & RBAC** | Đăng nhập, phân quyền Role/Permission, bảo mật mật khẩu, quản lý trạng thái tài khoản. | **P0** |
 | **MOD-02** | **Student Registration & Profile** | Đăng ký theo Student Master Data, hồ sơ năng lực, kỹ năng, dự án, quản lý đa bản CV. | **P0** |
-| **MOD-03** | **Student Career Discovery** | Tìm kiếm & lọc hồ sơ sinh viên công khai dành cho Nhà tuyển dụng và Career Center. | **P0** |
+| **MOD-03** | **Student Career Discovery** | Tìm kiếm không dấu (`unaccent`), lọc đa tiêu chí (`skills` OR tối đa 20), xem chi tiết hồ sơ SV công khai (`APPROVED` employer, Quyết định 2C chỉ `ACTIVE`, Data Masking 2 lớp, chống dò ngược PII, audit `VIEW_PUBLIC_STUDENT_PROFILE`). Backend Career Profile (`TASK-S3-10`, `TASK-S3-10a` trong `StudentModule`) & nhánh Job (`JobModule` / M07) đã triển khai; FE mở rộng & nút *Mời ứng tuyển* xếp sau. | **P0** |
 | **MOD-04** | **Company Registration & Verification** | Doanh nghiệp tự đăng ký, gửi yêu cầu xét duyệt, quy trình duyệt/từ chối/nộp lại của trường. | **P0** |
 | **MOD-05** | **Company CRM** | Hồ sơ doanh nghiệp, danh bạ liên hệ, trạng thái quan hệ hợp tác, góc nhìn Company 360°. | **P0** |
 | **MOD-06** | **Job Management** | Tạo, gửi duyệt, phê duyệt, công bố, chỉnh sửa và đóng tin tuyển dụng (Job Lifecycle). | **P0** |
@@ -321,7 +324,7 @@ Xây dựng một hệ thống Web CRM tập trung, hỗ trợ trường đại 
 | Nhóm đối tượng | Khả năng xem dữ liệu | Khả năng tạo / cập nhật dữ liệu | Quyền quản trị / Phê duyệt |
 | :--- | :--- | :--- | :--- |
 | **Student** | Tin tuyển dụng công khai; Hồ sơ nghề nghiệp công khai của sinh viên khác; Hồ sơ cá nhân, Đơn ứng tuyển và Lịch phỏng vấn của chính mình. | Tạo và cập nhật Hồ sơ cá nhân, Kỹ năng, Dự án, CV; Nộp đơn ứng tuyển; Rút đơn ứng tuyển của chính mình. | Không có quyền quản trị. |
-| **Employer / Recruiter** | Hồ sơ doanh nghiệp của mình; Tin tuyển dụng của mình; Danh sách ứng viên nộp vào tin của mình; Hồ sơ sinh viên công khai. | Cập nhật hồ sơ doanh nghiệp; Tạo/sửa tin tuyển dụng của mình; Sàng lọc ứng viên, tạo lịch phỏng vấn và chốt kết quả ứng viên của mình. | Quản lý người liên hệ và điều phối tuyển dụng trong phạm vi doanh nghiệp mình đại diện. |
+| **Employer / Recruiter** | Hồ sơ doanh nghiệp của mình; Tin tuyển dụng của mình; Danh sách ứng viên nộp vào tin của mình; Hồ sơ sinh viên công khai (bắt buộc công ty `APPROVED` và có quyền `STUDENT_PROFILE_READ`). | Cập nhật hồ sơ doanh nghiệp; Tạo/sửa tin tuyển dụng của mình; Sàng lọc ứng viên, tạo lịch phỏng vấn và chốt kết quả ứng viên của mình. | Quản lý người liên hệ và điều phối tuyển dụng trong phạm vi doanh nghiệp mình đại diện. |
 | **Career Center** | Toàn bộ dữ liệu doanh nghiệp, tin tuyển dụng, đơn ứng tuyển, sự kiện, báo cáo và dữ liệu phân hệ CRM toàn trường. | Tạo/sửa dữ liệu CRM (Tương tác, Follow-up, Quan hệ đối tác); Quản lý sự kiện nghề nghiệp; Cập nhật thông tin hỗ trợ. | Phê duyệt/từ chối Doanh nghiệp; Phê duyệt/từ chối Tin tuyển dụng; Quản trị quan hệ đối tác toàn trường. |
 | **System Admin** | Danh mục tài khoản người dùng, vai trò, quyền hạn và toàn bộ nhật ký hệ thống (Activity Logs). | Tạo/khóa tài khoản; Gán vai trò, cấu hình hệ thống; Chuyển giao quyền sở hữu tài khoản doanh nghiệp (`COMPANY_OWNERSHIP_TRANSFER` qua `POST /api/v1/admin/companies/:id/transfer-ownership`) khi nhân sự HR cũ nghỉ việc không bàn giao mật khẩu (khóa tài khoản cũ, cấp tài khoản `EMPLOYER` mới với `must_change_password = TRUE`, bảo toàn 100% lịch sử và trạng thái công ty). Không chỉnh sửa nội dung hồ sơ tuyển dụng hay ghi chú CRM. | Toàn quyền quản trị kỹ thuật, chuyển giao quyền sở hữu tài khoản và giám sát an toàn thông tin hệ thống. |
 
@@ -397,7 +400,7 @@ Hệ thống tuân thủ mô hình kiến trúc **Modular Monolith** nhằm tố
 * **Theo dõi công việc CRM (Follow-up Tasks):**
   - Công việc chăm sóc đối tác đến hạn hoặc quá hạn được tính toán động và hiển thị trực quan thông qua huy hiệu cảnh báo (Warning Badge) tại màn hình CRM của Career Center (không dùng notification tự động bằng cron job trong MVP để tối ưu phạm vi triển khai).
 * **Nhật ký kiểm toán (Audit Trail - Module 15):**
-  - Ghi nhận bắt buộc các hành vi nhạy cảm: Đăng nhập hệ thống, duyệt/từ chối doanh nghiệp, duyệt/đóng tin tuyển dụng, thay đổi trạng thái tuyển dụng, phân bổ vai trò quyền hạn và thay đổi cấu hình hệ thống.
+  - Ghi nhận bắt buộc các hành vi nhạy cảm: Đăng nhập hệ thống, duyệt/từ chối doanh nghiệp, duyệt/đóng tin tuyển dụng, thay đổi trạng thái tuyển dụng, thay đổi trạng thái hiển thị hồ sơ SV (`STUDENT_CAREER_PROFILE_VISIBILITY_CHANGED`), xem chi tiết hồ sơ SV công khai (`VIEW_PUBLIC_STUDENT_PROFILE` không lưu PII), phân bổ vai trò quyền hạn và thay đổi cấu hình hệ thống.
   - Bảo đảm nguyên tắc bất biến ở cấp ứng dụng đối với bảng `activity_logs`.
 
 ---

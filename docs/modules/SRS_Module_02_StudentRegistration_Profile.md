@@ -384,20 +384,24 @@ Cơ sở dữ liệu Module 02 được thiết kế tuân thủ nghiêm ngặt 
 | `id` | `UUID` | `PRIMARY KEY`, Default: `gen_random_uuid()` | Khóa chính định danh thực thể hồ sơ sinh viên. |
 | `student_master_id`| `UUID` | `NOT NULL`, `UNIQUE (uq_students_master)`, FK trỏ `student_masters.id` | Liên kết 1-1 bắt buộc tới dữ liệu học thuật gốc. `ON DELETE RESTRICT`. |
 | `user_id` | `UUID` | `NOT NULL`, `UNIQUE (uq_students_user)`, FK trỏ `users.id` | Liên kết 1-1 bắt buộc tới tài khoản định danh xác thực. `ON DELETE RESTRICT`. |
+| `display_name` | `VARCHAR(150)` | `NULL` | Tên hiển thị tùy chỉnh trên hồ sơ (nếu `NULL` sẽ dùng `student_masters.full_name`). |
+| `avatar_file_id` | `UUID` | `NULL`, `UNIQUE (uq_students_avatar_file)`, FK trỏ `files.id` | Ảnh đại diện lưu trên MinIO (`ON DELETE SET NULL`; chỉ trả Presigned URL 1h qua API). |
 | `phone` | `VARCHAR(30)` | `NULL` | Số điện thoại liên lạc cá nhân của sinh viên. |
 | `bio` | `TEXT` | `NULL` | Giới thiệu ngắn về mục tiêu nghề nghiệp cá nhân. |
 | `address` | `VARCHAR(255)` | `NULL` | Địa chỉ cư trú / quê quán hiện tại. |
 | `date_of_birth` | `DATE` | `NULL` | Ngày sinh do sinh viên cập nhật thêm nếu cần. |
 | `gender` | `VARCHAR(30)` | `NULL` | Giới tính (Nam, Nữ, Khác). |
 | `gpa` | `DECIMAL(3,2)` | `NULL` | Điểm trung bình tích lũy hệ 4 (ví dụ: 3.52) — Tùy chọn hiển thị. |
-| `career_profile_visibility`| `BOOLEAN`| `NOT NULL`, Default: `false` | Cờ bật/tắt hiển thị Profile cho Nhà tuyển dụng tìm kiếm. Mặc định tắt để bảo vệ quyền riêng tư. |
+| `career_profile_visibility`| `BOOLEAN`| `NOT NULL`, Default: `false` | Cờ bật/tắt hiển thị Profile cho Nhà tuyển dụng tìm kiếm. Mặc định tắt để bảo vệ quyền riêng tư (`idx_students_visibility_updated_id_desc`). |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL`, Default: `NOW()` | Thời điểm tạo hồ sơ. |
 | `updated_at` | `TIMESTAMPTZ` | `NOT NULL`, Default: `NOW()` | Thời điểm cập nhật hồ sơ gần nhất. |
 
 #### 7.2.3. Bảng `student_skills` (Kỹ năng chuyên môn)
 - **Tên bảng vật lý:** `student_skills`
 - **Quan hệ:** Nhiều-1 với `students` (`student_id` FK trỏ `students.id`, `ON DELETE CASCADE`).
-- **Ràng buộc duy nhất:** `@@unique([studentId, skillName], map: "uq_student_skills_name")` — Ngăn ngừa việc một sinh viên thêm trùng một kỹ năng nhiều lần.
+- **Chỉ mục & Ràng buộc (qua SQL Migration):**
+  - `uq_student_skills_name`: Expression unique index trên `(student_id, LOWER(skill_name))` — chống trùng lặp tên kỹ năng không phân biệt chữ hoa/thường.
+  - `idx_student_skills_lower_btrim_skill_name`: Expression index trên `(LOWER(btrim(skill_name)), student_id)` — tối ưu bộ lọc kỹ năng OR ở Module 03 (`TASK-S3-10a`).
 
 | Tên cột | Kiểu dữ liệu | Ràng buộc | Mô tả chi tiết |
 | :--- | :--- | :--- | :--- |
@@ -545,19 +549,23 @@ Cơ sở dữ liệu Module 02 được thiết kế tuân thủ nghiêm ngặt 
      - Khi sinh viên nộp hồ sơ vào tin tuyển dụng (Module 04 - Job Application), hệ thống lưu trực tiếp khóa ngoại của bản ghi `student_cvs.id` tại thời điểm nộp.
      - Việc sinh viên sau đó xóa CV hoặc đổi CV mặc định tuyệt đối không làm thay đổi hay mất mát tệp CV mà Nhà tuyển dụng đang xem xét trong đơn ứng tuyển lịch sử.
 
-### FR-STU-05: Cấu hình hiển thị và Tìm kiếm Career Profile công khai
+### FR-STU-05: Cấu hình hiển thị và Tìm kiếm Career Profile công khai *(Đồng bộ Module 03 — `TASK-S3-10` & `TASK-S3-10a`)*
 - **Mã yêu cầu:** `FR-STU-05`
 - **Mức độ ưu tiên:** `P0`
-- **Actor:** Sinh viên, Nhà tuyển dụng (Employer), Ban Hướng nghiệp (Career Center).
-- **Mục tiêu:** Kết nối sinh viên có nhu cầu tìm việc với doanh nghiệp mà vẫn bảo đảm tuyệt đối quyền riêng tư dữ liệu cá nhân.
+- **Actor:** Sinh viên (`PATCH /students/me/visibility`), Nhà tuyển dụng (`EMPLOYER` thuộc công ty `APPROVED` + quyền `STUDENT_PROFILE_READ`), Ban Hướng nghiệp (`CAREER_CENTER` + quyền `STUDENT_PROFILE_READ`). `ADMIN` và `STUDENT` bị chặn `403`.
+- **Mục tiêu:** Kết nối sinh viên có nhu cầu tìm việc với doanh nghiệp đã được thẩm định mà vẫn bảo đảm tuyệt đối quyền riêng tư dữ liệu cá nhân.
 - **Đặc tả chi tiết:**
-  1. **Quyền riêng tư (Privacy Toggle):** Sinh viên chủ động cấu hình `career_profile_visibility` (Bật / Tắt).
-  2. **Tìm kiếm hồ sơ công khai (Public Search):**
-     - Employer chỉ có thể tìm thấy và xem hồ sơ của các sinh viên có `career_profile_visibility = true` VÀ `users.status = 'ACTIVE'` VÀ `student_masters.status = 'ACTIVE'`.
-     - Bộ lọc tìm kiếm hỗ trợ: Theo Ngành đào tạo (`major`), Thẻ kỹ năng (`skillName`), Mức độ thành thạo, Khóa tuyển sinh.
-  3. **Phân tách DTO Công khai (Public/Private Data Projection):**
-     - API Public Career Profile tuyệt đối không trả về các thông tin nhạy cảm: Số điện thoại, Địa chỉ cư trú, Căn cước công dân, File CV riêng tư, Mật khẩu băm.
-     - Dữ liệu trả về chỉ bao gồm: Họ tên, Ngành học, Khoa, Tiểu sử, Thẻ kỹ năng, Danh sách kinh nghiệm và Danh sách dự án công khai.
+  1. **Quyền riêng tư (Privacy Toggle):** Sinh viên chủ động bật/tắt `career_profile_visibility` (`Boolean`, mặc định `false`) qua `PATCH /api/v1/students/me/visibility` (ghi audit `STUDENT_CAREER_PROFILE_VISIBILITY_CHANGED`).
+  2. **Tìm kiếm & Lọc hồ sơ công khai (Public Search — Truy vấn 2 bước):**
+     - Phải thỏa đồng thời 3 chốt: `students.career_profile_visibility = TRUE`, `users.status = 'ACTIVE'` và `student_masters.status IN (DISCOVERABLE_STUDENT_STATUSES)` (**Quyết định 2C:** MVP cố định `[StudentStatus.ACTIVE]`, sẵn sàng mở rộng `GRADUATED` về sau).
+     - Với `EMPLOYER`, bắt buộc doanh nghiệp có `companies.verification_status = 'APPROVED'` (`403 Forbidden` nếu `PENDING`/`REJECTED`/`SUSPENDED`), áp dụng trên cả cặp route mới `/api/v1/employer/student-profiles*` lẫn `/api/v1/career-profiles*`.
+     - Bộ lọc tìm kiếm (`PublicCareerProfileQueryDto`): `keyword` (`<= 200`, tìm không dấu `unaccent` trên họ tên gốc, ngành, khoa, tên kỹ năng, công ty/vị trí kinh nghiệm và tên/vai trò/công nghệ dự án — **cố tình không quét `display_name`, `bio`, `description` để chống dò ngược PII**), `major`, `faculty`, `academicYear`, `skills` (tối đa `20`, hỗ trợ `?skills=A,B` và `?skills=A&skills=B`, **logic `OR`** dùng `EXISTS` chống nhân bản dòng, khớp `LOWER(btrim(skill_name))` để `Java` không nhầm `JavaScript`; giữ alias `skill` đơn tương thích ngược), `hasExperience` (boolean nghiêm ngặt), `experienceKeyword`, `hasProject` (boolean nghiêm ngặt), `projectKeyword`, phân trang (`page` `1..100000`, `limit` `1..100`) và sắp xếp theo whitelist `sortBy` (`updatedAt`, `fullName`, `academicYear`), `sortOrder` (`asc`/`desc`).
+     - **Lưu ý phạm vi MVP:** Bộ lọc **mức độ thành thạo (`proficiency`)** chưa triển khai trong MVP (chỉ trả hiển thị trong `skills[]`).
+  3. **Bảo vệ PII & Data Masking 2 lớp (`SELECT` Allowlist + `maskPiiInFreeText`):**
+     - *Lớp 1 — `SELECT` Allowlist (`PUBLIC_STUDENT_PROFILE_SELECT`, thay thế `include`):* Không tải lên RAM Node.js `phone`, `address`, `dateOfBirth`, `gender`, `gpa`, `studentCode`, `institutionalEmail`, `citizenId`, `student_cvs`, `passwordHash`, `storageKey`.
+     - *Lớp 2 — Data Masking văn bản tự do (`maskPiiInFreeText`):* Tự động che mờ email, SĐT Việt Nam (`VN_PHONE_REGEX`) và chuỗi nghi CCCD 12 số trên `fullName` (`displayName ?? studentMaster.fullName`), `bio`, `experiences` (`companyName`, `position`, `description`), `projects` (`name`, `description`, `role`, `technologies`) — **giữ nguyên `projectUrl`**.
+     - Dữ liệu trả về: `studentId`, `fullName`, `avatarUrl` (Presigned URL 1h từ `avatar_file_id -> files.storage_key`), `major`, `faculty`, `academicYear`, `bio`, `skills[]`, `experiences[]`, `projects[]`.
+  4. **Audit Log xem chi tiết:** Khi gọi `GET /api/v1/employer/student-profiles/:studentId` hoặc `GET /api/v1/career-profiles/:studentId` và hồ sơ tồn tại & công khai, hệ thống ghi `VIEW_PUBLIC_STUDENT_PROFILE` (`resourceType: 'STUDENT'`, `newValues: { viewerRole, companyId, endpoint }`, fail-open kèm `logger.warn`, không chứa PII).
 
 ---
 
@@ -836,8 +844,10 @@ async handleGoogleAuth(googleUser: { email: string; fullName: string }) {
 | **16**| `PATCH`| `/api/v1/students/me/cvs/:cvId/default`| `Bearer Token` (`STUDENT`) | Thiết lập bản CV này làm mặc định. |
 | **17**| `DELETE`| `/api/v1/students/me/cvs/:cvId` | `Bearer Token` (`STUDENT`) | Xóa bản CV (Xóa metadata và tệp tin trên MinIO). |
 | **18**| `PATCH`| `/api/v1/students/me/visibility` | `Bearer Token` (`STUDENT`) | Bật/tắt trạng thái hiển thị Career Profile công khai. |
-| **19**| `GET` | `/api/v1/career-profiles` | `Bearer Token` (`EMPLOYER, CAREER_CENTER`) | Tìm kiếm danh sách hồ sơ nghề nghiệp sinh viên công khai. |
-| **20**| `GET` | `/api/v1/career-profiles/:studentId` | `Bearer Token` (`EMPLOYER, CAREER_CENTER`) | Xem chi tiết Career Profile công khai của một sinh viên. |
+| **19**| `GET` | `/api/v1/employer/student-profiles` | `EMPLOYER` + `STUDENT_PROFILE_READ` + Công ty `APPROVED` | Tìm kiếm, lọc đa tiêu chí hồ sơ nghề nghiệp SV công khai (Module 03). |
+| **20**| `GET` | `/api/v1/employer/student-profiles/:studentId` | `EMPLOYER` + `STUDENT_PROFILE_READ` + Công ty `APPROVED` | Xem chi tiết hồ sơ SV công khai + Data Masking 2 lớp + Audit `VIEW_PUBLIC_STUDENT_PROFILE`. |
+| **21**| `GET` | `/api/v1/career-profiles` | `EMPLOYER, CAREER_CENTER` + `STUDENT_PROFILE_READ` (`EMPLOYER` cần `APPROVED`) | Endpoint dùng chung tương thích ngược Frontend (trả thêm `data.total` kèm `items` & `meta`). |
+| **22**| `GET` | `/api/v1/career-profiles/:studentId` | `EMPLOYER, CAREER_CENTER` + `STUDENT_PROFILE_READ` (`EMPLOYER` cần `APPROVED`) | Xem chi tiết Career Profile công khai + Data Masking 2 lớp + Audit `VIEW_PUBLIC_STUDENT_PROFILE`. |
 
 ### 11.2. Đặc tả Chi tiết Request / Response mẫu
 
@@ -872,53 +882,61 @@ async handleGoogleAuth(googleUser: { email: string; fullName: string }) {
 }
 ```
 
-#### 11.2.2. Tìm kiếm Career Profile công khai (`GET /api/v1/career-profiles?major=Công nghệ thông tin&skill=ReactJS`)
-- **Actor:** Employer hoặc Career Center.
-- **Backend Enforce:** `WHERE career_profile_visibility = TRUE AND users.status = 'ACTIVE'`
-- **Public Data Projection DTO (Tuyệt đối không lộ Phone, CCCD, Mật khẩu):**
+#### 11.2.2. Tìm kiếm Career Profile công khai (`GET /api/v1/employer/student-profiles` & `GET /api/v1/career-profiles`)
+- **Ví dụ:** `GET /api/v1/employer/student-profiles?major=cong%20nghe%20thong%20tin&skills=ReactJS,NestJS&hasProject=true&page=1&limit=10`
+- **Actor:** Employer (`APPROVED`, `STUDENT_PROFILE_READ`) hoặc Career Center (`STUDENT_PROFILE_READ`).
+- **Backend Enforce:** `students.career_profile_visibility = TRUE AND users.status = 'ACTIVE' AND student_masters.status IN ['ACTIVE']`
+- **Public Data Projection DTO (Data Masking 2 lớp: `SELECT` Allowlist + `maskPiiInFreeText`, giữ nguyên `projectUrl`; `/career-profiles` giữ thêm `data.total` để tương thích ngược Frontend cũ):**
 ```json
 {
   "statusCode": 200,
-  "message": "Tìm kiếm danh sách hồ sơ sinh viên công khai thành công.",
+  "message": "Tra cứu hồ sơ nghề nghiệp sinh viên công khai thành công.",
   "data": {
-    "total": 1,
-    "page": 1,
-    "limit": 10,
     "items": [
       {
         "studentId": "e4b5a7c2-1234-4b89-9a01-abcdef123456",
         "fullName": "Nguyễn Văn An",
+        "avatarUrl": "https://minio.local/agu-crm-storage/avatars/...?X-Amz-Expires=3600",
         "major": "Công nghệ thông tin",
         "faculty": "Khoa Công nghệ Thông tin",
-        "academicYear": 20,
+        "academicYear": 23,
         "bio": "Sinh viên năm cuối đam mê phát triển hệ thống phần mềm hướng kiến trúc Modular Monolith...",
         "skills": [
           { "skillName": "ReactJS", "proficiency": "Thành thạo" },
-          { "skillName": "NestJS", "proficiency": "Khá" },
-          { "skillName": "PostgreSQL", "proficiency": "Khá" }
+          { "skillName": "NestJS", "proficiency": "Khá" }
         ],
         "experiences": [
           {
             "companyName": "Công ty Phần mềm AGU Tech",
             "position": "Frontend Intern",
-            "startDate": "2024-06-01",
-            "endDate": "2024-09-30",
+            "startDate": "2024-06-01T00:00:00.000Z",
+            "endDate": "2024-09-30T00:00:00.000Z",
             "description": "Xây dựng các module Dashboard quản lý ứng viên bằng ReactJS."
           }
         ],
         "projects": [
           {
             "name": "Web CRM Kết nối Sinh viên và Doanh nghiệp",
+            "description": "Hệ thống quản lý tuyển dụng và quan hệ doanh nghiệp AGU.",
             "role": "Lead Backend Developer",
             "technologies": "NestJS, PostgreSQL, Prisma, MinIO, Docker",
-            "projectUrl": "https://github.com/agu-crm/recruitment-crm"
+            "projectUrl": "https://github.com/agu-crm/recruitment-crm",
+            "startDate": "2024-01-01T00:00:00.000Z",
+            "endDate": "2024-05-01T00:00:00.000Z"
           }
         ]
       }
-    ]
+    ],
+    "meta": {
+      "total": 1,
+      "page": 1,
+      "limit": 10,
+      "totalPages": 1
+    }
   }
 }
 ```
+*(Ghi chú: API `GET /api/v1/career-profiles` trả thêm `"total": 1` ở cấp ngoài `data` cùng `items` và `meta` để tương thích ngược Frontend `CareerProfilesPage` hiện hữu.)*
 
 ---
 
@@ -941,7 +959,7 @@ async handleGoogleAuth(googleUser: { email: string; fullName: string }) {
 - **NFR-01 (Thời gian phản hồi):** Thời gian thực thi toàn bộ luồng JIT Provisioning (bao gồm giải mã token, kiểm tra whitelist, tạo User/Profile trong DB và ký JWT) không vượt quá 800ms ở điều kiện mạng bình thường.
 - **NFR-02 (Tính sẵn sàng & Khả năng mở rộng):** Thiết kế Stateless hoàn toàn cho NestJS Backend; thông tin phiên được đóng gói trong JWT và HttpOnly Cookie, cho phép hệ thống scale-out nhiều instances dễ dàng đằng sau Nginx Reverse Proxy.
 - **NFR-03 (Toàn vẹn tệp tin tải lên):** Hệ thống chỉ chấp nhận tệp có Magic Bytes định dạng PDF (`%PDF-`), kích thước tối đa 5MB, ngăn chặn nguy cơ tải lên mã độc thực thi (RCE).
-- **NFR-04 (Audit Logging):** Các sự kiện quan trọng (Kích hoạt hồ sơ lần đầu, Thay đổi trạng thái hiển thị Career Profile, Xóa CV) phải được ghi nhận vào nhật ký hệ thống (`activity_logs`) phục vụ công tác kiểm toán và giám sát an toàn thông tin.
+- **NFR-04 (Audit Logging):** Các sự kiện quan trọng (`STUDENT_JIT_PROVISIONED`, `STUDENT_DISPLAY_NAME_UPDATED`, `STUDENT_AVATAR_UPDATED`, `STUDENT_AVATAR_DELETED`, `STUDENT_CAREER_PROFILE_VISIBILITY_CHANGED`, `STUDENT_CV_DELETED`, và `VIEW_PUBLIC_STUDENT_PROFILE` khi xem chi tiết hồ sơ công khai) phải được ghi nhận vào nhật ký hệ thống (`activity_logs`) phục vụ công tác kiểm toán và giám sát an toàn thông tin.
 
 ---
 
@@ -974,7 +992,7 @@ async handleGoogleAuth(googleUser: { email: string; fullName: string }) {
 | **TC-STU-10** | Tải lên CV sai định dạng (.docx, .exe) | Upload tệp `CV.docx` hoặc `trojan.exe`. | Vi phạm quy định định dạng tệp. | **400 Bad Request** ("Hệ thống chỉ chấp nhận tệp tin định dạng PDF"). |
 | **TC-STU-11** | Thiết lập CV mặc định | Sinh viên chọn CV 2 làm mặc định. | CSDL đang có CV 1 mang `is_default = true`. | **200 OK**. CV 2 chuyển thành `true`, CV 1 tự động chuyển về `false`. |
 | **TC-STU-12** | Sinh viên tắt Career Profile Visibility | Gọi `PATCH /api/v1/students/me/visibility` với `visibility: false`. | Cập nhật `students.career_profile_visibility = false`. | **200 OK**. Employer tìm kiếm hồ sơ sẽ không thấy sinh viên này. |
-| **TC-STU-13** | Employer tìm kiếm sinh viên công khai | Gọi `GET /api/v1/career-profiles?major=Công nghệ thông tin`. | Chỉ hiển thị sinh viên có `career_profile_visibility = true`. | **200 OK**. Trả danh sách DTO Public, tuyệt đối không trả số điện thoại, CCCD. |
+| **TC-STU-13** | Employer tìm kiếm & xem chi tiết sinh viên công khai | Gọi `GET /api/v1/employer/student-profiles?major=cong+nghe` hoặc `GET /api/v1/career-profiles`. | Công ty phải `APPROVED`; SV bật `career_profile_visibility = true`, User `ACTIVE`, Master `ACTIVE` (Quyết định 2C). | **200 OK**. Trả danh sách `items` + `meta` (riêng `/career-profiles` kèm `total`), áp dụng Data Masking 2 lớp; xem chi tiết ghi `VIEW_PUBLIC_STUDENT_PROFILE`; công ty chưa duyệt trả `403`. |
 | **TC-STU-14** | Employer cố tình truy vấn CV riêng tư trái quyền | Gọi API tải trực tiếp tệp CV của sinh viên khi chưa nộp đơn. | Không có quan hệ ứng tuyển hợp lệ. | **403 Forbidden** ("Bạn không có quyền truy cập tài liệu này"). |
 | **TC-STU-15** | Sinh viên đổi CV mặc định sau khi đã nộp đơn ứng tuyển | Sinh viên nộp đơn dùng CV A. Sau đó đổi CV mặc định sang CV B. | Kiểm tra đơn ứng tuyển trong Module 04. | **Bảo toàn dữ liệu**: Đơn ứng tuyển vẫn tham chiếu chính xác CV A đã nộp ban đầu. |
 
@@ -990,7 +1008,7 @@ Bảng ma trận truy vết chứng minh mối liên kết chặt chẽ giữa Y
 | **FR-STU-02** | Quản lý Profile cá nhân | `students`, `student_masters` | BR-01, BR-02, BR-07, BR-14 | `GET /api/v1/students/me`<br>`PATCH /api/v1/students/me` | TC-STU-01, 02, 03 |
 | **FR-STU-03** | Quản lý Kỹ năng, Kinh nghiệm, Dự án | `student_skills`, `student_experiences`, `student_projects` | BR-01, BR-08, BR-09 | `POST/PATCH/DELETE /api/v1/students/me/skills`<br>`POST/PATCH/DELETE /api/v1/students/me/experiences`<br>`POST/PATCH/DELETE /api/v1/students/me/projects` | TC-STU-04, 05, 06, 07, 08 |
 | **FR-STU-04** | Quản lý Đa hồ sơ CV & MinIO Storage | `student_cvs`, `files` | BR-01, BR-10, BR-11 | `GET/POST /api/v1/students/me/cvs`<br>`PATCH /api/v1/students/me/cvs/:cvId/default`<br>`DELETE /api/v1/students/me/cvs/:cvId` | TC-STU-09, 10, 11, 15 |
-| **FR-STU-05** | Public Career Profile & Search | `students`, `student_skills`, `student_experiences`, `student_projects` | BR-12, BR-13 | `PATCH /api/v1/students/me/visibility`<br>`GET /api/v1/career-profiles`<br>`GET /api/v1/career-profiles/:studentId` | TC-STU-12, 13, 14 |
+| **FR-STU-05** | Public Career Profile & Search | `students`, `student_masters`, `users`, `student_skills`, `student_experiences`, `student_projects`, `files` | BR-12, BR-13 | `PATCH /api/v1/students/me/visibility`<br>`GET /api/v1/employer/student-profiles`<br>`GET /api/v1/employer/student-profiles/:studentId`<br>`GET /api/v1/career-profiles`<br>`GET /api/v1/career-profiles/:studentId` | TC-STU-12, 13, 14 |
 
 ---
 
@@ -1020,7 +1038,7 @@ Module 02 (Student Registration & Profile) chỉ được xác nhận hoàn thà
 
 ### 15.4. Tiêu chí Hiển thị và Bảo vệ Dữ liệu Công khai
 - [x] **Mặc định Bảo mật Riêng tư:** Mọi hồ sơ sinh viên mới tạo đều có `career_profile_visibility = false`.
-- [x] **Phân tách DTO Công khai Tuyệt đối:** API tìm kiếm hồ sơ của Employer chỉ trả về các sinh viên đã bật hiển thị, và tuyệt đối không làm lộ Số điện thoại, Địa chỉ, CCCD, Mật khẩu.
+- [x] **Phân tách DTO Công khai & Data Masking 2 lớp:** API tìm kiếm/xem chi tiết (`/employer/student-profiles*` và `/career-profiles*`) kiểm tra công ty `APPROVED` (đối với `EMPLOYER`), dùng `SELECT` allowlist + `maskPiiInFreeText` che email/SĐT/CCCD trong văn bản tự do (trừ `projectUrl`), chống Search Oracle Attack khi tìm `keyword`, và ghi audit `VIEW_PUBLIC_STUDENT_PROFILE` ở detail.
 
 ---
 

@@ -315,6 +315,9 @@ CREATE TABLE student_masters (
     CONSTRAINT fk_student_masters_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
     CONSTRAINT chk_student_masters_academic_year CHECK (academic_year IS NULL OR academic_year > 0)
 );
+
+CREATE INDEX idx_student_masters_status_academic_year
+ON student_masters(status, academic_year);
 ```
 
 | Cột | Kiểu dữ liệu | Nullable | Mặc định | Ý nghĩa / Ràng buộc toàn vẹn |
@@ -339,6 +342,8 @@ CREATE TABLE students (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     student_master_id UUID NOT NULL,
     user_id UUID NOT NULL,
+    display_name VARCHAR(150) NULL DEFAULT NULL,
+    avatar_file_id UUID NULL DEFAULT NULL,
     phone VARCHAR(30) NULL DEFAULT NULL,
     bio TEXT NULL DEFAULT NULL,
     address TEXT NULL DEFAULT NULL,
@@ -349,9 +354,14 @@ CREATE TABLE students (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT uq_students_master UNIQUE (student_master_id),
     CONSTRAINT uq_students_user UNIQUE (user_id),
+    CONSTRAINT uq_students_avatar_file UNIQUE (avatar_file_id),
     CONSTRAINT fk_students_master FOREIGN KEY (student_master_id) REFERENCES student_masters(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_students_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+    CONSTRAINT fk_students_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT students_avatar_file_id_fkey FOREIGN KEY (avatar_file_id) REFERENCES files(id) ON DELETE SET NULL
 );
+
+CREATE INDEX idx_students_visibility_updated_id_desc
+ON students(career_profile_visibility, updated_at DESC, id DESC);
 ```
 
 | Cột | Kiểu dữ liệu | Nullable | Mặc định | Ý nghĩa / Ràng buộc toàn vẹn |
@@ -359,6 +369,8 @@ CREATE TABLE students (
 | `id` | `UUID` | **NO** | `gen_random_uuid()` | Khóa chính. |
 | `student_master_id` | `UUID` | **NO** | — | FK tham chiếu `student_masters(id)`; UNIQUE 1-1; cấm xóa gốc. |
 | `user_id` | `UUID` | **NO** | — | FK tham chiếu `users(id)`; UNIQUE 1-1. |
+| `display_name` | `VARCHAR(150)` | YES | `NULL` | Tên hiển thị tùy chỉnh của sinh viên (nếu `NULL` dùng `student_masters.full_name`). |
+| `avatar_file_id` | `UUID` | YES | `NULL` | FK tham chiếu `files(id)` (`ON DELETE SET NULL`), UNIQUE (`uq_students_avatar_file`); sinh Presigned URL 1h cho avatar. |
 | `phone` | `VARCHAR(30)` | YES | `NULL` | Số điện thoại liên hệ cá nhân (Private Student Data). |
 | `bio` | `TEXT` | YES | `NULL` | Đoạn giới thiệu bản thân / mục tiêu nghề nghiệp. |
 | `address` | `TEXT` | YES | `NULL` | Địa chỉ thường trú / liên hệ. |
@@ -378,16 +390,23 @@ CREATE TABLE student_skills (
     skill_name VARCHAR(100) NOT NULL,
     proficiency VARCHAR(30) NULL DEFAULT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT fk_student_skills_student FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
-    CONSTRAINT uq_student_skills_name UNIQUE (student_id, skill_name)
+    CONSTRAINT fk_student_skills_student FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
 );
+
+-- Chống trùng kỹ năng không phân biệt chữ hoa/thường (migration 20261114160000)
+CREATE UNIQUE INDEX uq_student_skills_name
+ON student_skills (student_id, LOWER(skill_name));
+
+-- Tối ưu bộ lọc kỹ năng OR trong Module 03 (migration 20261223161814)
+CREATE INDEX IF NOT EXISTS idx_student_skills_lower_btrim_skill_name
+ON student_skills (LOWER(btrim(skill_name)), student_id);
 ```
 
 | Cột | Kiểu dữ liệu | Nullable | Mặc định | Ý nghĩa / Ràng buộc toàn vẹn |
 | :--- | :--- | :---: | :--- | :--- |
 | `id` | `UUID` | **NO** | `gen_random_uuid()` | Khóa chính. |
 | `student_id` | `UUID` | **NO** | — | FK tham chiếu `students(id)` ON DELETE CASCADE. |
-| `skill_name` | `VARCHAR(100)` | **NO** | — | Tên kỹ năng (ví dụ: Node.js, SQL, Java); UNIQUE theo sinh viên. |
+| `skill_name` | `VARCHAR(100)` | **NO** | — | Tên kỹ năng (ví dụ: Node.js, SQL, Java); UNIQUE case-insensitive theo `(student_id, LOWER(skill_name))` qua `uq_student_skills_name`. |
 | `proficiency` | `VARCHAR(30)` | YES | `NULL` | Mức độ thành thạo (Beginner, Intermediate, Advanced). |
 | `created_at` | `TIMESTAMPTZ` | **NO** | `now()` | Thời điểm tạo. |
 
@@ -1182,9 +1201,9 @@ Hệ thống thiết lập chiến lược đánh chỉ mục toàn diện, ưu 
 | `permissions`| `UNIQUE(code)` | Tra cứu phân quyền nguyên tử. |
 | `user_roles` | `PK(user_id, role_id)`<br>`INDEX(role_id)` | Tra cứu hai chiều giữa người dùng và vai trò. |
 | `role_permissions` | `PK(role_id, permission_id)`<br>`INDEX(permission_id)` | Tra cứu ma trận phân quyền trong NestJS Execution Context. |
-| `student_masters` | `UNIQUE(student_code)`<br>`UNIQUE(institutional_email)`<br>`INDEX(status)` | Tra cứu đối soát MSSV lúc đăng ký; lọc danh sách sinh viên. |
-| `students` | `UNIQUE(student_master_id)`<br>`UNIQUE(user_id)`<br>`INDEX(career_profile_visibility)` | Truy vấn hồ sơ cá nhân; lọc các hồ sơ Career Profile công khai. |
-| `student_skills` | `UNIQUE(student_id, skill_name)` | Chống gắn trùng kỹ năng; JOIN danh mục kỹ năng. |
+| `student_masters` | `UNIQUE(student_code)`<br>`UNIQUE(institutional_email)`<br>`idx_student_masters_status_academic_year` (`status, academic_year`) | Tra cứu đối soát MSSV lúc đăng ký; tối ưu lọc trạng thái học vụ & khóa tuyển sinh trong Module 03 (`TASK-S3-10a`). |
+| `students` | `UNIQUE(student_master_id)`<br>`UNIQUE(user_id)`<br>`UNIQUE(avatar_file_id)` (`uq_students_avatar_file`)<br>`idx_students_visibility_updated_id_desc` (`career_profile_visibility, updated_at DESC, id DESC`) | Truy vấn hồ sơ cá nhân; tối ưu lọc hồ sơ công khai và sắp xếp mặc định `updated_at DESC, id DESC` ở Module 03 (`TASK-S3-10a`). |
+| `student_skills` | `uq_student_skills_name` (Expression Unique Index: `student_id, LOWER(skill_name)`)<br>`idx_student_skills_lower_btrim_skill_name` (Expression Index: `LOWER(btrim(skill_name)), student_id`) | Chống gắn trùng kỹ năng không phân biệt hoa/thường; tối ưu bộ lọc kỹ năng (OR logic via `EXISTS`) trong Module 03 (`TASK-S3-10a`). |
 | `student_experiences`| `INDEX(student_id, start_date DESC)` | Sắp xếp timeline kinh nghiệm làm việc của sinh viên. |
 | `student_projects` | `INDEX(student_id)` | Truy vấn danh mục dự án cá nhân. |
 | `files` | `UNIQUE(storage_key)`<br>`INDEX(owner_user_id)` | Xác thực tham chiếu tệp trên MinIO; kiểm tra hạn ngạch người dùng. |
@@ -1346,8 +1365,9 @@ autovacuum_vacuum_scale_factor = 0.1
 ### 6.2. Tiện ích mở rộng và Chuẩn múi giờ (Timezone Standard)
 
 ```sql
--- Kích hoạt tiện ích sinh mã UUID và mã hóa
+-- Kích hoạt tiện ích sinh mã UUID, mã hóa và tìm kiếm tiếng Việt không dấu (Module 03 & Module 07)
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS unaccent;
 
 -- Thiết lập chuẩn múi giờ UTC trên toàn bộ phiên kết nối CSDL
 SET timezone TO 'UTC';
