@@ -22,9 +22,9 @@ import {
 import { getCompanyInitials } from "@/features/companies/utils/verificationDisplay";
 import { usePermission } from "@/shared/hooks/usePermission";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
-import { cn } from "@/shared/lib/cn";
 import { EmployerJobForm } from "../components/EmployerJobForm";
 import { EmployerOnboardingGateBanner } from "../components/EmployerOnboardingGateBanner";
+import { JobLifecycleStepsBar } from "../components/JobLifecycleStepsBar";
 import {
   getEmployerOnboardingGateCopy,
   getTodayVnDateString,
@@ -44,10 +44,10 @@ interface CreateJobLocationState {
 const CREATE_FORM_ID = "employer-job-create-form";
 
 const LIFECYCLE_STEPS = [
-  { step: 1, label: "Soạn bản nháp", active: true },
-  { step: 2, label: "Gửi Career Center duyệt", active: false },
-  { step: 3, label: "Hiển thị cho SV AGU", active: false },
-  { step: 4, label: "Tiếp nhận hồ sơ", active: false },
+  { step: 1, label: "Soạn bản nháp", state: "active" },
+  { step: 2, label: "Gửi Career Center duyệt", state: "todo" },
+  { step: 3, label: "Hiển thị cho SV AGU", state: "todo" },
+  { step: 4, label: "Tiếp nhận hồ sơ", state: "todo" },
 ] as const;
 
 /**
@@ -258,7 +258,7 @@ export default function EmployerJobCreatePage(): ReactElement {
                   Soạn tin tuyển dụng mới
                 </h1>
                 {isCompanyApproved && (
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill bg-sand/20 px-2.5 py-0.5 text-caption font-semibold text-sand">
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-sand bg-sand px-2.5 py-0.5 text-caption font-semibold text-[var(--c-signature-hero-from)] shadow-sm">
                     <BadgeCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>Đối tác xác thực AGU</span>
                   </span>
@@ -286,9 +286,9 @@ export default function EmployerJobCreatePage(): ReactElement {
             <Button
               type="submit"
               form={CREATE_FORM_ID}
-              variant="primary"
+              variant="outline"
               size="sm"
-              className="min-h-[40px] bg-sand font-semibold text-[var(--c-signature-hero-from)] shadow-sm hover:bg-sand-100 hover:text-[var(--c-signature-hero-from)] active:bg-sand"
+              className="min-h-[40px] border-sand bg-sand px-4 font-semibold text-[var(--c-signature-hero-from)] shadow-sm transition-colors hover:border-white hover:bg-white hover:text-[var(--c-signature-hero-from)] active:bg-brand-50"
               disabled={isFormLocked || createJobMutation.isPending}
               isLoading={createJobMutation.isPending}
             >
@@ -298,36 +298,11 @@ export default function EmployerJobCreatePage(): ReactElement {
           </div>
         </div>
 
-        {/* Thanh tiến trình vòng đời 4 bước trên nền AGU Signature */}
-        <ol
-          aria-label="Quy trình xuất bản tin tuyển dụng AGU"
-          className="mt-4 grid grid-cols-2 gap-2 border-t border-white/15 pt-3.5 desktop:grid-cols-4"
-        >
-          {LIFECYCLE_STEPS.map((item) => (
-            <li
-              key={item.step}
-              aria-current={item.active ? "step" : undefined}
-              className={cn(
-                "flex items-center gap-2 rounded-input border px-3 py-2 text-caption",
-                item.active
-                  ? "border-sand/60 bg-sand/20 font-semibold text-white"
-                  : "border-white/15 bg-white/5 font-medium text-white/70",
-              )}
-            >
-              <span
-                className={cn(
-                  "flex h-5 w-5 shrink-0 items-center justify-center rounded-pill font-mono text-caption font-bold",
-                  item.active
-                    ? "bg-sand text-[var(--c-signature-hero-from)]"
-                    : "bg-white/15 text-white/80",
-                )}
-              >
-                {item.step}
-              </span>
-              <span className="truncate">{item.label}</span>
-            </li>
-          ))}
-        </ol>
+        {/* Thanh tiến trình vòng đời 4 bước phân màu AGU */}
+        <JobLifecycleStepsBar
+          steps={LIFECYCLE_STEPS}
+          ariaLabel="Quy trình xuất bản tin tuyển dụng AGU"
+        />
       </header>
 
       {/* Onboarding Gate Banner khi doanh nghiệp chưa APPROVED */}

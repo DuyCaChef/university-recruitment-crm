@@ -11,7 +11,6 @@ import {
   BadgeCheck,
   Banknote,
   CalendarClock,
-  Check,
   Clock,
   FileText,
   Info,
@@ -31,13 +30,13 @@ import {
 import { getCompanyInitials } from "@/features/companies/utils/verificationDisplay";
 import { usePermission } from "@/shared/hooks/usePermission";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
-import { cn } from "@/shared/lib/cn";
 import { formatDateTime } from "@/shared/lib/formatDate";
 import {
   CloseJobConfirmDialog,
   SubmitJobConfirmDialog,
 } from "../components/EmployerJobActionDialogs";
 import { EmployerOnboardingGateBanner } from "../components/EmployerOnboardingGateBanner";
+import { JobLifecycleStepsBar } from "../components/JobLifecycleStepsBar";
 import {
   JobDeadlineInfo,
   JobEmploymentMeta,
@@ -333,7 +332,7 @@ export default function EmployerJobDetailPage(): ReactElement {
                   </span>
                 )}
                 {isCompanyApproved && (
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-white/25 bg-white/15 px-2.5 py-0.5 text-caption font-semibold text-sand">
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-sand bg-sand px-2.5 py-0.5 text-caption font-semibold text-[var(--c-signature-hero-from)] shadow-sm">
                     <BadgeCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>Đối tác xác thực AGU</span>
                   </span>
@@ -387,13 +386,13 @@ export default function EmployerJobDetailPage(): ReactElement {
             {actions.submit.visible && (
               <Button
                 type="button"
-                variant="primary"
+                variant="outline"
                 size="sm"
                 disabled={!actions.submit.allowed || isAnyActionPending}
                 isLoading={submitMutation.isPending}
                 title={actions.submit.reason ?? actions.submit.label}
                 onClick={() => setSubmitDialogOpen(true)}
-                className="min-h-[40px] bg-white font-semibold text-brand-900 shadow-sm hover:bg-brand-50 hover:text-brand-900 active:bg-brand-100 disabled:bg-white/20 disabled:text-white/70"
+                className="min-h-[40px] border-sand bg-sand px-4 font-semibold text-[var(--c-signature-hero-from)] shadow-sm transition-colors hover:border-white hover:bg-white hover:text-[var(--c-signature-hero-from)] active:bg-brand-50 disabled:border-white/20 disabled:bg-white/10 disabled:text-white/60"
               >
                 {actions.submit.allowed ? (
                   <Send className="h-4 w-4" aria-hidden="true" />
@@ -426,44 +425,11 @@ export default function EmployerJobDetailPage(): ReactElement {
           </div>
         </div>
 
-        {/* Thanh tiến trình vòng đời 4 bước */}
-        <ol
-          aria-label="Trạng thái vòng đời tin tuyển dụng"
-          className="mt-4 grid grid-cols-2 gap-2.5 border-t border-white/15 pt-4 desktop:grid-cols-4"
-        >
-          {lifecycleSteps.map((item) => (
-            <li
-              key={item.step}
-              aria-current={item.state === "active" ? "step" : undefined}
-              className={cn(
-                "flex items-center gap-2.5 rounded-input border px-3.5 py-2.5 text-caption transition-colors",
-                item.state === "active"
-                  ? "border-white bg-white font-bold text-brand-900 shadow-sm"
-                  : item.state === "done"
-                    ? "border-white/30 bg-white/15 font-semibold text-white"
-                    : "border-white/20 bg-white/10 font-medium text-white/90",
-              )}
-            >
-              <span
-                className={cn(
-                  "flex h-6 w-6 shrink-0 items-center justify-center rounded-pill font-mono text-caption font-bold",
-                  item.state === "active"
-                    ? "bg-brand-600 text-white"
-                    : item.state === "done"
-                      ? "bg-sand text-[var(--c-signature-hero-from)]"
-                      : "bg-white/20 text-white",
-                )}
-              >
-                {item.state === "done" ? (
-                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  item.step
-                )}
-              </span>
-              <span className="truncate">{item.label}</span>
-            </li>
-          ))}
-        </ol>
+        {/* Thanh tiến trình vòng đời 4 bước phân màu AGU */}
+        <JobLifecycleStepsBar
+          steps={lifecycleSteps}
+          ariaLabel="Trạng thái vòng đời tin tuyển dụng"
+        />
       </header>
 
       {/* Onboarding Gate Banner khi công ty chưa APPROVED / bị SUSPENDED */}
