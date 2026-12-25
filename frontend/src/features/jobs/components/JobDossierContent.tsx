@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import {
   AlertCircle,
   Archive,
-  Award,
   BadgeCheck,
   Banknote,
   Briefcase,
@@ -14,6 +13,7 @@ import {
   FileText,
   Globe,
   Laptop,
+  ListChecks,
   Mail,
   MapPin,
   ShieldCheck,
@@ -225,7 +225,7 @@ export function JobDossierDocument({
         job.skills.length > 0
           ? `${job.skills.length} kỹ năng`
           : "Không giới hạn",
-      icon: Award,
+      icon: ListChecks,
     },
   ] as const;
 
@@ -319,9 +319,10 @@ export function JobDossierDocument({
         <div className="min-w-0 space-y-8 p-5 md:p-7 desktop:col-span-8">
           <section aria-labelledby="dossier-jd-heading" className="space-y-4">
             <div className="flex items-center gap-2.5 border-b border-line pb-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-input bg-brand-600 text-white">
-                <FileText className="h-4 w-4" aria-hidden="true" />
-              </span>
+              <FileText
+                className="h-5 w-5 shrink-0 text-brand-600"
+                aria-hidden="true"
+              />
               <div>
                 <h3
                   id="dossier-jd-heading"
@@ -338,9 +339,10 @@ export function JobDossierDocument({
           <section aria-labelledby="dossier-skills-heading" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-input bg-mauve-ink text-surface">
-                  <Award className="h-4 w-4" aria-hidden="true" />
-                </span>
+                <ListChecks
+                  className="h-5 w-5 shrink-0 text-brand-600"
+                  aria-hidden="true"
+                />
                 <h3
                   id="dossier-skills-heading"
                   className="text-body-lg font-bold uppercase tracking-wide text-ink"

@@ -1,7 +1,7 @@
 # DESIGN_SYSTEM.md
 Quy ước thiết kế và frontend cho hệ thống Web CRM Kết nối Sinh viên – Doanh nghiệp (Cổng Việc làm AGU).
 
-- **Phiên bản:** 2.0.0 (chính thức, đồng bộ 100% với mã nguồn và kiến trúc hệ thống)
+- **Phiên bản:** 2.2.0 (chính thức, đồng bộ 100% với mã nguồn và kiến trúc hệ thống)
 - **Phạm vi:** toàn bộ giao diện React của 4 actor: Sinh viên, Doanh nghiệp, Cán bộ Career Center, Quản trị hệ thống.
 - **Nguyên tắc:** file này là nguồn duy nhất cho màu sắc, font, khoảng cách, bo góc, responsive và quy ước code. Không hard-code giá trị ngoài các token định nghĩa ở đây.
 
@@ -406,6 +406,12 @@ Mọi component nằm trong `src/components/ui/` và chỉ dùng token của m�
 - Avatar sinh viên: hình tròn, nếu không có ảnh hiển thị chữ cái đầu trên nền `brand-100`.
 - Logo doanh nghiệp: ô vuông bo `radius-input`, nếu không có logo hiển thị 2 chữ cái viết tắt trên nền `mist-100`.
 
+### 6.11 Icon tiêu đề mục
+- Dùng icon Lucide dạng nét viền, đơn giản và đúng ngữ nghĩa của mục (ví dụ: `FileText` cho mô tả, `MapPin` cho địa điểm, `Banknote` cho lương, `ListChecks` cho yêu cầu/kỹ năng).
+- Icon tiêu đề đứng độc lập, không đặt trong ô nền, hình tròn, badge hoặc khung trang trí riêng.
+- Dùng thống nhất màu chủ đạo `brand-600` cho icon tiêu đề giữa các mục và giữa chế độ xem/chỉnh sửa; không dùng màu semantic/phụ để phân biệt các nhóm nội dung.
+- Kích thước chuẩn `20px` (`h-5 w-5`). Icon chỉ mang tính trang trí khi tiêu đề đã diễn đạt đầy đủ thì đặt `aria-hidden="true"`.
+
 ---
 
 ## 7. Layout và điều hướng
@@ -698,6 +704,7 @@ Dải thông báo đầu trang dùng component `Banner` với các biến thể 
 
 | Phiên bản | Ngày | Nội dung |
 | :-- | :-- | :-- |
+| 2.2.0 | 25/12/2026 | Bổ sung quy tắc icon tiêu đề mục: icon Lucide nét viền, không có nền bao quanh và dùng thống nhất màu chủ đạo `brand-600` tại mục 6.11. |
 | 2.1.0 | 16/12/2026 | Bổ sung quy chuẩn **Inline Status Indicator** cho cột trạng thái trong bảng và thẻ danh sách (icon ngữ nghĩa + chữ màu semantic, bỏ nền và viền bao quanh) tại mục 6.3 và 6.5. |
 | 2.0.0 | 18/11/2026 | Refactor toàn bộ frontend sang kiến trúc feature-based. Thêm `cva`, cập nhật Tailwind config với design tokens đầy đủ (tokens.css), gộp 3 layout thành AppLayout responsive 3 mốc, chốt Google SSO + JIT cho STUDENT, cập nhật mục 1/7.1/10.3/14. |
 | 1.0 | 17/11/2026 | Khởi tạo bản đề xuất: chủ đạo `#1D4E5F`, nhóm đất nung, font Be Vietnam Pro và JetBrains Mono, responsive 3 mốc, theme sáng và tối, quy ước React và Role-Based UI |

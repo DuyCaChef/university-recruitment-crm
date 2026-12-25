@@ -7,7 +7,6 @@ import {
 } from "react-hook-form";
 import {
   AlertCircle,
-  Award,
   BadgeCheck,
   Banknote,
   Briefcase,
@@ -19,6 +18,7 @@ import {
   GraduationCap,
   Info,
   Laptop,
+  ListChecks,
   Lock,
   MapPin,
   Save,
@@ -465,9 +465,10 @@ export function EmployerJobForm({
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-200/70 bg-brand-50/75 px-5 py-4 md:px-6">
               <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-input bg-brand-600 text-white shadow-sm">
-                  <FileText className="h-4.5 w-4.5" aria-hidden="true" />
-                </span>
+                <FileText
+                  className="h-5 w-5 shrink-0 text-brand-600"
+                  aria-hidden="true"
+                />
                 <div>
                   <h2 id="job-section-basic-heading" className="text-h3 text-ink">
                     Thông tin vị trí tuyển dụng
@@ -582,9 +583,10 @@ export function EmployerJobForm({
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-info-border/50 bg-mist-100/60 px-5 py-4 md:px-6">
               <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-input bg-mist-ink text-surface shadow-sm">
-                  <MapPin className="h-4.5 w-4.5" aria-hidden="true" />
-                </span>
+                <MapPin
+                  className="h-5 w-5 shrink-0 text-brand-600"
+                  aria-hidden="true"
+                />
                 <div>
                   <h2
                     id="job-section-location-heading"
@@ -686,9 +688,10 @@ export function EmployerJobForm({
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-warning-border/50 bg-sand-100/65 px-5 py-4 md:px-6">
               <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-input bg-clay-600 text-white shadow-sm">
-                  <Banknote className="h-4.5 w-4.5" aria-hidden="true" />
-                </span>
+                <Banknote
+                  className="h-5 w-5 shrink-0 text-brand-600"
+                  aria-hidden="true"
+                />
                 <div>
                   <h2
                     id="job-section-compensation-heading"
@@ -902,7 +905,7 @@ export function EmployerJobForm({
             </fieldset>
           </section>
 
-          {/* Nhóm 4: Kỹ năng yêu cầu — Điểm nhấn Mauve + Icon Award */}
+          {/* Nhóm 4: Kỹ năng yêu cầu — Điểm nhấn Mauve + Icon checklist */}
           <section
             id="job-section-skills"
             tabIndex={-1}
@@ -911,9 +914,10 @@ export function EmployerJobForm({
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-mauve-100/65 px-5 py-4 md:px-6">
               <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-input bg-mauve-ink text-surface shadow-sm">
-                  <Award className="h-4.5 w-4.5" aria-hidden="true" />
-                </span>
+                <ListChecks
+                  className="h-5 w-5 shrink-0 text-brand-600"
+                  aria-hidden="true"
+                />
                 <div>
                   <h2
                     id="job-section-skills-heading"
