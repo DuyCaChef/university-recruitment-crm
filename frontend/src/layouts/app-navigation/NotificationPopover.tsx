@@ -88,7 +88,7 @@ export function NotificationPopover({
               <Link
                 to={notificationsRoute}
                 onClick={close}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-button py-1.5 text-caption font-semibold text-brand-text transition-colors hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-button py-1.5 text-caption font-semibold text-brand-text transition-colors hover:bg-brand-200 hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 <span>Xem tất cả thông báo</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

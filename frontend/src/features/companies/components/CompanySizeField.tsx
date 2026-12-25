@@ -285,10 +285,10 @@ export function CompanySizeField({
                       className={cn(
                         "flex w-full items-center justify-between gap-2 rounded-button px-2.5 py-2 text-left text-small transition-colors",
                         isSelected
-                          ? "bg-brand-50 font-semibold text-brand-700"
+                          ? "bg-brand-100 font-semibold text-brand-800"
                           : isHighlighted
-                            ? "bg-subtle text-ink"
-                            : "text-ink hover:bg-subtle",
+                            ? "bg-brand-200 text-brand-800"
+                            : "text-ink hover:bg-brand-200 hover:text-brand-800",
                       )}
                     >
                       <span className="flex items-center gap-2">
@@ -324,7 +324,7 @@ export function CompanySizeField({
                     setHighlightedIndex(-1);
                     onBlur?.();
                   }}
-                  className="flex w-full items-center justify-between gap-2 rounded-button bg-subtle/70 px-2.5 py-2 text-left text-small text-ink hover:bg-brand-50 hover:text-brand-700"
+                  className="flex w-full items-center justify-between gap-2 rounded-button bg-subtle/70 px-2.5 py-2 text-left text-small text-ink transition-colors hover:bg-brand-200 hover:text-brand-800"
                 >
                   <span className="truncate">
                     Dùng quy mô tùy chỉnh:{" "}

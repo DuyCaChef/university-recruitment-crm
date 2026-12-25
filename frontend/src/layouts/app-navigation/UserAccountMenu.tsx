@@ -125,11 +125,11 @@ export function UserAccountMenu({
                   to={link.to}
                   role="menuitem"
                   onClick={close}
-                  className="flex items-center justify-between rounded-button px-3 py-2 text-small font-medium text-ink transition-colors hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="group flex items-center justify-between rounded-button px-3 py-2 text-small font-medium text-ink transition-colors hover:bg-brand-200 hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   <span>{link.label}</span>
                   <ChevronRight
-                    className="h-3.5 w-3.5 text-ink-3"
+                    className="h-3.5 w-3.5 text-ink-3 group-hover:text-brand-800"
                     aria-hidden="true"
                   />
                 </Link>
@@ -142,7 +142,7 @@ export function UserAccountMenu({
             type="button"
             role="menuitem"
             onClick={toggleTheme}
-            className="flex w-full items-center justify-between rounded-button px-3 py-2 text-small font-medium text-ink transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="group flex w-full items-center justify-between rounded-button px-3 py-2 text-small font-medium text-ink transition-colors hover:bg-brand-200 hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             <span className="inline-flex items-center gap-2">
               {isDark ? (
@@ -152,7 +152,7 @@ export function UserAccountMenu({
               )}
               <span>Giao diện</span>
             </span>
-            <span className="rounded-pill border border-line bg-canvas px-2 py-0.5 text-caption font-semibold text-ink-2">
+            <span className="rounded-pill border border-line bg-canvas px-2 py-0.5 text-caption font-semibold text-ink-2 group-hover:text-brand-800">
               {isDark ? "Tối" : "Sáng"}
             </span>
           </button>

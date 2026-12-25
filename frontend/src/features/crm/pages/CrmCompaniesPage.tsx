@@ -290,8 +290,8 @@ function FilterSelectDropdown<T extends string>({
                 className={cn(
                   "flex w-full items-center justify-between gap-2 rounded-button px-2.5 py-2 text-left text-small transition-colors",
                   value === undefined
-                    ? "bg-brand-100/85 font-semibold text-brand-800"
-                    : "text-ink hover:bg-brand-50 hover:text-brand-700",
+                    ? "bg-brand-100 font-semibold text-brand-800"
+                    : "text-ink hover:bg-brand-200 hover:text-brand-800",
                 )}
               >
                 <span>Tất cả</span>
@@ -319,8 +319,8 @@ function FilterSelectDropdown<T extends string>({
                   className={cn(
                     "flex w-full items-center justify-between gap-2 rounded-button px-2.5 py-2 text-left text-small transition-colors",
                     selected
-                      ? "bg-brand-100/85 font-semibold text-brand-800"
-                      : "text-ink hover:bg-brand-50 hover:text-brand-700",
+                      ? "bg-brand-100 font-semibold text-brand-800"
+                      : "text-ink hover:bg-brand-200 hover:text-brand-800",
                   )}
                 >
                   <span className="inline-flex items-center gap-2">
@@ -435,8 +435,8 @@ function IndustryFilterCombobox({
                     className={cn(
                       "flex w-full items-center justify-between gap-2 rounded-button px-2.5 py-1.5 text-left text-small transition-colors",
                       selected
-                        ? "bg-brand-100/85 font-semibold text-brand-800"
-                        : "text-ink hover:bg-brand-50 hover:text-brand-700",
+                        ? "bg-brand-100 font-semibold text-brand-800"
+                        : "text-ink hover:bg-brand-200 hover:text-brand-800",
                     )}
                   >
                     <span className="truncate">{item}</span>
