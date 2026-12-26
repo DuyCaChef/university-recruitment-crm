@@ -147,6 +147,8 @@ export default {
         sage: {
           DEFAULT: "var(--c-sage)",
           100: "var(--c-sage-100)",
+          600: "var(--c-sage-600)",
+          700: "var(--c-sage-700)",
           ink: "var(--c-sage-ink)",
         },
 

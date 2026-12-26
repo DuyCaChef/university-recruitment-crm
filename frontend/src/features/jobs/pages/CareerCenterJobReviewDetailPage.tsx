@@ -710,7 +710,7 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
                         setDialogError(null);
                         setApproveOpen(true);
                       }}
-                      className="border-sage-ink bg-sage-ink font-semibold text-white shadow-sm hover:border-sage hover:bg-sage hover:text-ink disabled:border-line disabled:bg-subtle disabled:text-ink-3"
+                      className="border-sage-600 bg-sage-600 font-semibold text-white shadow-sm hover:border-sage-700 hover:bg-sage-700 disabled:border-line disabled:bg-subtle disabled:text-ink-3"
                     >
                       {approveMutation.isPending ? (
                         <>

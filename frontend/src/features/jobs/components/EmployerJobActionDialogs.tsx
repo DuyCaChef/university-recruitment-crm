@@ -220,7 +220,7 @@ export function SubmitJobConfirmDialog({
       isBusy={isSubmitting}
       onClose={onClose}
       header={
-        <div className="shrink-0 bg-sage-ink px-5 py-5 text-white md:px-6">
+        <div className="shrink-0 bg-sage-600 px-5 py-5 text-white md:px-6">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-3.5">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card border border-white/60 bg-surface text-sage-ink shadow-sm">
@@ -228,7 +228,7 @@ export function SubmitJobConfirmDialog({
               </div>
 
               <div className="min-w-0">
-                <p className="text-caption font-bold uppercase tracking-wider text-sage-100">
+                <p className="text-caption font-bold uppercase tracking-wider text-white/90">
                   {isResubmit
                     ? "Thẩm định lại hồ sơ • Career Center AGU"
                     : "Trình duyệt tin tuyển dụng • Career Center AGU"}
@@ -294,7 +294,7 @@ export function SubmitJobConfirmDialog({
               size="md"
               disabled={isSubmitting}
               onClick={onConfirm}
-              className="h-10 border-sage-ink bg-sage-ink px-5 text-small font-semibold text-white shadow-sm hover:border-sage hover:bg-sage hover:text-ink"
+              className="h-10 border-sage-600 bg-sage-600 px-5 text-small font-semibold text-white shadow-sm hover:border-sage-700 hover:bg-sage-700"
             >
               {isSubmitting ? (
                 <>

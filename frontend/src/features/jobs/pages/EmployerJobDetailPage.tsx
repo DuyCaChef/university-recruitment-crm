@@ -661,7 +661,7 @@ export default function EmployerJobDetailPage(): ReactElement {
                 }
                 title={actions.submit.reason ?? undefined}
                 onClick={handleOpenSubmitDialog}
-                className="border-sage-ink bg-sage-ink text-white shadow-sm hover:border-sage hover:bg-sage hover:text-ink"
+                className="border-sage-600 bg-sage-600 text-white shadow-sm hover:border-sage-700 hover:bg-sage-700"
               >
                 {submitMutation.isPending ? (
                   <>

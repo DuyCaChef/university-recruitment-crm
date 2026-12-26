@@ -103,7 +103,9 @@ Nền tảng hiện hành: `html` 16px; `body` 14px với line-height 1.5; font 
 | | `sand-ink` | `#6B4A1C` | Chữ trên nền sand-100 |
 | **Sage** (xanh sage) | `sage` | `#7FA58A` | Biểu tượng thành công, biểu đồ |
 | | `sage-100` | `#DFEBE1` | Nền trạng thái thành công |
-| | `sage-ink` | `#2F5E42` | Chữ trên nền sage-100 |
+| | `sage-600` | `#2F5E42` | Nền nút/header hành động xanh Sage (chữ trắng) |
+| | `sage-700` | `#244A33` | Trạng thái hover của nút xanh Sage |
+| | `sage-ink` | `#2F5E42` | Chữ trên nền sage-100 (không dùng làm nền nút) |
 | **Mist** (xám xanh) | `mist-100` | `#DCE7ED` | Nền trạng thái thông tin, thẻ doanh nghiệp |
 | | `mist-ink` | `#2F5870` | Chữ trên nền mist-100 |
 | **Mauve** (tím xám) | `mauve-100` | `#E9E2E8` | Nền thẻ cán bộ, trạng thái phụ |
@@ -181,7 +183,8 @@ Theme tối áp dụng qua `data-theme="dark"` trên `<html>`, hoặc theo `pref
 | `clay-100` (nền) | `#F2E0D6` | `#3A2820` | |
 | `sand` / `sand-ink` | `#D6A964` / `#6B4A1C` | `#E0B878` / `#F4E8D2` | |
 | `sand-100` (nền) | `#F4E8D2` | `#3A2F1C` | |
-| `sage` / `sage-ink` | `#7FA58A` / `#2F5E42` | `#9CC4A8` / `#DFEBE1` | |
+| `sage` / `sage-ink` | `#7FA58A` / `#2F5E42` | `#9CC4A8` / `#DFEBE1` | `sage-ink` chỉ dùng làm chữ trên nền `sage-100`, không làm nền nút |
+| `sage-600` / `sage-700` | `#2F5E42` / `#244A33` | `#356E4C` / `#3D7B56` | Nền nút/header xanh Sage & hover, chữ trắng đạt tương phản cả 2 theme |
 | `sage-100` (nền) | `#DFEBE1` | `#1F3328` | |
 | `mist-ink` / `mist-100` | `#2F5870` / `#DCE7ED` | `#8FB3C6` / `#1C2D36` | |
 | `mauve-ink` / `mauve-100` | `#5A4560` / `#E9E2E8` | `#B9A3C0` / `#2E2632` | |
@@ -191,6 +194,7 @@ Quy tắc khi làm theme tối:
 - Bóng đổ gần như không nhìn thấy trên nền tối. Thay bằng viền `line` và độ sáng khác nhau của `surface`.
 - Ảnh logo và ảnh minh họa có nền trắng cần một nền `surface` riêng hoặc viền mỏng.
 - Kiểm tra cả hai theme trước khi merge: mọi màu chữ trên nền phải đạt tối thiểu 4.5:1 với nội dung thường và 3:1 với chữ lớn.
+- Tuyệt đối **không dùng token `*-ink`** (như `bg-sage-ink`, `bg-mauve-ink`, `bg-danger-ink`) làm nền cho nút bấm/header có chữ trắng — ở theme tối các token `*-ink` tự đổi sang màu rất sáng làm mất độ tương phản. Thay vào đó dùng token nền hành động riêng (`brand-600/700`, `sage-600/700`).
 
 ### 3.6 Màu ngữ nghĩa (semantic)
 

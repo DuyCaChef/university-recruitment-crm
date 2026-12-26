@@ -169,7 +169,7 @@ export function CareerCenterJobMobileList({
                     type="button"
                     disabled={!job.canApprove || isRowBusy}
                     onClick={() => onRequestApprove(job)}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-button border border-sage-ink bg-sage-ink px-3 text-small font-semibold text-white shadow-xs transition-colors hover:border-sage hover:bg-sage hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-ink-3"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-button border border-sage-600 bg-sage-600 px-3 text-small font-semibold text-white shadow-xs transition-colors hover:border-sage-700 hover:bg-sage-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-ink-3"
                   >
                     {isRowBusy ? (
                       <Loader2
