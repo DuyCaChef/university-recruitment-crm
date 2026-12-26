@@ -191,7 +191,7 @@ export function ApproveCareerCenterJobDialog({
       isBusy={isApproving}
       onClose={onClose}
       header={
-        <div className="shrink-0 bg-sage-600 px-5 py-5 text-white md:px-6">
+        <div className="shrink-0 bg-[var(--c-sage-600)] px-5 py-5 text-white md:px-6">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-3.5">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card border border-white/60 bg-surface text-sage-ink shadow-sm">
@@ -246,7 +246,7 @@ export function ApproveCareerCenterJobDialog({
             size="md"
             disabled={isApproving}
             onClick={onConfirm}
-            className="h-10 border-sage-600 bg-sage-600 px-5 text-small font-semibold text-white shadow-sm hover:border-sage-700 hover:bg-sage-700"
+            className="h-10 border-[var(--c-sage-600)] bg-[var(--c-sage-600)] px-5 text-small font-semibold text-white shadow-sm hover:border-[var(--c-sage-700)] hover:bg-[var(--c-sage-700)]"
           >
             {isApproving ? (
               <>
@@ -400,20 +400,20 @@ function RejectJobDialogBody({
       isBusy={isRejecting}
       onClose={onClose}
       header={
-        <div className="shrink-0 border-b border-danger-border border-t-4 border-t-danger-ink bg-danger-bg px-5 py-5 md:px-6">
+        <div className="shrink-0 bg-[var(--c-danger-600)] px-5 py-5 text-white md:px-6">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-3.5">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card border border-danger-border bg-surface text-danger-ink shadow-sm">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card border border-white/60 bg-surface text-danger-ink shadow-sm">
                 <XCircle className="h-5 w-5" aria-hidden="true" />
               </div>
 
               <div className="min-w-0">
-                <p className="text-caption font-bold uppercase tracking-wider text-danger-ink">
+                <p className="text-caption font-bold uppercase tracking-wider text-white/90">
                   Trả lại hồ sơ • Yêu cầu điều chỉnh
                 </p>
                 <h3
                   id="reject-cc-job-dialog-title"
-                  className="mt-0.5 text-h3 text-ink"
+                  className="mt-0.5 text-h3 text-white"
                 >
                   Từ chối tin tuyển dụng?
                 </h3>
@@ -425,13 +425,13 @@ function RejectJobDialogBody({
               disabled={isRejecting}
               onClick={onClose}
               aria-label="Đóng hộp thoại từ chối"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-button border border-danger-border bg-surface text-ink-2 transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-button border border-white/30 bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
-          <p className="mt-2.5 text-small leading-relaxed text-ink-2">
+          <p className="mt-2.5 text-small leading-relaxed text-white/90">
             Bắt buộc nhập lý do rõ ràng để doanh nghiệp biết chính xác cần chỉnh
             sửa gì trước khi gửi duyệt lại.
           </p>

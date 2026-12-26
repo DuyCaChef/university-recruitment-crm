@@ -311,7 +311,7 @@ export function CareerCenterJobsTable({
                               : `Chặn duyệt: ${job.approveBlockReasons.map((r) => BLOCK_CHIP_LABELS[r]).join(", ")}`
                           }
                           onClick={() => onRequestApprove(job)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-button border border-sage-600 bg-sage-600 text-white shadow-xs transition-colors hover:border-sage-700 hover:bg-sage-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-ink-3"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-button border border-[var(--c-sage-600)] bg-[var(--c-sage-600)] text-white shadow-xs transition-colors hover:border-[var(--c-sage-700)] hover:bg-[var(--c-sage-700)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-ink-3"
                         >
                           {isRowBusy ? (
                             <Loader2

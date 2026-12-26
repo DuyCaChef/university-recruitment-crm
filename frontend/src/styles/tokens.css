@@ -72,6 +72,8 @@
   --c-warning-border: #d6a964;
 
   --c-danger-bg: #fbe7e4;
+  --c-danger-600: #a3281c;
+  --c-danger-700: #862016;
   --c-danger-ink: #a3281c;
   --c-danger-border: #d9574a;
 
@@ -160,6 +162,8 @@
   --c-warning-border: #e0b878;
 
   --c-danger-bg: #3a1f1c;
+  --c-danger-600: #9f2a1f;
+  --c-danger-700: #b83227;
   --c-danger-ink: #f08a7e;
   --c-danger-border: #d9574a;
 

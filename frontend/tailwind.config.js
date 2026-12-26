@@ -197,6 +197,8 @@ export default {
 
         danger: {
           bg: "var(--c-danger-bg)",
+          600: "var(--c-danger-600)",
+          700: "var(--c-danger-700)",
           ink: "var(--c-danger-ink)",
           border: "var(--c-danger-border)",
         },

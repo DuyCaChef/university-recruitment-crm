@@ -194,7 +194,7 @@ Quy tắc khi làm theme tối:
 - Bóng đổ gần như không nhìn thấy trên nền tối. Thay bằng viền `line` và độ sáng khác nhau của `surface`.
 - Ảnh logo và ảnh minh họa có nền trắng cần một nền `surface` riêng hoặc viền mỏng.
 - Kiểm tra cả hai theme trước khi merge: mọi màu chữ trên nền phải đạt tối thiểu 4.5:1 với nội dung thường và 3:1 với chữ lớn.
-- Tuyệt đối **không dùng token `*-ink`** (như `bg-sage-ink`, `bg-mauve-ink`, `bg-danger-ink`) làm nền cho nút bấm/header có chữ trắng — ở theme tối các token `*-ink` tự đổi sang màu rất sáng làm mất độ tương phản. Thay vào đó dùng token nền hành động riêng (`brand-600/700`, `sage-600/700`).
+- Tuyệt đối **không dùng token `*-ink`** (như `bg-sage-ink`, `bg-mauve-ink`, `bg-danger-ink`) làm nền cho nút bấm/header có chữ trắng — ở theme tối các token `*-ink` tự đổi sang màu rất sáng làm mất độ tương phản. Thay vào đó dùng token nền hành động riêng (`brand-600/700`, `sage-600/700`, `danger-600/700`).
 
 ### 3.6 Màu ngữ nghĩa (semantic)
 
