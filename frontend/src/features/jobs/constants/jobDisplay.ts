@@ -2,6 +2,8 @@ import type { BadgeProps } from "@/components/ui/Badge";
 import type { DerivedVerificationDisplayState } from "@/features/companies/types";
 import { formatCurrency } from "@/shared/lib/formatCurrency";
 import type {
+  CareerCenterJobSortBy,
+  CareerCenterJobStatusFilter,
   EmployerJobItem,
   EmployerJobSortBy,
   EmploymentType,
@@ -127,6 +129,53 @@ export const EMPLOYER_JOB_SORT_OPTIONS: Array<{
 ];
 
 export const EMPLOYER_JOB_PAGE_SIZES = [10, 20, 50] as const;
+
+export const CAREER_CENTER_STATUS_TABS: Array<{
+  value: CareerCenterJobStatusFilter;
+  label: string;
+  dotClass?: string;
+}> = [
+  {
+    value: "PENDING_APPROVAL",
+    label: "Chờ duyệt",
+    dotClass: "bg-warning-ink",
+  },
+  {
+    value: "PUBLISHED",
+    label: "Đang tuyển",
+    dotClass: "bg-success-ink",
+  },
+  {
+    value: "REJECTED",
+    label: "Bị từ chối",
+    dotClass: "bg-danger-ink",
+  },
+  {
+    value: "DRAFT",
+    label: "Bản nháp",
+    dotClass: "bg-neutral-ink",
+  },
+  {
+    value: "CLOSED",
+    label: "Đã đóng",
+    dotClass: "bg-neutral-ink",
+  },
+  {
+    value: "ALL",
+    label: "Tất cả",
+  },
+];
+
+export const CAREER_CENTER_SORT_OPTIONS: Array<{
+  value: CareerCenterJobSortBy;
+  label: string;
+}> = [
+  { value: "updatedAt", label: "Cập nhật gần nhất" },
+  { value: "createdAt", label: "Ngày tạo" },
+  { value: "deadline", label: "Hạn nộp hồ sơ" },
+  { value: "reviewedAt", label: "Thời điểm duyệt" },
+  { value: "title", label: "Tiêu đề tin" },
+];
 
 export function getSkillLevelBadgeClass(level: string | null): string {
   if (!level) {

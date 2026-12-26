@@ -1,9 +1,11 @@
 import { axiosClient } from "@/shared/api/axiosClient";
 import type {
   CareerCenterJobItem,
+  CareerCenterJobListResponse,
   CreateEmployerJobPayload,
   EmployerJobItem,
   EmployerJobListResponse,
+  QueryCareerCenterJobsParams,
   QueryEmployerJobsParams,
   RejectCareerCenterJobPayload,
   UpdateEmployerJobPayload,
@@ -132,6 +134,43 @@ export const employerJobsApi = {
 };
 
 export const careerCenterJobsApi = {
+  /**
+   * GET /api/v1/career-center/jobs
+   * Hàng đợi xét duyệt tin tuyển dụng cho Career Center.
+   * Mặc định status = PENDING_APPROVAL, sortBy = updatedAt, sortOrder = desc.
+   */
+  getReviewQueue: async (
+    params: QueryCareerCenterJobsParams,
+  ): Promise<CareerCenterJobListResponse> => {
+    const cleanParams: Record<string, string | number> = {
+      page: params.page ?? 1,
+      limit: params.limit ?? 10,
+      status: params.status ?? "PENDING_APPROVAL",
+      sortBy: params.sortBy ?? "updatedAt",
+      sortOrder: params.sortOrder ?? "desc",
+    };
+
+    if (params.companyId) {
+      cleanParams.companyId = params.companyId;
+    }
+    if (params.employmentType) {
+      cleanParams.employmentType = params.employmentType;
+    }
+    if (params.workMode) {
+      cleanParams.workMode = params.workMode;
+    }
+
+    const trimmedSearch = params.search?.trim();
+    if (trimmedSearch) {
+      cleanParams.search = trimmedSearch.slice(0, 100);
+    }
+
+    const raw: unknown = await axiosClient.get("/career-center/jobs", {
+      params: cleanParams,
+    });
+    return unwrapData<CareerCenterJobListResponse>(raw);
+  },
+
   /**
    * GET /api/v1/career-center/jobs/:id
    * Xem chi tiết tin tuyển dụng phục vụ thẩm định (kèm thông tin công ty, người tạo, lý do cũ, cờ canApprove).

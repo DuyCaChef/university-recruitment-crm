@@ -168,6 +168,32 @@ export interface CareerCenterJobItem {
   approveBlockReasons: ApproveBlockReason[];
 }
 
+export type CareerCenterJobStatusFilter = JobStatus | "ALL";
+
+export type CareerCenterJobSortBy =
+  | "updatedAt"
+  | "createdAt"
+  | "deadline"
+  | "reviewedAt"
+  | "title";
+
+export interface QueryCareerCenterJobsParams {
+  page?: number;
+  limit?: number;
+  status?: CareerCenterJobStatusFilter;
+  companyId?: string;
+  employmentType?: EmploymentType;
+  workMode?: WorkMode;
+  search?: string;
+  sortBy?: CareerCenterJobSortBy;
+  sortOrder?: SortOrder;
+}
+
+export interface CareerCenterJobListResponse {
+  items: CareerCenterJobItem[];
+  meta: PaginationMeta;
+}
+
 export interface RejectCareerCenterJobPayload {
   rejectionReason: string;
 }

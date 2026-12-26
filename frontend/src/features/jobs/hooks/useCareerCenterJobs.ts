@@ -1,10 +1,26 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { careerCenterJobsApi } from "../api/jobsApi";
 import { CAREER_CENTER_JOB_QUERY_KEYS } from "../api/queryKeys";
 import type {
   CareerCenterJobItem,
+  CareerCenterJobListResponse,
+  QueryCareerCenterJobsParams,
   RejectCareerCenterJobPayload,
 } from "../types";
+
+export function useCareerCenterReviewQueue(params: QueryCareerCenterJobsParams) {
+  return useQuery<CareerCenterJobListResponse>({
+    queryKey: CAREER_CENTER_JOB_QUERY_KEYS.list(params),
+    queryFn: () => careerCenterJobsApi.getReviewQueue(params),
+    placeholderData: keepPreviousData,
+    staleTime: 15 * 1000,
+  });
+}
 
 export function useCareerCenterJobDetail(jobId: string | undefined) {
   return useQuery<CareerCenterJobItem>({

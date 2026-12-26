@@ -24,6 +24,9 @@ const EmployerJobDetailPage  = lazy(() => import("@/features/jobs/pages/Employer
 const EmployerJobEditPage    = lazy(() => import("@/features/jobs/pages/EmployerJobEditPage"));
 const EmployerPipelinePage   = lazy(() => import("@/features/pipeline/pages/EmployerPipelinePage"));
 const CareerCenterCrmPage    = lazy(() => import("@/features/crm/pages/CareerCenterCrmPage"));
+const CareerCenterJobApprovalsPage = lazy(
+  () => import("@/features/jobs/pages/CareerCenterJobApprovalsPage"),
+);
 const CareerCenterJobReviewDetailPage = lazy(
   () => import("@/features/jobs/pages/CareerCenterJobReviewDetailPage"),
 );
@@ -113,7 +116,10 @@ export function AppRouter() {
                 <Route path="/career-center" element={<Navigate to="/career-center/approvals/companies" replace />} />
                 <Route path="/career-center/dashboard"           element={<CareerCenterCrmPage />} />
                 <Route path="/career-center/approvals/companies" element={<CompanyApprovalsPage />} />
-                <Route path="/career-center/approvals/jobs"      element={<CareerCenterCrmPage />} />
+                <Route
+                  path="/career-center/approvals/jobs"
+                  element={<CareerCenterJobApprovalsPage />}
+                />
                 <Route
                   path="/career-center/approvals/jobs/:jobId"
                   element={<CareerCenterJobReviewDetailPage />}
