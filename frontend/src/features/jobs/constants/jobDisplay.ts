@@ -128,6 +128,23 @@ export const EMPLOYER_JOB_SORT_OPTIONS: Array<{
 
 export const EMPLOYER_JOB_PAGE_SIZES = [10, 20, 50] as const;
 
+export function getSkillLevelBadgeClass(level: string | null): string {
+  if (!level) {
+    return "border-line bg-surface text-ink-2";
+  }
+  const normalized = level.toLowerCase();
+  if (normalized.includes("chuyên sâu")) {
+    return "border-clay-600/30 bg-clay-100 text-clay-ink";
+  }
+  if (normalized.includes("thành thạo")) {
+    return "border-success-border bg-success-bg text-success-ink";
+  }
+  if (normalized.includes("khá")) {
+    return "border-brand-200 bg-brand-50 text-brand-700";
+  }
+  return "border-line bg-surface text-ink-2";
+}
+
 /**
  * Định dạng khoảng lương theo chuẩn DESIGN_SYSTEM.md Mục 12 (VNĐ).
  */

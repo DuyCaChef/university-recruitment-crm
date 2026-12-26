@@ -112,6 +112,17 @@ export function resolveHeaderPageMeta(
     };
   }
 
+  if (matchPath("/career-center/approvals/jobs/:jobId", pathname)) {
+    return {
+      title: "Chi tiết & xét duyệt tin tuyển dụng",
+      breadcrumbs: [
+        { label: "Duyệt tin", to: "/career-center/approvals/jobs" },
+        { label: "Thẩm định tin" },
+      ],
+      backTo: "/career-center/approvals/jobs",
+    };
+  }
+
   if (pathname.startsWith("/career-center/approvals/jobs")) {
     return {
       title: "Duyệt tin tuyển dụng",

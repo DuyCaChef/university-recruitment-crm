@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BadgeCheck,
+  GitCompareArrows,
   Info,
   Lock,
   PencilLine,
@@ -25,6 +26,7 @@ import {
 import { getCompanyInitials } from "@/features/companies/utils/verificationDisplay";
 import { usePermission } from "@/shared/hooks/usePermission";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
+import { EMPLOYER_JOB_QUERY_KEYS } from "../api/queryKeys";
 import { EmployerJobForm } from "../components/EmployerJobForm";
 import { EditingActionBar } from "../components/EditingActionBar";
 import { EmployerOnboardingGateBanner } from "../components/EmployerOnboardingGateBanner";
@@ -139,6 +141,9 @@ function EmployerJobEditContent({
   const [serverError, setServerError] = useState<string | null>(null);
   const [serverErrorIsEligibility, setServerErrorIsEligibility] =
     useState(false);
+  const [statusConflictMessage, setStatusConflictMessage] = useState<
+    string | null
+  >(null);
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const [confirmViewOpen, setConfirmViewOpen] = useState(false);
 
@@ -205,6 +210,7 @@ function EmployerJobEditContent({
 
     setServerError(null);
     setServerErrorIsEligibility(false);
+    setStatusConflictMessage(null);
 
     const mode = isDescriptionOnly ? "description_only" : "full";
     const payload = buildUpdateJobPayload(job, values, mode);
@@ -258,16 +264,34 @@ function EmployerJobEditContent({
             return;
           }
 
+          const message = extractApiErrorMessage(
+            error,
+            "Không thể lưu thay đổi tin tuyển dụng. Dữ liệu bạn vừa sửa vẫn được giữ nguyên.",
+          );
+
+          const isConcurrentStatusConflict =
+            status === 409 ||
+            (status === 400 &&
+              /không thể chỉnh sửa.*trạng thái|chỉ được phép chỉnh sửa trực tiếp trường description/i.test(
+                message,
+              ));
+
+          if (isConcurrentStatusConflict) {
+            setStatusConflictMessage(message);
+            void queryClient.invalidateQueries({
+              queryKey: EMPLOYER_JOB_QUERY_KEYS.detail(job.id),
+            });
+            void queryClient.invalidateQueries({
+              queryKey: EMPLOYER_JOB_QUERY_KEYS.lists(),
+            });
+            return;
+          }
+
           if (status === 400) {
             mapServerValidationErrorsToFields(error, form.setError);
           }
 
-          setServerError(
-            extractApiErrorMessage(
-              error,
-              "Không thể lưu thay đổi tin tuyển dụng. Dữ liệu bạn vừa sửa vẫn được giữ nguyên.",
-            ),
-          );
+          setServerError(message);
         },
       },
     );
@@ -360,6 +384,38 @@ function EmployerJobEditContent({
         company={company}
         isLoading={companyQuery.isPending}
       />
+
+      {/* Cảnh báo xung đột khi tin tuyển dụng vừa bị đổi trạng thái ở phiên làm việc khác */}
+      {statusConflictMessage && (
+        <Alert
+          variant="warning"
+          title="Xung đột trạng thái — Tin tuyển dụng vừa thay đổi trên máy chủ"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="inline-flex items-start gap-2">
+              <GitCompareArrows
+                className="mt-0.5 h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>
+                {statusConflictMessage} Hệ thống đã đồng bộ lại trạng thái mới
+                nhất của tin.
+              </span>
+            </span>
+            <Link to={detailPath} state={{ from: backTo }}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="bg-surface"
+              >
+                <span>Xem trạng thái mới của tin</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </Link>
+          </div>
+        </Alert>
+      )}
 
       {/* Lỗi kiểm tra điều kiện công ty */}
       {companyQuery.isError && (

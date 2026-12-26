@@ -30,6 +30,7 @@ import { formatDateTime } from "@/shared/lib/formatDate";
 import {
   EMPLOYMENT_TYPE_LABELS,
   formatJobSalaryRange,
+  getSkillLevelBadgeClass,
   WORK_MODE_LABELS,
   type JobLifecycleActions,
 } from "../constants/jobDisplay";
@@ -86,7 +87,7 @@ function parseDescriptionBlocks(raw: string): DescriptionBlock[] {
   return blocks;
 }
 
-function FormattedJobDescription({
+export function FormattedJobDescription({
   description,
 }: {
   description: string;
@@ -146,23 +147,6 @@ function FormattedJobDescription({
       })}
     </div>
   );
-}
-
-function getSkillLevelBadgeClass(level: string | null): string {
-  if (!level) {
-    return "border-line bg-surface text-ink-2";
-  }
-  const normalized = level.toLowerCase();
-  if (normalized.includes("chuyên sâu")) {
-    return "border-clay-600/30 bg-clay-100 text-clay-ink";
-  }
-  if (normalized.includes("thành thạo")) {
-    return "border-success-border bg-success-bg text-success-ink";
-  }
-  if (normalized.includes("khá")) {
-    return "border-brand-200 bg-brand-50 text-brand-700";
-  }
-  return "border-line bg-surface text-ink-2";
 }
 
 export interface JobDossierDocumentProps {

@@ -107,3 +107,67 @@ export interface UpdateEmployerJobPayload {
   deadline?: string | null;
   skills?: JobSkillPayloadItem[];
 }
+
+/* ── Career Center — Job Review (Module 06) ──────────────────── */
+
+export type ApproveBlockReason =
+  | "COMPANY_NOT_ELIGIBLE"
+  | "DEADLINE_EXPIRED"
+  | "INVALID_CONTENT";
+
+export type CompanyVerificationStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED"
+  | "SUSPENDED";
+
+export type CompanyRelationshipStatus =
+  | "LEAD"
+  | "ACTIVE"
+  | "INACTIVE"
+  | "BLOCKED";
+
+export interface CareerCenterJobCompany {
+  id: string;
+  name: string;
+  taxCode: string | null;
+  email: string | null;
+  verificationStatus: CompanyVerificationStatus;
+  relationshipStatus: CompanyRelationshipStatus | null;
+}
+
+export interface CareerCenterJobUser {
+  id: string;
+  email: string;
+}
+
+export interface CareerCenterJobItem {
+  id: string;
+  companyId: string;
+  createdBy: string;
+  title: string;
+  description: string;
+  location: string | null;
+  employmentType: EmploymentType;
+  workMode: WorkMode | null;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  deadline: string | null;
+  status: JobStatus;
+  isExpired: boolean;
+  rejectionReason: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  skills: JobSkillItem[];
+  company: CareerCenterJobCompany;
+  creator: CareerCenterJobUser | null;
+  reviewer: CareerCenterJobUser | null;
+  canApprove: boolean;
+  approveBlockReasons: ApproveBlockReason[];
+}
+
+export interface RejectCareerCenterJobPayload {
+  rejectionReason: string;
+}

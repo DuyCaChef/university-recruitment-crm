@@ -1,9 +1,11 @@
 import { axiosClient } from "@/shared/api/axiosClient";
 import type {
+  CareerCenterJobItem,
   CreateEmployerJobPayload,
   EmployerJobItem,
   EmployerJobListResponse,
   QueryEmployerJobsParams,
+  RejectCareerCenterJobPayload,
   UpdateEmployerJobPayload,
 } from "../types";
 
@@ -126,5 +128,44 @@ export const employerJobsApi = {
       `/employer/jobs/${jobId}/close`,
     );
     return unwrapData<EmployerJobItem>(raw);
+  },
+};
+
+export const careerCenterJobsApi = {
+  /**
+   * GET /api/v1/career-center/jobs/:id
+   * Xem chi tiết tin tuyển dụng phục vụ thẩm định (kèm thông tin công ty, người tạo, lý do cũ, cờ canApprove).
+   */
+  getJobDetail: async (jobId: string): Promise<CareerCenterJobItem> => {
+    const raw: unknown = await axiosClient.get(`/career-center/jobs/${jobId}`);
+    return unwrapData<CareerCenterJobItem>(raw);
+  },
+
+  /**
+   * POST /api/v1/career-center/jobs/:id/approve
+   * Phê duyệt tin tuyển dụng (PENDING_APPROVAL -> PUBLISHED).
+   * BẮT BUỘC gửi empty body vì Backend áp dụng EmptyBodyPipe (gửi JSON bất kỳ sẽ trả 400).
+   */
+  approveJob: async (jobId: string): Promise<CareerCenterJobItem> => {
+    const raw: unknown = await axiosClient.post(
+      `/career-center/jobs/${jobId}/approve`,
+    );
+    return unwrapData<CareerCenterJobItem>(raw);
+  },
+
+  /**
+   * POST /api/v1/career-center/jobs/:id/reject
+   * Từ chối tin tuyển dụng kèm lý do bắt buộc (trim không rỗng, tối đa 2.000 ký tự).
+   * Backend vẫn cho phép Reject tin quá hạn hoặc công ty SUSPENDED để tránh kẹt hàng đợi.
+   */
+  rejectJob: async (
+    jobId: string,
+    payload: RejectCareerCenterJobPayload,
+  ): Promise<CareerCenterJobItem> => {
+    const raw: unknown = await axiosClient.post(
+      `/career-center/jobs/${jobId}/reject`,
+      payload,
+    );
+    return unwrapData<CareerCenterJobItem>(raw);
   },
 };

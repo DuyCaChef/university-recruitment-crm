@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
+  AlertCircle,
   AlertTriangle,
   Archive,
   ArrowLeft,
@@ -10,7 +11,9 @@ import {
   CheckCircle2,
   Circle,
   Info,
+  Loader2,
   Lock,
+  PencilLine,
   RefreshCw,
   Send,
   ShieldAlert,
@@ -24,12 +27,18 @@ import {
 import { getCompanyInitials } from "@/features/companies/utils/verificationDisplay";
 import { usePermission } from "@/shared/hooks/usePermission";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
+import { EMPLOYER_JOB_QUERY_KEYS } from "../api/queryKeys";
 import {
   CloseJobConfirmDialog,
   SubmitJobConfirmDialog,
+  type LifecycleDialogError,
 } from "../components/EmployerJobActionDialogs";
 import { EmployerOnboardingGateBanner } from "../components/EmployerOnboardingGateBanner";
 import { JobDossierDocument } from "../components/JobDossierContent";
+import {
+  JobLifecycleFeedbackBanner,
+  type JobLifecycleFeedbackState,
+} from "../components/JobLifecycleFeedbackBanner";
 import { JobLifecycleStepsBar } from "../components/JobLifecycleStepsBar";
 import { JobModeSwitch } from "../components/JobModeSwitch";
 import { JobStatusHeroBadge } from "../components/JobStatusIndicator";
@@ -55,8 +64,10 @@ interface DetailLocationState {
 /**
  * EmployerJobDetailPage — Trang Chi tiết & Điều phối vòng đời tin tuyển dụng (/employer/jobs/:jobId).
  * - Lớp trên: Thanh điều hướng CRM (AGU Signature Hero) + tiến trình 4 bước + cụm thao tác vòng đời.
+ * - Điều phối Submit (DRAFT -> PENDING_APPROVAL), Resubmit (REJECTED -> PENDING_APPROVAL),
+ *   Close (PUBLISHED -> CLOSED) với xác nhận thao tác, trạng thái đang xử lý / thành công / thất bại
+ *   và đối chiếu trực quan xung đột trạng thái 409.
  * - Lớp chính: Tờ Hồ sơ Tuyển dụng chuẩn CV 2 cột (`JobDossierDocument`).
- * - Đủ 5 trạng thái trang và tuân thủ chặt BR-JOB-15, quy tắc SUSPENDED, UTC+7.
  */
 export default function EmployerJobDetailPage(): ReactElement {
   const { jobId } = useParams<{ jobId: string }>();
@@ -70,12 +81,17 @@ export default function EmployerJobDetailPage(): ReactElement {
       ? routeState.from
       : "/employer/jobs";
 
-  const [actionNotice, setActionNotice] = useState<string | null>(
+  const [routeNotice, setRouteNotice] = useState<string | null>(
     routeState?.notice ?? null,
   );
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [lifecycleFeedback, setLifecycleFeedback] =
+    useState<JobLifecycleFeedbackState | null>(null);
   const [submitDialogOpen, setSubmitDialogOpen] = useState(false);
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
+  const [submitDialogError, setSubmitDialogError] =
+    useState<LifecycleDialogError | null>(null);
+  const [closeDialogError, setCloseDialogError] =
+    useState<LifecycleDialogError | null>(null);
 
   const companyQuery = useMyCompany();
   const company = companyQuery.data;
@@ -169,6 +185,7 @@ export default function EmployerJobDetailPage(): ReactElement {
 
   const job = jobQuery.data;
   const companyName = company?.name?.trim() || "Doanh nghiệp đối tác AGU";
+  const editPath = `/employer/jobs/${job.id}/edit`;
 
   const actions = evaluateJobLifecycleActions(job, {
     isCompanyApproved,
@@ -181,68 +198,161 @@ export default function EmployerJobDetailPage(): ReactElement {
     todayVn,
   );
   const readinessCount = readinessChecklist.filter((item) => item.ok).length;
+  const isAllReadinessMet = readinessCount === readinessChecklist.length;
+
+  const handleOpenSubmitDialog = (): void => {
+    setSubmitDialogError(null);
+    setSubmitDialogOpen(true);
+  };
+
+  const handleOpenCloseDialog = (): void => {
+    setCloseDialogError(null);
+    setCloseDialogOpen(true);
+  };
 
   const handleConfirmSubmit = (): void => {
-    setActionNotice(null);
-    setActionError(null);
-    const wasResubmit = job.status === "REJECTED";
+    setRouteNotice(null);
+    setLifecycleFeedback(null);
+    setSubmitDialogError(null);
+
+    const attemptedStatus = job.status;
+    const wasResubmit = attemptedStatus === "REJECTED";
+    const actionKind = wasResubmit ? "resubmit" : "submit";
 
     submitMutation.mutate(job.id, {
-      onSuccess: () => {
+      onSuccess: (updatedJob) => {
         setSubmitDialogOpen(false);
-        setActionNotice(
-          wasResubmit
-            ? "Đã gửi duyệt lại tin tuyển dụng thành công. Tin hiện đang chờ Career Center AGU thẩm định lại."
-            : "Đã gửi tin tuyển dụng thành công. Tin hiện đang chờ Career Center AGU xét duyệt.",
-        );
+        setLifecycleFeedback({
+          kind: "success",
+          action: actionKind,
+          jobTitle: updatedJob.title,
+          previousStatus: attemptedStatus,
+          nextStatus: updatedJob.status,
+          message: wasResubmit
+            ? "Đã gửi duyệt lại tin tuyển dụng thành công. Hồ sơ đã quay lại hàng đợi thẩm định của Career Center AGU."
+            : "Đã gửi tin tuyển dụng xét duyệt thành công. Hồ sơ đang chờ Career Center AGU thẩm định.",
+          nextStepHint:
+            "Trong thời gian Chờ duyệt, nội dung tin tạm khóa chỉnh sửa để đảm bảo tính nhất quán khi cán bộ nhà trường kiểm duyệt.",
+        });
       },
       onError: (error) => {
-        setSubmitDialogOpen(false);
         const status = isAxiosError(error) ? error.response?.status : undefined;
+        const message = extractApiErrorMessage(
+          error,
+          "Không thể gửi duyệt tin tuyển dụng. Vui lòng kiểm tra lại điều kiện và thử lại.",
+        );
+
+        if (status === 409) {
+          setSubmitDialogOpen(false);
+          setLifecycleFeedback({
+            kind: "conflict",
+            action: actionKind,
+            jobTitle: job.title,
+            attemptedFromStatus: attemptedStatus,
+            message,
+          });
+          void jobQuery.refetch();
+          void queryClient.invalidateQueries({
+            queryKey: EMPLOYER_JOB_QUERY_KEYS.lists(),
+          });
+          return;
+        }
 
         if (status === 403) {
           void queryClient.invalidateQueries({
             queryKey: COMPANY_QUERY_KEYS.me(),
           });
-        } else if (status === 409) {
-          void jobQuery.refetch();
+          const dialogErr: LifecycleDialogError = {
+            message,
+            ctaLabel: gateCopy.primaryCtaLabel,
+            ctaTo: gateCopy.primaryCtaTo,
+          };
+          setSubmitDialogError(dialogErr);
+          setLifecycleFeedback({
+            kind: "error",
+            action: actionKind,
+            jobTitle: job.title,
+            message,
+            ctaLabel: gateCopy.primaryCtaLabel,
+            ctaTo: gateCopy.primaryCtaTo,
+          });
+          return;
         }
 
-        setActionError(
-          extractApiErrorMessage(
-            error,
-            "Không thể gửi duyệt tin tuyển dụng. Vui lòng kiểm tra lại điều kiện và thử lại.",
-          ),
-        );
+        const dialogErr: LifecycleDialogError = {
+          message,
+          ctaLabel:
+            status === 400 && actions.edit.canEdit
+              ? "Chỉnh sửa tin để khắc phục"
+              : undefined,
+          ctaTo:
+            status === 400 && actions.edit.canEdit ? editPath : undefined,
+        };
+        setSubmitDialogError(dialogErr);
+        setLifecycleFeedback({
+          kind: "error",
+          action: actionKind,
+          jobTitle: job.title,
+          message,
+          ctaLabel: dialogErr.ctaLabel,
+          ctaTo: dialogErr.ctaTo,
+        });
       },
     });
   };
 
   const handleConfirmClose = (): void => {
-    setActionNotice(null);
-    setActionError(null);
+    setRouteNotice(null);
+    setLifecycleFeedback(null);
+    setCloseDialogError(null);
+
+    const attemptedStatus = job.status;
 
     closeMutation.mutate(job.id, {
-      onSuccess: () => {
+      onSuccess: (closedJob) => {
         setCloseDialogOpen(false);
-        setActionNotice(
-          "Đã đóng tin tuyển dụng thành công. Tin đã ngừng hiển thị công khai và ngừng nhận hồ sơ ứng tuyển mới.",
-        );
+        setLifecycleFeedback({
+          kind: "success",
+          action: "close",
+          jobTitle: closedJob.title,
+          previousStatus: attemptedStatus,
+          nextStatus: closedJob.status,
+          message:
+            "Đã đóng tin tuyển dụng thành công. Tin đã ngừng hiển thị công khai và dừng tiếp nhận hồ sơ mới.",
+          nextStepHint:
+            "Lưu ý: Phiên bản hiện tại không hỗ trợ mở lại tin đã đóng. Khi cần tuyển đợt mới, vui lòng tạo bản nháp tin tuyển dụng mới.",
+        });
       },
       onError: (error) => {
-        setCloseDialogOpen(false);
         const status = isAxiosError(error) ? error.response?.status : undefined;
+        const message = extractApiErrorMessage(
+          error,
+          "Không thể đóng tin tuyển dụng. Vui lòng đồng bộ lại trang và thử lại.",
+        );
 
         if (status === 409) {
+          setCloseDialogOpen(false);
+          setLifecycleFeedback({
+            kind: "conflict",
+            action: "close",
+            jobTitle: job.title,
+            attemptedFromStatus: attemptedStatus,
+            message,
+          });
           void jobQuery.refetch();
+          void queryClient.invalidateQueries({
+            queryKey: EMPLOYER_JOB_QUERY_KEYS.lists(),
+          });
+          return;
         }
 
-        setActionError(
-          extractApiErrorMessage(
-            error,
-            "Không thể đóng tin tuyển dụng. Vui lòng tải lại trang và thử lại.",
-          ),
-        );
+        setCloseDialogError({ message });
+        setLifecycleFeedback({
+          kind: "error",
+          action: "close",
+          jobTitle: job.title,
+          message,
+        });
       },
     });
   };
@@ -291,7 +401,7 @@ export default function EmployerJobDetailPage(): ReactElement {
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      {/* Lớp vận hành CRM: Header + Tiến trình vòng đời + Cụm thao tác duy nhất */}
+      {/* Lớp vận hành CRM: Header + Tiến trình vòng đời + Cụm thao tác chính */}
       <header className="agu-signature-hero rounded-panel border border-brand-700/20 p-5 text-white shadow-md md:p-6">
         <div className="flex flex-col gap-4 desktop:flex-row desktop:items-center desktop:justify-between">
           <div className="flex min-w-0 items-center gap-3">
@@ -342,14 +452,14 @@ export default function EmployerJobDetailPage(): ReactElement {
             </div>
           </div>
 
-          {/* Cụm nút thao tác vòng đời duy nhất */}
+          {/* Cụm nút chuyển chế độ & thao tác vòng đời */}
           <div className="flex flex-wrap items-center gap-2.5 desktop:shrink-0 desktop:justify-end">
             <JobModeSwitch
               mode="view"
               appearance="hero"
               onView={() => undefined}
               onEdit={() =>
-                navigate(`/employer/jobs/${job.id}/edit`, {
+                navigate(editPath, {
                   state: { from: backTo },
                 })
               }
@@ -367,18 +477,43 @@ export default function EmployerJobDetailPage(): ReactElement {
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={!actions.submit.allowed || isAnyActionPending}
-                isLoading={submitMutation.isPending}
-                title={actions.submit.reason ?? actions.submit.label}
-                onClick={() => setSubmitDialogOpen(true)}
+                disabled={
+                  !actions.submit.allowed ||
+                  !isAllReadinessMet ||
+                  isAnyActionPending
+                }
+                title={
+                  actions.submit.reason ??
+                  (!isAllReadinessMet
+                    ? "Vui lòng hoàn thiện đủ 5/5 tiêu chí trước khi gửi duyệt."
+                    : actions.submit.label)
+                }
+                onClick={handleOpenSubmitDialog}
                 className="min-h-[40px] border-sand bg-sand px-4 font-semibold text-[var(--c-signature-hero-from)] shadow-sm transition-colors hover:border-white hover:bg-white hover:text-[var(--c-signature-hero-from)] active:bg-brand-50 disabled:border-white/20 disabled:bg-white/10 disabled:text-white/60"
               >
-                {actions.submit.allowed ? (
-                  <Send className="h-4 w-4" aria-hidden="true" />
+                {submitMutation.isPending ? (
+                  <>
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {actions.submit.isResubmit
+                        ? "Đang gửi lại..."
+                        : "Đang gửi duyệt..."}
+                    </span>
+                  </>
+                ) : actions.submit.allowed && isAllReadinessMet ? (
+                  <>
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                    <span>{actions.submit.label}</span>
+                  </>
                 ) : (
-                  <Lock className="h-4 w-4" aria-hidden="true" />
+                  <>
+                    <Lock className="h-4 w-4" aria-hidden="true" />
+                    <span>{actions.submit.label}</span>
+                  </>
                 )}
-                <span>{actions.submit.label}</span>
               </Button>
             )}
 
@@ -388,16 +523,27 @@ export default function EmployerJobDetailPage(): ReactElement {
                 variant="danger"
                 size="sm"
                 disabled={!actions.close.allowed || isAnyActionPending}
-                isLoading={closeMutation.isPending}
                 title={
                   actions.close.reason ??
                   "Chủ động đóng tin tuyển dụng này (không thể mở lại)"
                 }
-                onClick={() => setCloseDialogOpen(true)}
+                onClick={handleOpenCloseDialog}
                 className="min-h-[40px] shadow-sm"
               >
-                <Archive className="h-4 w-4" aria-hidden="true" />
-                <span>{actions.close.label}</span>
+                {closeMutation.isPending ? (
+                  <>
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>Đang đóng tin...</span>
+                  </>
+                ) : (
+                  <>
+                    <Archive className="h-4 w-4" aria-hidden="true" />
+                    <span>{actions.close.label}</span>
+                  </>
+                )}
               </Button>
             )}
           </div>
@@ -415,44 +561,47 @@ export default function EmployerJobDetailPage(): ReactElement {
         isLoading={companyQuery.isPending}
       />
 
-      {/* Thông báo kết quả thao tác / lỗi */}
-      {actionNotice && (
-        <Alert variant="success" title="Thành công">
-          {actionNotice}
+      {/* Thông báo khi vừa lưu từ trang Tạo / Chỉnh sửa */}
+      {routeNotice && (
+        <Alert variant="success" title="Đã cập nhật nội dung tin tuyển dụng">
+          {routeNotice}
         </Alert>
       )}
 
-      {actionError && (
-        <Alert variant="danger" title="Không thể thực hiện thao tác">
-          <div className="space-y-2">
-            <p>{actionError}</p>
-            {!isCompanyApproved && (
-              <Link
-                to={gateCopy.primaryCtaTo}
-                className="inline-flex items-center gap-1 font-semibold underline underline-offset-2"
-              >
-                {gateCopy.primaryCtaLabel}
-              </Link>
-            )}
-          </div>
-        </Alert>
-      )}
+      {/* Banner phản hồi vòng đời: Thành công / Thất bại / Xung đột trạng thái 409 */}
+      <JobLifecycleFeedbackBanner
+        feedback={lifecycleFeedback}
+        syncedCurrentStatus={job.status}
+        isSyncing={jobQuery.isFetching}
+        onSyncNow={() => void jobQuery.refetch()}
+        onDismiss={() => setLifecycleFeedback(null)}
+      />
 
+      {/* Khối Điều phối Gửi xét duyệt lần đầu (DRAFT) */}
       {job.status === "DRAFT" && (
-        <section className="flex flex-col gap-4 rounded-panel border border-line border-l-4 border-l-sage bg-surface p-5 shadow-sm md:flex-row md:items-center md:justify-between md:p-6">
-          <div className="min-w-0 space-y-3">
+        <section
+          aria-labelledby="draft-submit-readiness-heading"
+          className="flex flex-col gap-5 rounded-panel border border-line border-l-4 border-l-sage bg-surface p-5 shadow-sm desktop:flex-row desktop:items-center desktop:justify-between md:p-6"
+        >
+          <div className="min-w-0 flex-1 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-h3 text-ink">Sẵn sàng gửi duyệt?</h2>
+              <h2
+                id="draft-submit-readiness-heading"
+                className="text-h3 text-ink"
+              >
+                Sẵn sàng gửi xét duyệt?
+              </h2>
               <span
-                className={`rounded-pill px-2.5 py-1 text-caption font-bold tabular-nums ${
-                  readinessCount === readinessChecklist.length
+                className={`rounded-pill px-2.5 py-0.5 text-caption font-bold tabular-nums ${
+                  isAllReadinessMet
                     ? "bg-success-bg text-success-ink"
                     : "bg-warning-bg text-warning-ink"
                 }`}
               >
-                {readinessCount}/{readinessChecklist.length} tiêu chí
+                {readinessCount}/{readinessChecklist.length} tiêu chí đạt
               </span>
             </div>
+
             <ul className="grid gap-2 text-caption text-ink-2 md:grid-cols-2 desktop:grid-cols-3">
               {readinessChecklist.map((item) => (
                 <li key={item.id} className="inline-flex items-center gap-2">
@@ -463,49 +612,195 @@ export default function EmployerJobDetailPage(): ReactElement {
                     />
                   ) : (
                     <Circle
-                      className="h-4 w-4 shrink-0 text-ink-3"
+                      className="h-4 w-4 shrink-0 text-warning-ink"
                       aria-hidden="true"
                     />
                   )}
-                  <span>{item.label}</span>
+                  <span className={item.ok ? "text-ink-2" : "font-semibold text-warning-ink"}>
+                    {item.label}
+                  </span>
                 </li>
               ))}
             </ul>
           </div>
-          <div className="flex max-w-sm items-start gap-3 rounded-card border border-info-border bg-info-bg p-4 text-info-ink">
-            <Info className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-            <div className="space-y-1">
-              <h3 className="text-small font-bold">Quy trình tiếp theo</h3>
-              <p className="text-caption">
-                Sau khi gửi, tin sẽ chuyển sang Chờ duyệt và tạm khóa chỉnh sửa
-                trong khi Career Center AGU thẩm định.
+
+          <div className="flex flex-col gap-3 rounded-card border border-info-border bg-info-bg p-4 text-info-ink desktop:w-96 desktop:shrink-0">
+            <div className="flex items-start gap-2.5">
+              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <p className="text-caption leading-relaxed">
+                Sau khi gửi, tin chuyển sang <strong>Chờ duyệt</strong> và tạm
+                khóa chỉnh sửa trong khi Career Center AGU thẩm định.
               </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {actions.edit.canEdit && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isAnyActionPending}
+                  onClick={() =>
+                    navigate(editPath, { state: { from: backTo } })
+                  }
+                  className="bg-surface"
+                >
+                  <PencilLine className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Chỉnh sửa thêm</span>
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={
+                  !actions.submit.allowed ||
+                  !isAllReadinessMet ||
+                  isAnyActionPending
+                }
+                title={actions.submit.reason ?? undefined}
+                onClick={handleOpenSubmitDialog}
+                className="border-sage-ink bg-sage-ink text-white shadow-sm hover:border-sage hover:bg-sage hover:text-ink"
+              >
+                {submitMutation.isPending ? (
+                  <>
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>Đang gửi xét duyệt...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Gửi xét duyệt ngay</span>
+                  </>
+                )}
+              </Button>
             </div>
           </div>
         </section>
       )}
 
-      {/* Cảnh báo ngữ cảnh theo trạng thái vòng đời */}
+      {/* Khối Điều phối Chỉnh sửa & Gửi duyệt lại khi tin bị từ chối (REJECTED) */}
       {job.status === "REJECTED" && (
-        <Alert
-          variant="danger"
-          title="Tin tuyển dụng đã bị Career Center AGU từ chối"
+        <section
+          aria-labelledby="rejected-resubmit-heading"
+          className="space-y-4 rounded-panel border border-danger-border border-l-4 border-l-danger-ink bg-surface p-5 shadow-sm md:p-6"
         >
-          <div className="space-y-2">
-            <p className="whitespace-pre-line font-medium">
-              {job.rejectionReason ||
-                "Chưa có ghi chú lý do chi tiết. Vui lòng rà soát lại nội dung tin và gửi duyệt lại."}
-            </p>
-            {actions.edit.canEdit && (
-              <p className="text-caption">
-                Hãy bấm <strong className="font-semibold">Chỉnh sửa</strong> để
-                cập nhật nội dung (trạng thái vẫn giữ là Bị từ chối), sau đó bấm{" "}
-                <strong className="font-semibold">Gửi duyệt lại</strong> để
-                Career Center thẩm định.
+          <div className="flex flex-col gap-4 desktop:flex-row desktop:items-start desktop:justify-between">
+            <div className="min-w-0 flex-1 space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-pill border border-danger-border bg-danger-bg px-2.5 py-0.5 text-caption font-bold text-danger-ink">
+                  <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Cần điều chỉnh &amp; gửi duyệt lại</span>
+                </span>
+                <span
+                  className={`rounded-pill px-2.5 py-0.5 text-caption font-bold tabular-nums ${
+                    isAllReadinessMet
+                      ? "bg-success-bg text-success-ink"
+                      : "bg-warning-bg text-warning-ink"
+                  }`}
+                >
+                  {readinessCount}/{readinessChecklist.length} tiêu chí hợp lệ
+                </span>
+              </div>
+
+              <h2 id="rejected-resubmit-heading" className="text-h3 text-ink">
+                Phản hồi từ Trung tâm Hướng nghiệp AGU
+              </h2>
+
+              <div className="rounded-card border border-danger-border bg-danger-bg p-3.5 text-small text-danger-ink">
+                <p className="whitespace-pre-line font-medium">
+                  {job.rejectionReason ||
+                    "Chưa có ghi chú lý do chi tiết. Vui lòng rà soát lại nội dung tin và gửi duyệt lại."}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2.5 rounded-card border border-line bg-canvas p-4 desktop:w-80 desktop:shrink-0">
+              <p className="text-caption text-ink-2">
+                Khi chỉnh sửa, trạng thái vẫn giữ là{" "}
+                <strong className="font-semibold text-ink">Bị từ chối</strong>.
+                Sau khi hoàn tất cập nhật, hãy bấm{" "}
+                <strong className="font-semibold text-ink">Gửi duyệt lại</strong>{" "}
+                để chuyển hồ sơ về hàng đợi thẩm định.
               </p>
-            )}
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {actions.edit.canEdit && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isAnyActionPending}
+                    onClick={() =>
+                      navigate(editPath, { state: { from: backTo } })
+                    }
+                    className="bg-surface"
+                  >
+                    <PencilLine className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Chỉnh sửa nội dung</span>
+                  </Button>
+                )}
+
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={
+                    !actions.submit.allowed ||
+                    !isAllReadinessMet ||
+                    isAnyActionPending
+                  }
+                  title={actions.submit.reason ?? undefined}
+                  onClick={handleOpenSubmitDialog}
+                >
+                  {submitMutation.isPending ? (
+                    <>
+                      <Loader2
+                        className="h-3.5 w-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                      <span>Đang gửi lại...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Gửi duyệt lại</span>
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
           </div>
-        </Alert>
+
+          <ul className="grid gap-2 border-t border-line pt-3.5 text-caption text-ink-2 md:grid-cols-2 desktop:grid-cols-3">
+            {readinessChecklist.map((item) => (
+              <li key={item.id} className="inline-flex items-center gap-2">
+                {item.ok ? (
+                  <CheckCircle2
+                    className="h-4 w-4 shrink-0 text-success-ink"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Circle
+                    className="h-4 w-4 shrink-0 text-warning-ink"
+                    aria-hidden="true"
+                  />
+                )}
+                <span
+                  className={
+                    item.ok ? "text-ink-2" : "font-semibold text-warning-ink"
+                  }
+                >
+                  {item.label}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {actions.needsDeadlineRenewal && (
@@ -513,16 +808,32 @@ export default function EmployerJobDetailPage(): ReactElement {
           variant="warning"
           title="Cần gia hạn hạn nộp hồ sơ trước khi gửi duyệt"
         >
-          Hạn nộp hiện tại (
-          <strong className="font-semibold tabular-nums">
-            {formatDateOnlyVi(job.deadline)}
-          </strong>
-          ) đã qua so với hôm nay (
-          <strong className="font-semibold tabular-nums">
-            {formatDateOnlyVi(todayVn)}
-          </strong>
-          , giờ Việt Nam UTC+7). Vui lòng chỉnh sửa tin để gia hạn ngày hoặc
-          chuyển sang <strong>Tuyển liên tục</strong> trước khi gửi duyệt.
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              Hạn nộp hiện tại (
+              <strong className="font-semibold tabular-nums">
+                {formatDateOnlyVi(job.deadline)}
+              </strong>
+              ) đã qua so với hôm nay (
+              <strong className="font-semibold tabular-nums">
+                {formatDateOnlyVi(todayVn)}
+              </strong>
+              , giờ Việt Nam UTC+7). Vui lòng chỉnh sửa tin để gia hạn ngày hoặc
+              chuyển sang <strong>Tuyển liên tục</strong> trước khi gửi duyệt.
+            </span>
+            {actions.edit.canEdit && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => navigate(editPath, { state: { from: backTo } })}
+                className="bg-surface"
+              >
+                <PencilLine className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Gia hạn hạn nộp</span>
+              </Button>
+            )}
+          </div>
         </Alert>
       )}
 
@@ -587,7 +898,7 @@ export default function EmployerJobDetailPage(): ReactElement {
         actions={actions}
         isCompanySuspended={isCompanySuspended}
         isAnyActionPending={isAnyActionPending}
-        onRequestCloseJob={() => setCloseDialogOpen(true)}
+        onRequestCloseJob={handleOpenCloseDialog}
       />
 
       {/* Hộp thoại xác nhận Gửi duyệt / Gửi duyệt lại */}
@@ -595,6 +906,8 @@ export default function EmployerJobDetailPage(): ReactElement {
         open={submitDialogOpen}
         job={job}
         isSubmitting={submitMutation.isPending}
+        error={submitDialogError}
+        editTo={actions.edit.canEdit ? editPath : undefined}
         onClose={() => setSubmitDialogOpen(false)}
         onConfirm={handleConfirmSubmit}
       />
@@ -605,6 +918,7 @@ export default function EmployerJobDetailPage(): ReactElement {
         job={job}
         isCompanySuspended={isCompanySuspended}
         isClosing={closeMutation.isPending}
+        error={closeDialogError}
         onClose={() => setCloseDialogOpen(false)}
         onConfirm={handleConfirmClose}
       />

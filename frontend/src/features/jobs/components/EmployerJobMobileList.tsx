@@ -2,14 +2,17 @@ import type { ReactElement } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
+  Archive,
   Banknote,
   Eye,
+  Loader2,
   Lock,
   Pencil,
+  Send,
 } from "lucide-react";
 import { formatDate } from "@/shared/lib/formatDate";
 import {
-  evaluateJobEditAccess,
+  evaluateJobLifecycleActions,
   formatJobSalaryRange,
 } from "../constants/jobDisplay";
 import type { EmployerJobItem } from "../types";
@@ -26,6 +29,9 @@ export interface EmployerJobMobileListProps {
   isCompanyApproved: boolean;
   isCompanyLoading: boolean;
   canUpdatePermission: boolean;
+  pendingJobId?: string | null;
+  onRequestSubmitJob: (job: EmployerJobItem) => void;
+  onRequestCloseJob: (job: EmployerJobItem) => void;
 }
 
 /**
@@ -39,17 +45,23 @@ export function EmployerJobMobileList({
   isCompanyApproved,
   isCompanyLoading,
   canUpdatePermission,
+  pendingJobId = null,
+  onRequestSubmitJob,
+  onRequestCloseJob,
 }: EmployerJobMobileListProps): ReactElement {
   return (
     <ul className="space-y-3 bg-canvas p-3.5 md:hidden">
       {items.map((job) => {
         const detailPath = `/employer/jobs/${job.id}`;
         const editPath = `/employer/jobs/${job.id}/edit`;
-        const editAccess = evaluateJobEditAccess(job, {
+        const lifecycle = evaluateJobLifecycleActions(job, {
           isCompanyApproved,
           isCompanyLoading,
           canUpdatePermission,
+          todayVn,
         });
+        const editAccess = lifecycle.edit;
+        const isRowPending = pendingJobId === job.id;
         const visibleSkills = job.skills.slice(0, 3);
         const remainingSkillsCount = Math.max(
           job.skills.length - visibleSkills.length,
@@ -142,34 +154,78 @@ export function EmployerJobMobileList({
             </div>
 
             {/* Nhóm nút chạm >= 44px trên mobile */}
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <Link
-                to={detailPath}
-                state={{ from: returnTo }}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-button border border-line-strong bg-surface px-3 text-small font-semibold text-ink transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-              >
-                <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Xem chi tiết</span>
-              </Link>
-
-              {editAccess.canEdit ? (
+            <div className="mt-3 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
                 <Link
-                  to={editPath}
+                  to={detailPath}
                   state={{ from: returnTo }}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-button border border-brand-200 bg-brand-50 px-3 text-small font-semibold text-brand-700 transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-button border border-line-strong bg-surface px-3 text-small font-semibold text-ink transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
-                  <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{editAccess.actionLabel}</span>
+                  <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Xem chi tiết</span>
                 </Link>
-              ) : (
-                <span
-                  title={editAccess.lockReason ?? undefined}
-                  aria-label={`${editAccess.actionLabel} đang khóa: ${editAccess.lockReason ?? ""}`}
-                  className="inline-flex min-h-[44px] cursor-not-allowed items-center justify-center gap-1.5 rounded-button border border-line bg-subtle px-3 text-small font-medium text-ink-3 opacity-75"
+
+                {editAccess.canEdit ? (
+                  <Link
+                    to={editPath}
+                    state={{ from: returnTo }}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-button border border-brand-200 bg-brand-50 px-3 text-small font-semibold text-brand-700 transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{editAccess.actionLabel}</span>
+                  </Link>
+                ) : (
+                  <span
+                    title={editAccess.lockReason ?? undefined}
+                    aria-label={`${editAccess.actionLabel} đang khóa: ${editAccess.lockReason ?? ""}`}
+                    className="inline-flex min-h-[44px] cursor-not-allowed items-center justify-center gap-1.5 rounded-button border border-line bg-subtle px-3 text-small font-medium text-ink-3 opacity-75"
+                  >
+                    <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{editAccess.actionLabel}</span>
+                  </span>
+                )}
+              </div>
+
+              {lifecycle.submit.visible && (
+                <button
+                  type="button"
+                  disabled={!lifecycle.submit.allowed || isRowPending}
+                  title={lifecycle.submit.reason ?? lifecycle.submit.label}
+                  onClick={() => onRequestSubmitJob(job)}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-button border border-brand-600 bg-brand-600 px-3 text-small font-semibold text-surface shadow-xs transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-ink-3"
                 >
-                  <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{editAccess.actionLabel}</span>
-                </span>
+                  {isRowPending ? (
+                    <Loader2
+                      className="h-4 w-4 shrink-0 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : lifecycle.submit.allowed ? (
+                    <Send className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{lifecycle.submit.label}</span>
+                </button>
+              )}
+
+              {lifecycle.close.visible && (
+                <button
+                  type="button"
+                  disabled={!lifecycle.close.allowed || isRowPending}
+                  title={lifecycle.close.reason ?? lifecycle.close.label}
+                  onClick={() => onRequestCloseJob(job)}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-button border border-danger-border bg-danger-bg px-3 text-small font-semibold text-danger-ink transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isRowPending ? (
+                    <Loader2
+                      className="h-4 w-4 shrink-0 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Archive className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{lifecycle.close.label}</span>
+                </button>
               )}
             </div>
           </li>

@@ -5,6 +5,7 @@ import {
   useState,
   type ReactElement,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import {
   Link,
@@ -25,16 +26,28 @@ import {
 } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { useMyCompany } from "@/features/companies/hooks/useCompanyQueries";
+import {
+  COMPANY_QUERY_KEYS,
+  useMyCompany,
+} from "@/features/companies/hooks/useCompanyQueries";
 import { useDebounce } from "@/shared/hooks/useDebounce";
 import { usePermission } from "@/shared/hooks/usePermission";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import { cn } from "@/shared/lib/cn";
+import {
+  CloseJobConfirmDialog,
+  SubmitJobConfirmDialog,
+  type LifecycleDialogError,
+} from "../components/EmployerJobActionDialogs";
 import { EmployerJobFilterBar } from "../components/EmployerJobFilterBar";
 import { EmployerJobMobileList } from "../components/EmployerJobMobileList";
 import { EmployerJobsSkeleton } from "../components/EmployerJobsSkeleton";
 import { EmployerJobsTable } from "../components/EmployerJobsTable";
 import { EmployerOnboardingGateBanner } from "../components/EmployerOnboardingGateBanner";
+import {
+  JobLifecycleFeedbackBanner,
+  type JobLifecycleFeedbackState,
+} from "../components/JobLifecycleFeedbackBanner";
 import {
   EMPLOYER_JOB_PAGE_SIZES,
   EMPLOYER_JOB_SORT_OPTIONS,
@@ -44,8 +57,16 @@ import {
   JOB_STATUS_FILTER_OPTIONS,
   WORK_MODE_OPTIONS,
 } from "../constants/jobDisplay";
-import { useMyJobs } from "../hooks/useEmployerJobs";
-import type { EmployerJobSortBy, SortOrder } from "../types";
+import {
+  useCloseEmployerJob,
+  useMyJobs,
+  useSubmitEmployerJob,
+} from "../hooks/useEmployerJobs";
+import type {
+  EmployerJobItem,
+  EmployerJobSortBy,
+  SortOrder,
+} from "../types";
 
 const DEFAULT_PAGE_SIZE = 10;
 const DEFAULT_SORT_BY: EmployerJobSortBy = "createdAt";
@@ -105,6 +126,7 @@ function buildPageNumbers(
 export default function EmployerJobsPage(): ReactElement {
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const page = parsePositiveInt(searchParams.get("page"), 1);
@@ -165,6 +187,7 @@ export default function EmployerJobsPage(): ReactElement {
   const companyQuery = useMyCompany();
   const company = companyQuery.data;
   const isCompanyApproved = company?.verificationStatus === "APPROVED";
+  const isCompanySuspended = company?.verificationStatus === "SUSPENDED";
   const displayVerificationState = company?.displayVerificationState;
   const gateCopy = getEmployerOnboardingGateCopy(displayVerificationState);
 
@@ -172,6 +195,19 @@ export default function EmployerJobsPage(): ReactElement {
   const canUpdatePermission = usePermission("JOB_UPDATE");
   const canCreateNewJob =
     !companyQuery.isPending && isCompanyApproved && canCreatePermission;
+
+  const submitMutation = useSubmitEmployerJob();
+  const closeMutation = useCloseEmployerJob();
+  const [submitTargetJob, setSubmitTargetJob] =
+    useState<EmployerJobItem | null>(null);
+  const [closeTargetJob, setCloseTargetJob] =
+    useState<EmployerJobItem | null>(null);
+  const [dialogError, setDialogError] = useState<LifecycleDialogError | null>(
+    null,
+  );
+  const [lifecycleFeedback, setLifecycleFeedback] =
+    useState<JobLifecycleFeedbackState | null>(null);
+  const [conflictJobId, setConflictJobId] = useState<string | null>(null);
 
   const jobsQuery = useMyJobs({
     page,
@@ -248,12 +284,170 @@ export default function EmployerJobsPage(): ReactElement {
 
   const pageNumbers = buildPageNumbers(meta?.page ?? page, totalPages);
 
+  const activePendingJobId = submitMutation.isPending
+    ? (submitTargetJob?.id ?? null)
+    : closeMutation.isPending
+      ? (closeTargetJob?.id ?? null)
+      : null;
+
+  const syncedConflictJobStatus = conflictJobId
+    ? items.find((item) => item.id === conflictJobId)?.status
+    : undefined;
+
+  const handleRequestSubmitJob = (job: EmployerJobItem): void => {
+    setDialogError(null);
+    setSubmitTargetJob(job);
+  };
+
+  const handleRequestCloseJob = (job: EmployerJobItem): void => {
+    setDialogError(null);
+    setCloseTargetJob(job);
+  };
+
+  const handleConfirmSubmitFromList = (): void => {
+    if (!submitTargetJob) return;
+    const target = submitTargetJob;
+    const attemptedStatus = target.status;
+    const wasResubmit = attemptedStatus === "REJECTED";
+    const actionKind = wasResubmit ? "resubmit" : "submit";
+
+    setDialogError(null);
+    setLifecycleFeedback(null);
+    setConflictJobId(null);
+
+    submitMutation.mutate(target.id, {
+      onSuccess: (updatedJob) => {
+        setSubmitTargetJob(null);
+        setLifecycleFeedback({
+          kind: "success",
+          action: actionKind,
+          jobTitle: updatedJob.title,
+          previousStatus: attemptedStatus,
+          nextStatus: updatedJob.status,
+          message: wasResubmit
+            ? `Đã gửi duyệt lại tin “${updatedJob.title}” tới Career Center AGU.`
+            : `Đã gửi tin “${updatedJob.title}” chờ Career Center AGU xét duyệt.`,
+          nextStepHint:
+            "Tin đã chuyển sang trạng thái Chờ duyệt và tạm khóa chỉnh sửa trong khi thẩm định.",
+        });
+      },
+      onError: (error) => {
+        const errStatus = isAxiosError(error)
+          ? error.response?.status
+          : undefined;
+        const message = extractApiErrorMessage(
+          error,
+          "Không thể gửi duyệt tin tuyển dụng. Vui lòng thử lại.",
+        );
+
+        if (errStatus === 409) {
+          setSubmitTargetJob(null);
+          setConflictJobId(target.id);
+          setLifecycleFeedback({
+            kind: "conflict",
+            action: actionKind,
+            jobTitle: target.title,
+            attemptedFromStatus: attemptedStatus,
+            message,
+          });
+          void jobsQuery.refetch();
+          return;
+        }
+
+        if (errStatus === 403) {
+          void queryClient.invalidateQueries({
+            queryKey: COMPANY_QUERY_KEYS.me(),
+          });
+          setDialogError({
+            message,
+            ctaLabel: gateCopy.primaryCtaLabel,
+            ctaTo: gateCopy.primaryCtaTo,
+          });
+          return;
+        }
+
+        setDialogError({
+          message,
+          ctaLabel:
+            errStatus === 400 ? "Mở trang chỉnh sửa tin" : undefined,
+          ctaTo:
+            errStatus === 400
+              ? `/employer/jobs/${target.id}/edit`
+              : undefined,
+        });
+      },
+    });
+  };
+
+  const handleConfirmCloseFromList = (): void => {
+    if (!closeTargetJob) return;
+    const target = closeTargetJob;
+    const attemptedStatus = target.status;
+
+    setDialogError(null);
+    setLifecycleFeedback(null);
+    setConflictJobId(null);
+
+    closeMutation.mutate(target.id, {
+      onSuccess: (closedJob) => {
+        setCloseTargetJob(null);
+        setLifecycleFeedback({
+          kind: "success",
+          action: "close",
+          jobTitle: closedJob.title,
+          previousStatus: attemptedStatus,
+          nextStatus: closedJob.status,
+          message: `Đã đóng tin “${closedJob.title}” thành công. Tin đã ngừng hiển thị công khai.`,
+          nextStepHint:
+            "Phiên bản hiện tại không hỗ trợ mở lại tin đã đóng (vui lòng tạo tin mới khi cần tuyển đợt mới).",
+        });
+      },
+      onError: (error) => {
+        const errStatus = isAxiosError(error)
+          ? error.response?.status
+          : undefined;
+        const message = extractApiErrorMessage(
+          error,
+          "Không thể đóng tin tuyển dụng. Vui lòng đồng bộ lại danh sách.",
+        );
+
+        if (errStatus === 409) {
+          setCloseTargetJob(null);
+          setConflictJobId(target.id);
+          setLifecycleFeedback({
+            kind: "conflict",
+            action: "close",
+            jobTitle: target.title,
+            attemptedFromStatus: attemptedStatus,
+            message,
+          });
+          void jobsQuery.refetch();
+          return;
+        }
+
+        setDialogError({ message });
+      },
+    });
+  };
+
   return (
     <div className="mx-auto max-w-screen-2xl space-y-5">
       {/* Onboarding Gate Banner khi doanh nghiệp chưa APPROVED */}
       <EmployerOnboardingGateBanner
         company={company}
         isLoading={companyQuery.isPending}
+      />
+
+      {/* Phản hồi vòng đời Gửi duyệt / Gửi lại / Đóng tin & Xung đột 409 */}
+      <JobLifecycleFeedbackBanner
+        feedback={lifecycleFeedback}
+        syncedCurrentStatus={syncedConflictJobStatus}
+        isSyncing={jobsQuery.isFetching}
+        onSyncNow={() => void jobsQuery.refetch()}
+        onDismiss={() => {
+          setLifecycleFeedback(null);
+          setConflictJobId(null);
+        }}
       />
 
       {/* Header trang */}
@@ -496,6 +690,9 @@ export default function EmployerJobsPage(): ReactElement {
               isCompanyApproved={isCompanyApproved}
               isCompanyLoading={companyQuery.isPending}
               canUpdatePermission={canUpdatePermission}
+              pendingJobId={activePendingJobId}
+              onRequestSubmitJob={handleRequestSubmitJob}
+              onRequestCloseJob={handleRequestCloseJob}
             />
 
             {/* Tablet & Desktop: Bảng dữ liệu (>= 768px) */}
@@ -508,7 +705,10 @@ export default function EmployerJobsPage(): ReactElement {
               isCompanyApproved={isCompanyApproved}
               isCompanyLoading={companyQuery.isPending}
               canUpdatePermission={canUpdatePermission}
+              pendingJobId={activePendingJobId}
               onSort={handleTableSort}
+              onRequestSubmitJob={handleRequestSubmitJob}
+              onRequestCloseJob={handleRequestCloseJob}
             />
 
             {/* Thanh phân trang */}
@@ -641,6 +841,38 @@ export default function EmployerJobsPage(): ReactElement {
           </div>
         )}
       </section>
+
+      {/* Hộp thoại xác nhận Gửi duyệt / Gửi duyệt lại từ Danh sách tin */}
+      <SubmitJobConfirmDialog
+        open={submitTargetJob !== null}
+        job={submitTargetJob}
+        isSubmitting={submitMutation.isPending}
+        error={dialogError}
+        editTo={
+          submitTargetJob
+            ? `/employer/jobs/${submitTargetJob.id}/edit`
+            : undefined
+        }
+        onClose={() => {
+          setSubmitTargetJob(null);
+          setDialogError(null);
+        }}
+        onConfirm={handleConfirmSubmitFromList}
+      />
+
+      {/* Hộp thoại xác nhận Đóng tin từ Danh sách tin */}
+      <CloseJobConfirmDialog
+        open={closeTargetJob !== null}
+        job={closeTargetJob}
+        isCompanySuspended={isCompanySuspended}
+        isClosing={closeMutation.isPending}
+        error={dialogError}
+        onClose={() => {
+          setCloseTargetJob(null);
+          setDialogError(null);
+        }}
+        onConfirm={handleConfirmCloseFromList}
+      />
     </div>
   );
 }
