@@ -40,11 +40,23 @@ export function useApproveCareerCenterJob() {
     onSuccess: async (updated) => {
       queryClient.setQueryData(
         CAREER_CENTER_JOB_QUERY_KEYS.detail(updated.id),
-        updated,
+        (prev: CareerCenterJobItem | undefined) =>
+          prev
+            ? {
+                ...updated,
+                closureInfo: prev.closureInfo,
+                activityHistory: prev.activityHistory,
+              }
+            : updated,
       );
-      await queryClient.invalidateQueries({
-        queryKey: CAREER_CENTER_JOB_QUERY_KEYS.lists(),
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: CAREER_CENTER_JOB_QUERY_KEYS.detail(updated.id),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: CAREER_CENTER_JOB_QUERY_KEYS.lists(),
+        }),
+      ]);
     },
   });
 }
@@ -63,11 +75,23 @@ export function useRejectCareerCenterJob() {
     onSuccess: async (updated) => {
       queryClient.setQueryData(
         CAREER_CENTER_JOB_QUERY_KEYS.detail(updated.id),
-        updated,
+        (prev: CareerCenterJobItem | undefined) =>
+          prev
+            ? {
+                ...updated,
+                closureInfo: prev.closureInfo,
+                activityHistory: prev.activityHistory,
+              }
+            : updated,
       );
-      await queryClient.invalidateQueries({
-        queryKey: CAREER_CENTER_JOB_QUERY_KEYS.lists(),
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: CAREER_CENTER_JOB_QUERY_KEYS.detail(updated.id),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: CAREER_CENTER_JOB_QUERY_KEYS.lists(),
+        }),
+      ]);
     },
   });
 }
@@ -86,11 +110,23 @@ export function useCloseCareerCenterJob() {
     onSuccess: async (updated) => {
       queryClient.setQueryData(
         CAREER_CENTER_JOB_QUERY_KEYS.detail(updated.id),
-        updated,
+        (prev: CareerCenterJobItem | undefined) =>
+          prev
+            ? {
+                ...updated,
+                closureInfo: prev.closureInfo,
+                activityHistory: prev.activityHistory,
+              }
+            : updated,
       );
-      await queryClient.invalidateQueries({
-        queryKey: CAREER_CENTER_JOB_QUERY_KEYS.lists(),
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: CAREER_CENTER_JOB_QUERY_KEYS.detail(updated.id),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: CAREER_CENTER_JOB_QUERY_KEYS.lists(),
+        }),
+      ]);
     },
   });
 }

@@ -122,10 +122,34 @@ export type CompanyVerificationStatus =
   | "SUSPENDED";
 
 export type CompanyRelationshipStatus =
-  | "LEAD"
+  | "NEW"
+  | "POTENTIAL"
   | "ACTIVE"
-  | "INACTIVE"
-  | "BLOCKED";
+  | "PARTNER"
+  | "INACTIVE";
+
+export interface JobClosureInfo {
+  action: string;
+  closeMode: string | null;
+  closedByRole: string | null;
+  closedByEmail: string | null;
+  closedAt: string;
+  reason: string | null;
+  wasDeadlineExpired: boolean | null;
+}
+
+export interface JobActivityHistoryItem {
+  id: string;
+  action: string;
+  actorEmail: string | null;
+  createdAt: string;
+  oldStatus: string | null;
+  newStatus: string | null;
+  reason: string | null;
+  closeMode: string | null;
+  closedByRole: string | null;
+  wasDeadlineExpired: boolean | null;
+}
 
 export interface CareerCenterJobCompany {
   id: string;
@@ -166,6 +190,8 @@ export interface CareerCenterJobItem {
   reviewer: CareerCenterJobUser | null;
   canApprove: boolean;
   approveBlockReasons: ApproveBlockReason[];
+  closureInfo?: JobClosureInfo | null;
+  activityHistory?: JobActivityHistoryItem[];
 }
 
 export type CareerCenterJobStatusFilter = JobStatus | "ALL";

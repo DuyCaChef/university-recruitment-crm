@@ -1148,8 +1148,8 @@ export class JobService {
   }
 
   /**
-   * Career Center xem chi tiết 01 tin tuyển dụng (kèm thông tin doanh nghiệp, kỹ năng, metadata duyệt
-   * và lý do từ chối cũ nếu là tin resubmit).
+   * Career Center xem chi tiết 01 tin tuyển dụng (kèm thông tin doanh nghiệp, kỹ năng, metadata duyệt,
+   * lý do từ chối cũ nếu là tin resubmit, thông tin đóng tin mới nhất và lịch sử vòng đời từ activity_logs).
    */
   async getJobDetailForCareerCenter(jobId: string) {
     const job = await this.prisma.job.findUnique({
@@ -1163,7 +1163,107 @@ export class JobService {
       );
     }
 
-    return this.mapCareerCenterJobResponse(job, getTodayInVietnam());
+    const logs = await this.prisma.activityLog.findMany({
+      where: {
+        resourceType: 'JOB',
+        resourceId: jobId,
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 30,
+      select: {
+        id: true,
+        action: true,
+        oldValues: true,
+        newValues: true,
+        createdAt: true,
+        actor: {
+          select: {
+            email: true,
+          },
+        },
+      },
+    });
+
+    const activityHistory = logs.map((log) => {
+      const oldRecord =
+        log.oldValues &&
+        typeof log.oldValues === 'object' &&
+        !Array.isArray(log.oldValues)
+          ? (log.oldValues as Record<string, unknown>)
+          : null;
+      const newRecord =
+        log.newValues &&
+        typeof log.newValues === 'object' &&
+        !Array.isArray(log.newValues)
+          ? (log.newValues as Record<string, unknown>)
+          : null;
+
+      const reasonRaw =
+        typeof newRecord?.reason === 'string'
+          ? newRecord.reason
+          : typeof newRecord?.rejectionReason === 'string'
+            ? newRecord.rejectionReason
+            : typeof newRecord?.previousRejectionReason === 'string'
+              ? newRecord.previousRejectionReason
+              : null;
+
+      return {
+        id: log.id,
+        action: log.action,
+        actorEmail: log.actor?.email ?? null,
+        createdAt: log.createdAt,
+        oldStatus:
+          typeof oldRecord?.status === 'string' ? oldRecord.status : null,
+        newStatus:
+          typeof newRecord?.status === 'string' ? newRecord.status : null,
+        reason: reasonRaw,
+        closeMode:
+          typeof newRecord?.closeMode === 'string' ? newRecord.closeMode : null,
+        closedByRole:
+          typeof newRecord?.closedByRole === 'string'
+            ? newRecord.closedByRole
+            : null,
+        wasDeadlineExpired:
+          typeof newRecord?.wasDeadlineExpired === 'boolean'
+            ? newRecord.wasDeadlineExpired
+            : null,
+      };
+    });
+
+    const latestClosureLog =
+      job.status === JobStatus.CLOSED
+        ? (activityHistory.find(
+            (entry) =>
+              entry.action === 'CLOSE_JOB' ||
+              entry.action === 'AUTO_CLOSE_EXPIRED_JOB',
+          ) ?? null)
+        : null;
+
+    const closureInfo = latestClosureLog
+      ? {
+          action: latestClosureLog.action,
+          closeMode:
+            latestClosureLog.closeMode ??
+            (latestClosureLog.action === 'AUTO_CLOSE_EXPIRED_JOB'
+              ? 'AUTO'
+              : 'MANUAL'),
+          closedByRole:
+            latestClosureLog.closedByRole ??
+            (latestClosureLog.action === 'AUTO_CLOSE_EXPIRED_JOB'
+              ? 'SYSTEM'
+              : null),
+          closedByEmail: latestClosureLog.actorEmail,
+          closedAt: latestClosureLog.createdAt,
+          reason: latestClosureLog.reason,
+          wasDeadlineExpired: latestClosureLog.wasDeadlineExpired,
+        }
+      : null;
+
+    return {
+      ...this.mapCareerCenterJobResponse(job, getTodayInVietnam()),
+      closureInfo,
+      activityHistory,
+    };
   }
 
   /**

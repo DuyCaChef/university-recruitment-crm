@@ -15,6 +15,7 @@ import {
   Clock,
   ExternalLink,
   FileText,
+  History,
   Info,
   Laptop,
   ListChecks,
@@ -22,8 +23,10 @@ import {
   Lock,
   Mail,
   MapPin,
+  PencilLine,
   RefreshCw,
   RotateCcw,
+  Send,
   ShieldAlert,
   ShieldCheck,
   UserCheck,
@@ -69,6 +72,7 @@ import type {
   ApproveBlockReason,
   CompanyRelationshipStatus,
   CompanyVerificationStatus,
+  JobActivityHistoryItem,
 } from "../types";
 
 interface ReviewLocationState {
@@ -98,11 +102,74 @@ const VERIFICATION_STATUS_META: Record<
 };
 
 const RELATIONSHIP_STATUS_LABELS: Record<CompanyRelationshipStatus, string> = {
-  LEAD: "Tiềm năng (LEAD)",
+  NEW: "Mới tiếp nhận",
+  POTENTIAL: "Tiềm năng",
   ACTIVE: "Đang hợp tác",
+  PARTNER: "Đối tác",
   INACTIVE: "Tạm ngưng hợp tác",
-  BLOCKED: "Đã khóa",
 };
+
+const CLOSED_BY_ROLE_LABELS: Record<string, string> = {
+  CAREER_CENTER: "Trung tâm Hướng nghiệp AGU",
+  EMPLOYER: "Doanh nghiệp",
+  SYSTEM: "Hệ thống tự động",
+};
+
+const ACTIVITY_ACTION_META: Record<
+  string,
+  { label: string; badgeClass: string; icon: typeof History }
+> = {
+  CREATE_JOB: {
+    label: "Tạo bản nháp tin tuyển dụng",
+    badgeClass: "border-line bg-canvas text-ink-2",
+    icon: FileText,
+  },
+  UPDATE_JOB: {
+    label: "Cập nhật nội dung tin",
+    badgeClass: "border-info-border bg-info-bg text-info-ink",
+    icon: PencilLine,
+  },
+  SUBMIT_JOB: {
+    label: "Gửi xét duyệt lần đầu",
+    badgeClass: "border-warning-border bg-warning-bg text-warning-ink",
+    icon: Send,
+  },
+  RESUBMIT_JOB: {
+    label: "Gửi duyệt lại sau chỉnh sửa",
+    badgeClass: "border-warning-border bg-warning-bg text-warning-ink",
+    icon: RotateCcw,
+  },
+  APPROVE_JOB: {
+    label: "Phê duyệt & đăng công khai",
+    badgeClass: "border-success-border bg-success-bg text-success-ink",
+    icon: CheckCircle2,
+  },
+  REJECT_JOB: {
+    label: "Từ chối tin tuyển dụng",
+    badgeClass: "border-danger-border bg-danger-bg text-danger-ink",
+    icon: XCircle,
+  },
+  CLOSE_JOB: {
+    label: "Đóng tin thủ công",
+    badgeClass: "border-line-strong bg-subtle text-ink",
+    icon: Archive,
+  },
+  AUTO_CLOSE_EXPIRED_JOB: {
+    label: "Hệ thống tự đóng tin hết hạn",
+    badgeClass: "border-warning-border bg-warning-bg text-warning-ink",
+    icon: Clock,
+  },
+};
+
+function getActivityMeta(entry: JobActivityHistoryItem) {
+  return (
+    ACTIVITY_ACTION_META[entry.action] ?? {
+      label: entry.action,
+      badgeClass: "border-line bg-canvas text-ink-2",
+      icon: History,
+    }
+  );
+}
 
 const BLOCK_REASON_MESSAGES: Record<ApproveBlockReason, string> = {
   COMPANY_NOT_ELIGIBLE:
@@ -248,6 +315,11 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
 
   const companyMeta = VERIFICATION_STATUS_META[job.company.verificationStatus];
   const blockSet = new Set(job.approveBlockReasons);
+  const closureInfo = job.closureInfo ?? null;
+  const activityHistory = job.activityHistory ?? [];
+  const relationshipLabel = job.company.relationshipStatus
+    ? RELATIONSHIP_STATUS_LABELS[job.company.relationshipStatus]
+    : undefined;
 
   const eligibilityChecks = [
     {
@@ -562,6 +634,78 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
       <div className="grid grid-cols-1 gap-5 desktop:grid-cols-12">
         {/* CỘT TRÁI (8/12): Nội dung kiểm duyệt */}
         <div className="min-w-0 space-y-5 desktop:col-span-8">
+          {/* Banner thông tin đóng tin & lý do đóng (khi CLOSED) */}
+          {job.status === "CLOSED" && (
+            <section
+              aria-labelledby="closed-job-summary-heading"
+              className="rounded-panel border border-line-strong bg-surface p-5 shadow-sm"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-card border border-line-strong bg-subtle text-ink">
+                    <Archive className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2
+                        id="closed-job-summary-heading"
+                        className="text-body-lg font-bold text-ink"
+                      >
+                        Thông tin đóng tin tuyển dụng
+                      </h2>
+                      {closureInfo && (
+                        <span className="inline-flex items-center whitespace-nowrap rounded-pill border border-line-strong bg-subtle px-2.5 py-0.5 text-caption font-semibold text-ink">
+                          {closureInfo.closeMode === "AUTO"
+                            ? "Tự động đóng khi hết hạn"
+                            : "Đóng thủ công"}
+                        </span>
+                      )}
+                    </div>
+                    {closureInfo ? (
+                      <p className="text-caption text-ink-2">
+                        Thực hiện bởi{" "}
+                        <strong className="font-semibold text-ink">
+                          {(closureInfo.closedByRole &&
+                            CLOSED_BY_ROLE_LABELS[closureInfo.closedByRole]) ||
+                            "Hệ thống"}
+                        </strong>
+                        {closureInfo.closedByEmail
+                          ? ` (${closureInfo.closedByEmail})`
+                          : ""}{" "}
+                        •{" "}
+                        <span className="tabular-nums">
+                          {formatDateTime(closureInfo.closedAt)}
+                        </span>
+                      </p>
+                    ) : (
+                      <p className="text-caption text-ink-2">
+                        Tin hiện ở trạng thái Đã đóng. Chưa ghi nhận bản ghi đóng
+                        tin chi tiết trong nhật ký hoạt động.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {closureInfo && (
+                <div className="mt-4 rounded-card border border-line bg-canvas p-4">
+                  <p className="text-caption font-semibold uppercase tracking-wider text-ink-3">
+                    Lý do / ghi chú đóng tin
+                  </p>
+                  {closureInfo.reason ? (
+                    <p className="mt-1.5 whitespace-pre-line text-small font-medium leading-relaxed text-ink">
+                      {closureInfo.reason}
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-small italic text-ink-2">
+                      Không đính kèm lý do cụ thể khi đóng tin.
+                    </p>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Banner đối chiếu lý do từ chối lần trước */}
           {job.rejectionReason && (
             <Alert
@@ -699,6 +843,91 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
               )}
             </section>
           </article>
+
+          {/* Lịch sử xử lý & kiểm duyệt vòng đời tin */}
+          <section
+            aria-labelledby="review-history-heading"
+            className="overflow-hidden rounded-panel border border-line bg-surface shadow-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas px-5 py-4 md:px-6">
+              <div className="flex items-center gap-2.5">
+                <History
+                  className="h-5 w-5 shrink-0 text-brand-600"
+                  aria-hidden="true"
+                />
+                <h2
+                  id="review-history-heading"
+                  className="text-body-lg font-bold text-ink"
+                >
+                  Lịch sử xử lý &amp; kiểm duyệt
+                </h2>
+              </div>
+              <span className="rounded-pill border border-line bg-surface px-2.5 py-0.5 text-caption font-semibold tabular-nums text-ink-2">
+                {activityHistory.length} sự kiện
+              </span>
+            </div>
+
+            <div className="p-5 md:p-6">
+              {activityHistory.length === 0 ? (
+                <p className="rounded-card border border-dashed border-line-strong bg-canvas px-4 py-5 text-center text-small text-ink-2">
+                  Chưa có bản ghi lịch sử hoạt động nào cho tin tuyển dụng này.
+                </p>
+              ) : (
+                <ol className="space-y-4">
+                  {activityHistory.map((entry) => {
+                    const meta = getActivityMeta(entry);
+                    const Icon = meta.icon;
+                    const roleLabel = entry.closedByRole
+                      ? CLOSED_BY_ROLE_LABELS[entry.closedByRole]
+                      : null;
+
+                    return (
+                      <li
+                        key={entry.id}
+                        className="flex items-start gap-3 border-b border-line pb-4 last:border-b-0 last:pb-0"
+                      >
+                        <div
+                          className={cn(
+                            "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-card border",
+                            meta.badgeClass,
+                          )}
+                        >
+                          <Icon className="h-4 w-4" aria-hidden="true" />
+                        </div>
+
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-small font-semibold text-ink">
+                              {meta.label}
+                              {roleLabel ? ` • ${roleLabel}` : ""}
+                            </p>
+                            <span className="text-caption tabular-nums text-ink-3">
+                              {formatDateTime(entry.createdAt)}
+                            </span>
+                          </div>
+
+                          <p className="text-caption text-ink-2">
+                            {entry.actorEmail
+                              ? `Thực hiện: ${entry.actorEmail}`
+                              : "Thực hiện: Hệ thống tự động"}
+                            {entry.oldStatus && entry.newStatus
+                              ? ` • ${entry.oldStatus} → ${entry.newStatus}`
+                              : ""}
+                          </p>
+
+                          {entry.reason && (
+                            <p className="mt-1.5 rounded-input border border-line bg-canvas px-3 py-2 text-caption font-medium whitespace-pre-line text-ink">
+                              “{entry.reason}”
+                            </p>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </div>
+          </section>
         </div>
 
         {/* CỘT PHẢI (4/12, Sticky): Quyết định xét duyệt + Hồ sơ Doanh nghiệp & Người tạo */}
@@ -1012,9 +1241,9 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
                 >
                   {companyMeta.label}
                 </span>
-                {job.company.relationshipStatus && (
+                {relationshipLabel && (
                   <span className="inline-flex items-center whitespace-nowrap rounded-pill border border-line bg-surface px-2 py-0.5 text-caption font-medium text-ink-2">
-                    {RELATIONSHIP_STATUS_LABELS[job.company.relationshipStatus]}
+                    {relationshipLabel}
                   </span>
                 )}
               </div>
