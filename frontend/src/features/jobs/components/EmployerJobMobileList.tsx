@@ -214,7 +214,7 @@ export function EmployerJobMobileList({
                   disabled={!lifecycle.close.allowed || isRowPending}
                   title={lifecycle.close.reason ?? lifecycle.close.label}
                   onClick={() => onRequestCloseJob(job)}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-button border border-danger-border bg-danger-bg px-3 text-small font-semibold text-danger-ink transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-button border border-danger-border bg-danger-bg px-3 text-small font-semibold text-danger-ink transition-colors hover:border-[var(--c-danger-600)] hover:bg-[var(--c-danger-600)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isRowPending ? (
                     <Loader2

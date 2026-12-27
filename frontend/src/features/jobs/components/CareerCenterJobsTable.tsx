@@ -367,7 +367,7 @@ export function CareerCenterJobsTable({
                         aria-label={`Đóng tin tuyển dụng ${job.title}`}
                         title="Đóng tin đang đăng (hỗ trợ nhập lý do tùy chọn)"
                         onClick={() => onRequestClose(job)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-button border border-danger-border bg-danger-bg px-2.5 text-caption font-semibold text-danger-ink transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-button border border-danger-border bg-danger-bg px-2.5 text-caption font-semibold text-danger-ink transition-colors hover:border-[var(--c-danger-600)] hover:bg-[var(--c-danger-600)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {isRowBusy ? (
                           <Loader2
