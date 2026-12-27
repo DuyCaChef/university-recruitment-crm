@@ -10,9 +10,9 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
+  Lightbulb,
   Loader2,
   Lock,
-  Sparkles,
   X,
   XCircle,
 } from "lucide-react";
@@ -525,7 +525,7 @@ function RejectJobDialogBody({
         {/* Quick Reason Chips */}
         <div className="space-y-2">
           <p className="inline-flex items-center gap-1.5 text-caption font-semibold text-ink-2">
-            <Sparkles className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
+            <Lightbulb className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
             <span>Gợi ý lý do nhanh (bấm để chèn):</span>
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -831,7 +831,7 @@ function CloseCareerCenterJobDialogBody({
         {/* 4. Gợi ý lý do nhanh (tùy chọn) */}
         <div className="space-y-2">
           <p className="inline-flex items-center gap-1.5 text-caption font-semibold text-ink-2">
-            <Sparkles className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
+            <Lightbulb className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
             <span>Gợi ý lý do đóng tin (tùy chọn):</span>
           </p>
           <div className="flex flex-wrap gap-1.5">
