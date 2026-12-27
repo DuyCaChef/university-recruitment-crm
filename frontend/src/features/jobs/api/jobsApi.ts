@@ -2,6 +2,7 @@ import { axiosClient } from "@/shared/api/axiosClient";
 import type {
   CareerCenterJobItem,
   CareerCenterJobListResponse,
+  CloseCareerCenterJobPayload,
   CreateEmployerJobPayload,
   EmployerJobItem,
   EmployerJobListResponse,
@@ -204,6 +205,27 @@ export const careerCenterJobsApi = {
     const raw: unknown = await axiosClient.post(
       `/career-center/jobs/${jobId}/reject`,
       payload,
+    );
+    return unwrapData<CareerCenterJobItem>(raw);
+  },
+
+  /**
+   * POST /api/v1/career-center/jobs/:id/close
+   * Đóng tin tuyển dụng thủ công (PUBLISHED -> CLOSED) bởi Career Center.
+   * Cho phép truyền reason tùy chọn (tối đa 500 ký tự) hoặc object rỗng {} khi không nhập lý do;
+   * Backend vẫn cho đóng tin khi công ty SUSPENDED, tin quá hạn hoặc tài khoản HR bị khóa.
+   */
+  closeJob: async (
+    jobId: string,
+    payload?: CloseCareerCenterJobPayload,
+  ): Promise<CareerCenterJobItem> => {
+    const trimmedReason = payload?.reason?.trim();
+    const body: CloseCareerCenterJobPayload = trimmedReason
+      ? { reason: trimmedReason }
+      : {};
+    const raw: unknown = await axiosClient.post(
+      `/career-center/jobs/${jobId}/close`,
+      body,
     );
     return unwrapData<CareerCenterJobItem>(raw);
   },

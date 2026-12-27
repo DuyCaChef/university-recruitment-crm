@@ -5,6 +5,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import {
   AlertCircle,
   AlertTriangle,
+  Archive,
   ArrowLeft,
   Banknote,
   Briefcase,
@@ -31,12 +32,14 @@ import {
 } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
+import { usePermission } from "@/shared/hooks/usePermission";
 import { cn } from "@/shared/lib/cn";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import { formatDateTime } from "@/shared/lib/formatDate";
 import { CAREER_CENTER_JOB_QUERY_KEYS } from "../api/queryKeys";
 import {
   ApproveCareerCenterJobDialog,
+  CloseCareerCenterJobDialog,
   RejectCareerCenterJobDialog,
 } from "../components/CareerCenterJobReviewDialogs";
 import { FormattedJobDescription } from "../components/JobDossierContent";
@@ -59,6 +62,7 @@ import {
 import {
   useApproveCareerCenterJob,
   useCareerCenterJobDetail,
+  useCloseCareerCenterJob,
   useRejectCareerCenterJob,
 } from "../hooks/useCareerCenterJobs";
 import type {
@@ -130,14 +134,17 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
 
   const [approveOpen, setApproveOpen] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [closeOpen, setCloseOpen] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<JobLifecycleFeedbackState | null>(
     null,
   );
 
+  const canManageJobs = usePermission("JOB_APPROVE");
   const jobQuery = useCareerCenterJobDetail(jobId);
   const approveMutation = useApproveCareerCenterJob();
   const rejectMutation = useRejectCareerCenterJob();
+  const closeMutation = useCloseCareerCenterJob();
   const todayVn = getTodayVnDateString();
 
   useEffect(() => {
@@ -227,12 +234,17 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
 
   const job = jobQuery.data;
   const isPendingReview = job.status === "PENDING_APPROVAL";
+  const isPublished = job.status === "PUBLISHED";
+  const isCompanySuspended = job.company.verificationStatus === "SUSPENDED";
   const isResubmit = isPendingReview && Boolean(job.rejectionReason);
-  const canApproveNow = isPendingReview && job.canApprove;
+  const canApproveNow = isPendingReview && job.canApprove && canManageJobs;
   // Nghiệp vụ bắt buộc: Backend vẫn cho Reject tin quá hạn hoặc công ty SUSPENDED
-  const canRejectNow = isPendingReview;
+  const canRejectNow = isPendingReview && canManageJobs;
+  const canCloseNow = isPublished && canManageJobs;
   const isAnyMutationPending =
-    approveMutation.isPending || rejectMutation.isPending;
+    approveMutation.isPending ||
+    rejectMutation.isPending ||
+    closeMutation.isPending;
 
   const companyMeta = VERIFICATION_STATUS_META[job.company.verificationStatus];
   const blockSet = new Set(job.approveBlockReasons);
@@ -393,6 +405,62 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
             setFeedback({
               kind: "conflict",
               action: "reject",
+              jobTitle: job.title,
+              attemptedFromStatus: attemptedStatus,
+              message,
+            });
+            void jobQuery.refetch();
+            void queryClient.invalidateQueries({
+              queryKey: CAREER_CENTER_JOB_QUERY_KEYS.lists(),
+            });
+            return;
+          }
+
+          setDialogError(message);
+        },
+      },
+    );
+  };
+
+  const handleConfirmClose = (optionalReason: string | null): void => {
+    setDialogError(null);
+    setFeedback(null);
+    const attemptedStatus = job.status;
+
+    closeMutation.mutate(
+      {
+        jobId: job.id,
+        payload: optionalReason ? { reason: optionalReason } : undefined,
+      },
+      {
+        onSuccess: (closedJob) => {
+          setCloseOpen(false);
+          setFeedback({
+            kind: "success",
+            action: "close",
+            jobTitle: closedJob.title,
+            previousStatus: attemptedStatus,
+            nextStatus: closedJob.status,
+            message: `Đã đóng tin tuyển dụng “${closedJob.title}” thành công. Tin đã ngừng hiển thị công khai và dừng nhận hồ sơ mới.`,
+            nextStepHint: optionalReason
+              ? "Lý do đóng tin đã được lưu nhật ký kiểm toán và gửi thông báo tới doanh nghiệp."
+              : "Đã ghi nhật ký kiểm toán và thông báo tới doanh nghiệp. Phiên bản hiện tại không hỗ trợ mở lại tin đã đóng.",
+          });
+        },
+        onError: (error) => {
+          const errStatus = isAxiosError(error)
+            ? error.response?.status
+            : undefined;
+          const message = extractApiErrorMessage(
+            error,
+            "Không thể đóng tin tuyển dụng. Vui lòng đồng bộ lại trang.",
+          );
+
+          if (errStatus === 409) {
+            setCloseOpen(false);
+            setFeedback({
+              kind: "conflict",
+              action: "close",
               jobTitle: job.title,
               attemptedFromStatus: attemptedStatus,
               message,
@@ -638,7 +706,7 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
           aria-label="Bảng quyết định xét duyệt và thông tin đối chiếu"
           className="space-y-5 desktop:col-span-4 desktop:sticky desktop:top-20 desktop:self-start"
         >
-          {/* Khối 1: Thẻ Quyết định Xét duyệt */}
+          {/* Khối 1: Thẻ Quyết định Xét duyệt / Điều phối Tin đã đăng */}
           <section
             aria-labelledby="review-decision-heading"
             className="overflow-hidden rounded-panel border border-line bg-surface shadow-sm"
@@ -648,12 +716,18 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
                 id="review-decision-heading"
                 className="text-body-lg font-bold text-ink"
               >
-                Quyết định xét duyệt
+                {isPendingReview
+                  ? "Quyết định xét duyệt"
+                  : isPublished
+                    ? "Điều phối tin đang đăng"
+                    : "Trạng thái hồ sơ tin"}
               </h2>
               <p className="mt-0.5 text-caption text-ink-2">
                 {isPendingReview
                   ? "Kiểm tra điều kiện trước khi phê duyệt hoặc phản hồi từ chối."
-                  : "Tin hiện không còn nằm trong hàng đợi chờ xét duyệt."}
+                  : isPublished
+                    ? "Quản lý trạng thái hiển thị công khai và đóng tin khi cần thiết."
+                    : "Tin hiện không nằm trong hàng đợi chờ xét duyệt."}
               </p>
             </div>
 
@@ -779,6 +853,91 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
                     </div>
                   )}
                 </>
+              ) : isPublished ? (
+                <div className="space-y-3.5">
+                  <div className="flex items-center justify-between gap-2 rounded-card border border-line bg-canvas px-3.5 py-3">
+                    <span className="text-caption font-semibold text-ink-2">
+                      Trạng thái hiển thị
+                    </span>
+                    <JobStatusInline
+                      status={job.status}
+                      isExpired={job.isExpired}
+                    />
+                  </div>
+
+                  {job.isExpired && (
+                    <div className="flex items-start gap-2.5 rounded-card border border-warning-border bg-warning-bg p-3 text-caption text-warning-ink">
+                      <AlertTriangle
+                        className="mt-0.5 h-4 w-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="text-ink">
+                        Tin đã <strong className="font-semibold text-warning-ink">quá hạn nộp hồ sơ</strong>{" "}
+                        theo giờ Việt Nam (UTC+7). Bạn có thể chủ động đóng tin
+                        ngay mà không cần chờ tiến trình tự động.
+                      </span>
+                    </div>
+                  )}
+
+                  {isCompanySuspended && (
+                    <div className="flex items-start gap-2.5 rounded-card border border-danger-border bg-danger-bg p-3 text-caption text-danger-ink">
+                      <AlertCircle
+                        className="mt-0.5 h-4 w-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        Doanh nghiệp đang ở trạng thái{" "}
+                        <strong>Tạm ngưng (SUSPENDED)</strong>. Career Center có
+                        thể đóng tin này ngay để gỡ khỏi danh sách việc làm sinh
+                        viên.
+                      </span>
+                    </div>
+                  )}
+
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="md"
+                    fullWidth
+                    disabled={!canCloseNow || isAnyMutationPending}
+                    title={
+                      !canManageJobs
+                        ? "Tài khoản không có quyền đóng tin tuyển dụng (JOB_APPROVE)."
+                        : "Đóng tin tuyển dụng thủ công (không thể mở lại)"
+                    }
+                    onClick={() => {
+                      setDialogError(null);
+                      setCloseOpen(true);
+                    }}
+                  >
+                    {closeMutation.isPending ? (
+                      <>
+                        <Loader2
+                          className="h-4 w-4 animate-spin"
+                          aria-hidden="true"
+                        />
+                        <span>Đang đóng tin...</span>
+                      </>
+                    ) : canManageJobs ? (
+                      <>
+                        <Archive className="h-4 w-4" aria-hidden="true" />
+                        <span>Đóng tin tuyển dụng</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="h-4 w-4" aria-hidden="true" />
+                        <span>Không đủ quyền đóng tin</span>
+                      </>
+                    )}
+                  </Button>
+
+                  <p className="text-caption leading-relaxed text-ink-2">
+                    Đóng tin thủ công sẽ chuyển trạng thái sang{" "}
+                    <strong className="font-semibold text-ink">Đã đóng</strong>,
+                    gửi thông báo tới doanh nghiệp và không thể mở lại trong
+                    phiên bản hiện tại.
+                  </p>
+                </div>
               ) : (
                 <div className="space-y-3 rounded-card border border-line bg-canvas p-4">
                   <div className="flex items-center justify-between gap-2">
@@ -791,12 +950,29 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
                     />
                   </div>
                   <p className="text-caption leading-relaxed text-ink-2">
-                    Chế độ chỉ xem. Thao tác Phê duyệt / Từ chối chỉ khả dụng
-                    khi tin đang ở trạng thái{" "}
-                    <strong className="font-semibold text-ink">
-                      Chờ duyệt
-                    </strong>
-                    .
+                    {job.status === "CLOSED" ? (
+                      <>
+                        Tin tuyển dụng đã đóng và ngừng tiếp nhận hồ sơ mới.
+                        Phiên bản hiện tại{" "}
+                        <strong className="font-semibold text-ink">
+                          không hỗ trợ mở lại
+                        </strong>{" "}
+                        tin đã đóng.
+                      </>
+                    ) : (
+                      <>
+                        Chế độ chỉ xem. Thao tác Phê duyệt / Từ chối chỉ khả
+                        dụng khi tin ở trạng thái{" "}
+                        <strong className="font-semibold text-ink">
+                          Chờ duyệt
+                        </strong>
+                        , và Đóng tin khi ở trạng thái{" "}
+                        <strong className="font-semibold text-ink">
+                          Đang tuyển
+                        </strong>
+                        .
+                      </>
+                    )}
                   </p>
                 </div>
               )}
@@ -922,16 +1098,26 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
               </div>
             </dl>
 
-            {job.company.verificationStatus === "SUSPENDED" && (
+            {isCompanySuspended && (
               <div className="flex items-start gap-2 rounded-card border border-danger-border bg-danger-bg p-3 text-caption text-danger-ink">
                 <AlertCircle
                   className="mt-0.5 h-4 w-4 shrink-0"
                   aria-hidden="true"
                 />
                 <span>
-                  Doanh nghiệp đang bị <strong>tạm ngưng</strong>. Không được
-                  phép phê duyệt tin này, chỉ có thể từ chối hoặc kiểm tra lại
-                  hồ sơ trong Company 360.
+                  {isPublished ? (
+                    <>
+                      Doanh nghiệp đang bị <strong>tạm ngưng</strong>. Bạn có
+                      thể chủ động đóng tin đang đăng này hoặc kiểm tra chi tiết
+                      trong Company 360.
+                    </>
+                  ) : (
+                    <>
+                      Doanh nghiệp đang bị <strong>tạm ngưng</strong>. Không
+                      được phép phê duyệt tin này, chỉ có thể từ chối hoặc kiểm
+                      tra lại hồ sơ trong Company 360.
+                    </>
+                  )}
                 </span>
               </div>
             )}
@@ -963,6 +1149,19 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
           setDialogError(null);
         }}
         onSubmitReason={handleConfirmReject}
+      />
+
+      {/* Hộp thoại Đóng tin đã đăng (lý do tùy chọn, max 500 ký tự) */}
+      <CloseCareerCenterJobDialog
+        open={closeOpen}
+        job={job}
+        isClosing={closeMutation.isPending}
+        errorMessage={dialogError}
+        onClose={() => {
+          setCloseOpen(false);
+          setDialogError(null);
+        }}
+        onConfirmClose={handleConfirmClose}
       />
     </div>
   );

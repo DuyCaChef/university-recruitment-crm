@@ -18,12 +18,14 @@ import {
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { useDebounce } from "@/shared/hooks/useDebounce";
+import { usePermission } from "@/shared/hooks/usePermission";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import { cn } from "@/shared/lib/cn";
 import { CareerCenterJobFilterBar } from "../components/CareerCenterJobFilterBar";
 import { CareerCenterJobMobileList } from "../components/CareerCenterJobMobileList";
 import {
   ApproveCareerCenterJobDialog,
+  CloseCareerCenterJobDialog,
   RejectCareerCenterJobDialog,
 } from "../components/CareerCenterJobReviewDialogs";
 import { CareerCenterJobsTable } from "../components/CareerCenterJobsTable";
@@ -43,6 +45,7 @@ import {
 import {
   useApproveCareerCenterJob,
   useCareerCenterReviewQueue,
+  useCloseCareerCenterJob,
   useRejectCareerCenterJob,
 } from "../hooks/useCareerCenterJobs";
 import type {
@@ -143,11 +146,14 @@ export default function CareerCenterJobApprovalsPage(): ReactElement {
     useState<CareerCenterJobItem | null>(null);
   const [rejectTarget, setRejectTarget] =
     useState<CareerCenterJobItem | null>(null);
+  const [closeTarget, setCloseTarget] =
+    useState<CareerCenterJobItem | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<JobLifecycleFeedbackState | null>(
     null,
   );
   const [conflictJobId, setConflictJobId] = useState<string | null>(null);
+  const canManageJobs = usePermission("JOB_APPROVE");
 
   const updateParams = useCallback(
     (patch: Record<string, string | undefined>, keepPage = false): void => {
@@ -193,6 +199,7 @@ export default function CareerCenterJobApprovalsPage(): ReactElement {
 
   const approveMutation = useApproveCareerCenterJob();
   const rejectMutation = useRejectCareerCenterJob();
+  const closeMutation = useCloseCareerCenterJob();
 
   const items = queueQuery.data?.items ?? [];
   const meta = queueQuery.data?.meta;
@@ -226,7 +233,9 @@ export default function CareerCenterJobApprovalsPage(): ReactElement {
     ? (approveTarget?.id ?? null)
     : rejectMutation.isPending
       ? (rejectTarget?.id ?? null)
-      : null;
+      : closeMutation.isPending
+        ? (closeTarget?.id ?? null)
+        : null;
 
   const handleClearSearch = (): void => {
     lastSyncedSearchRef.current = "";
@@ -356,6 +365,64 @@ export default function CareerCenterJobApprovalsPage(): ReactElement {
             setFeedback({
               kind: "conflict",
               action: "reject",
+              jobTitle: target.title,
+              attemptedFromStatus: attemptedStatus,
+              message,
+            });
+            void queueQuery.refetch();
+            return;
+          }
+
+          setDialogError(message);
+        },
+      },
+    );
+  };
+
+  const handleConfirmClose = (optionalReason: string | null): void => {
+    if (!closeTarget) return;
+    const target = closeTarget;
+    const attemptedStatus = target.status;
+
+    setDialogError(null);
+    setFeedback(null);
+    setConflictJobId(null);
+
+    closeMutation.mutate(
+      {
+        jobId: target.id,
+        payload: optionalReason ? { reason: optionalReason } : undefined,
+      },
+      {
+        onSuccess: (closedJob) => {
+          setCloseTarget(null);
+          setFeedback({
+            kind: "success",
+            action: "close",
+            jobTitle: closedJob.title,
+            previousStatus: attemptedStatus,
+            nextStatus: closedJob.status,
+            message: `Đã đóng tin tuyển dụng “${closedJob.title}” thành công. Tin đã ngừng hiển thị công khai và dừng nhận hồ sơ mới.`,
+            nextStepHint: optionalReason
+              ? "Lý do đóng tin đã được lưu nhật ký kiểm toán và gửi thông báo tới doanh nghiệp."
+              : "Đã ghi nhật ký kiểm toán và thông báo tới doanh nghiệp. Phiên bản hiện tại không hỗ trợ mở lại tin đã đóng.",
+          });
+        },
+        onError: (error) => {
+          const errStatus = isAxiosError(error)
+            ? error.response?.status
+            : undefined;
+          const message = extractApiErrorMessage(
+            error,
+            "Không thể đóng tin tuyển dụng. Vui lòng đồng bộ lại danh sách.",
+          );
+
+          if (errStatus === 409) {
+            setCloseTarget(null);
+            setConflictJobId(target.id);
+            setFeedback({
+              kind: "conflict",
+              action: "close",
               jobTitle: target.title,
               attemptedFromStatus: attemptedStatus,
               message,
@@ -557,6 +624,7 @@ export default function CareerCenterJobApprovalsPage(): ReactElement {
               items={items}
               todayVn={todayVn}
               returnTo={returnTo}
+              canManageJobs={canManageJobs}
               pendingJobId={pendingJobId}
               onRequestApprove={(job) => {
                 setDialogError(null);
@@ -565,6 +633,10 @@ export default function CareerCenterJobApprovalsPage(): ReactElement {
               onRequestReject={(job) => {
                 setDialogError(null);
                 setRejectTarget(job);
+              }}
+              onRequestClose={(job) => {
+                setDialogError(null);
+                setCloseTarget(job);
               }}
             />
 
@@ -574,6 +646,7 @@ export default function CareerCenterJobApprovalsPage(): ReactElement {
               sortOrder={sortOrder}
               todayVn={todayVn}
               returnTo={returnTo}
+              canManageJobs={canManageJobs}
               pendingJobId={pendingJobId}
               onSort={handleTableSort}
               onRequestApprove={(job) => {
@@ -583,6 +656,10 @@ export default function CareerCenterJobApprovalsPage(): ReactElement {
               onRequestReject={(job) => {
                 setDialogError(null);
                 setRejectTarget(job);
+              }}
+              onRequestClose={(job) => {
+                setDialogError(null);
+                setCloseTarget(job);
               }}
             />
 
@@ -756,6 +833,19 @@ export default function CareerCenterJobApprovalsPage(): ReactElement {
           setDialogError(null);
         }}
         onSubmitReason={handleConfirmReject}
+      />
+
+      {/* Hộp thoại Đóng tin đã đăng từ tab Đang tuyển / Tất cả (lý do tùy chọn, max 500 ký tự) */}
+      <CloseCareerCenterJobDialog
+        open={closeTarget !== null}
+        job={closeTarget}
+        isClosing={closeMutation.isPending}
+        errorMessage={dialogError}
+        onClose={() => {
+          setCloseTarget(null);
+          setDialogError(null);
+        }}
+        onConfirmClose={handleConfirmClose}
       />
     </div>
   );

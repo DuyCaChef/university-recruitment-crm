@@ -1,7 +1,9 @@
 import type { ReactElement } from "react";
 import { Link } from "react-router-dom";
 import {
+  AlertCircle,
   AlertTriangle,
+  Archive,
   Banknote,
   Building2,
   CheckCircle2,
@@ -30,9 +32,11 @@ export interface CareerCenterJobMobileListProps {
   items: CareerCenterJobItem[];
   todayVn: string;
   returnTo: string;
+  canManageJobs: boolean;
   pendingJobId: string | null;
   onRequestApprove: (job: CareerCenterJobItem) => void;
   onRequestReject: (job: CareerCenterJobItem) => void;
+  onRequestClose: (job: CareerCenterJobItem) => void;
 }
 
 /**
@@ -43,15 +47,20 @@ export function CareerCenterJobMobileList({
   items,
   todayVn,
   returnTo,
+  canManageJobs,
   pendingJobId,
   onRequestApprove,
   onRequestReject,
+  onRequestClose,
 }: CareerCenterJobMobileListProps): ReactElement {
   return (
     <ul className="space-y-3 bg-canvas p-3.5 md:hidden">
       {items.map((job) => {
         const detailPath = `/career-center/approvals/jobs/${job.id}`;
         const isPendingReview = job.status === "PENDING_APPROVAL";
+        const isPublished = job.status === "PUBLISHED";
+        const isCompanySuspended =
+          job.company.verificationStatus === "SUSPENDED";
         const isResubmit = isPendingReview && Boolean(job.rejectionReason);
         const isRowBusy = pendingJobId === job.id;
 
@@ -96,6 +105,15 @@ export function CareerCenterJobMobileList({
                     </span>
                   ))
                 )}
+              </div>
+            )}
+
+            {isPublished && isCompanySuspended && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-danger-border bg-danger-bg px-2 py-0.5 text-caption font-semibold text-danger-ink">
+                  <AlertCircle className="h-3 w-3" aria-hidden="true" />
+                  <span>DN tạm ngưng</span>
+                </span>
               </div>
             )}
 
@@ -163,7 +181,7 @@ export function CareerCenterJobMobileList({
                 <span>{isPendingReview ? "Xem & xét duyệt" : "Xem chi tiết"}</span>
               </Link>
 
-              {isPendingReview && (
+              {isPendingReview && canManageJobs && (
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -207,6 +225,25 @@ export function CareerCenterJobMobileList({
                     <span>Từ chối</span>
                   </button>
                 </div>
+              )}
+
+              {isPublished && canManageJobs && (
+                <button
+                  type="button"
+                  disabled={isRowBusy}
+                  onClick={() => onRequestClose(job)}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-button border border-danger-border bg-danger-bg px-3 text-small font-semibold text-danger-ink transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isRowBusy ? (
+                    <Loader2
+                      className="h-4 w-4 shrink-0 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Archive className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>Đóng tin tuyển dụng</span>
+                </button>
               )}
             </div>
           </li>

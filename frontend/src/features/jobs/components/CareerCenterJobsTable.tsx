@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   AlertTriangle,
+  Archive,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
@@ -88,10 +89,12 @@ export interface CareerCenterJobsTableProps {
   sortOrder: SortOrder;
   todayVn: string;
   returnTo: string;
+  canManageJobs: boolean;
   pendingJobId: string | null;
   onSort: (field: CareerCenterJobSortBy) => void;
   onRequestApprove: (job: CareerCenterJobItem) => void;
   onRequestReject: (job: CareerCenterJobItem) => void;
+  onRequestClose: (job: CareerCenterJobItem) => void;
 }
 
 export function CareerCenterJobsTable({
@@ -100,10 +103,12 @@ export function CareerCenterJobsTable({
   sortOrder,
   todayVn,
   returnTo,
+  canManageJobs,
   pendingJobId,
   onSort,
   onRequestApprove,
   onRequestReject,
+  onRequestClose,
 }: CareerCenterJobsTableProps): ReactElement {
   const navigate = useNavigate();
 
@@ -154,6 +159,9 @@ export function CareerCenterJobsTable({
           {items.map((job) => {
             const detailPath = `/career-center/approvals/jobs/${job.id}`;
             const isPendingReview = job.status === "PENDING_APPROVAL";
+            const isPublished = job.status === "PUBLISHED";
+            const isCompanySuspended =
+              job.company.verificationStatus === "SUSPENDED";
             const isResubmit = isPendingReview && Boolean(job.rejectionReason);
             const isRowBusy = pendingJobId === job.id;
 
@@ -258,6 +266,13 @@ export function CareerCenterJobsTable({
                           <span>{BLOCK_CHIP_LABELS[reason]}</span>
                         </span>
                       ))}
+
+                    {isPublished && isCompanySuspended && (
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-danger-border bg-danger-bg px-2 py-0.5 text-caption font-semibold text-danger-ink">
+                        <AlertCircle className="h-3 w-3" aria-hidden="true" />
+                        <span>DN tạm ngưng</span>
+                      </span>
+                    )}
                   </div>
                 </td>
 
@@ -299,7 +314,7 @@ export function CareerCenterJobsTable({
                       <span>{isPendingReview ? "Xem & duyệt" : "Chi tiết"}</span>
                     </Link>
 
-                    {isPendingReview && (
+                    {isPendingReview && canManageJobs && (
                       <>
                         <button
                           type="button"
@@ -343,6 +358,30 @@ export function CareerCenterJobsTable({
                           )}
                         </button>
                       </>
+                    )}
+
+                    {isPublished && canManageJobs && (
+                      <button
+                        type="button"
+                        disabled={isRowBusy}
+                        aria-label={`Đóng tin tuyển dụng ${job.title}`}
+                        title="Đóng tin đang đăng (hỗ trợ nhập lý do tùy chọn)"
+                        onClick={() => onRequestClose(job)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-button border border-danger-border bg-danger-bg px-2.5 text-caption font-semibold text-danger-ink transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {isRowBusy ? (
+                          <Loader2
+                            className="h-3.5 w-3.5 shrink-0 animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Archive
+                            className="h-3.5 w-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>Đóng tin</span>
+                      </button>
                     )}
                   </div>
                 </td>

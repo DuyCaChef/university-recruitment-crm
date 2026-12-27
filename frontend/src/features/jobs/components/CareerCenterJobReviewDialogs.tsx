@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import {
   AlertCircle,
   AlertTriangle,
+  Archive,
   ArrowRight,
   Banknote,
   Briefcase,
@@ -10,6 +11,7 @@ import {
   CheckCircle2,
   Clock,
   Loader2,
+  Lock,
   Sparkles,
   X,
   XCircle,
@@ -25,6 +27,30 @@ import {
 import type { CareerCenterJobItem } from "../types";
 
 export const MAX_REJECTION_REASON_LENGTH = 2000;
+export const MAX_CLOSE_JOB_REASON_LENGTH = 500;
+
+const QUICK_CLOSE_TEMPLATES = [
+  {
+    id: "company-suspended",
+    label: "Công ty tạm ngưng",
+    text: "Đóng tin do tài khoản doanh nghiệp hiện đang tạm ngưng hoạt động tuyển dụng trên hệ thống.",
+  },
+  {
+    id: "deadline-expired",
+    label: "Tin quá hạn nộp",
+    text: "Đóng tin do đã quá hạn nộp hồ sơ theo giờ Việt Nam (UTC+7) và ngừng tiếp nhận đơn ứng tuyển.",
+  },
+  {
+    id: "policy-violation",
+    label: "Cần rà soát quy định",
+    text: "Đóng tin do phát hiện nội dung đăng tuyển cần rà soát lại theo quy định của Trung tâm Hướng nghiệp AGU.",
+  },
+  {
+    id: "fulfilled",
+    label: "Kết thúc đợt tuyển",
+    text: "Đóng tin theo phối hợp điều phối kết thúc đợt tuyển dụng với doanh nghiệp đối tác.",
+  },
+] as const;
 
 const QUICK_REJECTION_TEMPLATES = [
   {
@@ -609,6 +635,324 @@ export function RejectCareerCenterJobDialog({
       errorMessage={errorMessage}
       onClose={onClose}
       onSubmitReason={onSubmitReason}
+    />
+  );
+}
+
+export interface CloseCareerCenterJobDialogProps {
+  open: boolean;
+  job: CareerCenterJobItem | null;
+  isClosing: boolean;
+  errorMessage?: string | null;
+  onClose: () => void;
+  onConfirmClose: (optionalReason: string | null) => void;
+}
+
+function CloseCareerCenterJobDialogBody({
+  job,
+  isClosing,
+  errorMessage,
+  onClose,
+  onConfirmClose,
+}: {
+  job: CareerCenterJobItem;
+  isClosing: boolean;
+  errorMessage?: string | null;
+  onClose: () => void;
+  onConfirmClose: (optionalReason: string | null) => void;
+}): ReactElement {
+  const [rawReason, setRawReason] = useState("");
+
+  const trimmedReason = rawReason.trim();
+  const trimmedLength = trimmedReason.length;
+  const isTooLong = trimmedLength > MAX_CLOSE_JOB_REASON_LENGTH;
+  const isNearLimit = trimmedLength >= 430 && !isTooLong;
+
+  const clientError = isTooLong
+    ? `Lý do đóng tin đang có ${trimmedLength.toLocaleString("vi-VN")} ký tự (tối đa ${MAX_CLOSE_JOB_REASON_LENGTH} ký tự theo CloseJobDto).`
+    : undefined;
+
+  const isCompanySuspended = job.company.verificationStatus === "SUSPENDED";
+
+  const handleApplyTemplate = (text: string): void => {
+    setRawReason((prev) => {
+      const currentTrimmed = prev.trim();
+      if (!currentTrimmed) return text;
+      if (currentTrimmed.includes(text)) return prev;
+      return `${currentTrimmed} ${text}`;
+    });
+  };
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    if (isTooLong || isClosing) return;
+    onConfirmClose(trimmedLength > 0 ? trimmedReason : null);
+  };
+
+  return (
+    <ReviewDialogShell
+      open
+      titleId="close-cc-job-dialog-title"
+      isBusy={isClosing}
+      onClose={onClose}
+      header={
+        <div className="shrink-0 bg-[var(--c-danger-600)] px-5 py-5 text-white md:px-6">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card border border-white/60 bg-surface text-danger-ink shadow-sm">
+                <Archive className="h-5 w-5" aria-hidden="true" />
+              </div>
+
+              <div className="min-w-0">
+                <p className="text-caption font-bold uppercase tracking-wider text-white/90">
+                  Đóng tin thủ công • Career Center AGU
+                </p>
+                <h3
+                  id="close-cc-job-dialog-title"
+                  className="mt-0.5 text-h3 text-white"
+                >
+                  Đóng tin tuyển dụng này?
+                </h3>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={isClosing}
+              onClick={onClose}
+              aria-label="Đóng hộp thoại"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-button border border-white/30 bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <p className="mt-2.5 text-small leading-relaxed text-white/90">
+            Tin sẽ ngừng hiển thị công khai trên Cổng Việc làm AGU và dừng tiếp
+            nhận hồ sơ ứng tuyển mới ngay lập tức.
+          </p>
+        </div>
+      }
+      footer={
+        <div className="grid grid-cols-2 gap-2.5 md:flex md:items-center md:justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            size="md"
+            disabled={isClosing}
+            onClick={onClose}
+            className="h-10 bg-surface px-4 text-small font-semibold"
+          >
+            Giữ tin đang mở
+          </Button>
+          <Button
+            type="submit"
+            form="close-career-center-job-form"
+            variant="danger"
+            size="md"
+            disabled={isClosing || isTooLong}
+            className="h-10 px-5 text-small font-semibold shadow-sm"
+          >
+            {isClosing ? (
+              <>
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                <span>Đang đóng tin...</span>
+              </>
+            ) : (
+              <>
+                <Archive className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{errorMessage ? "Thử đóng tin lại" : "Xác nhận đóng tin"}</span>
+              </>
+            )}
+          </Button>
+        </div>
+      }
+    >
+      <form
+        id="close-career-center-job-form"
+        onSubmit={handleSubmit}
+        noValidate
+        className="space-y-4"
+      >
+        {/* 1. Cầu chuyển đổi trạng thái 2 cột */}
+        <div
+          aria-label="Lộ trình chuyển đổi trạng thái"
+          className="grid grid-cols-[1fr_auto_1fr] items-center gap-2.5"
+        >
+          <div className="rounded-card border border-success-border bg-success-bg px-3.5 py-2.5">
+            <p className="text-caption text-success-ink">Hiện tại</p>
+            <p className="mt-1 inline-flex items-center gap-1.5 text-small font-bold text-success-ink">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 rounded-pill bg-success-ink"
+              />
+              <span>Đang tuyển</span>
+            </p>
+          </div>
+
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-pill border border-danger-border bg-danger-bg text-danger-ink">
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </div>
+
+          <div className="rounded-card border border-line-strong bg-subtle px-3.5 py-2.5">
+            <p className="text-caption text-ink-2">Sau xác nhận</p>
+            <p className="mt-1 inline-flex items-center gap-1.5 text-small font-bold text-ink">
+              <Lock
+                className="h-3.5 w-3.5 shrink-0 text-ink-2"
+                aria-hidden="true"
+              />
+              <span>Đã đóng</span>
+            </p>
+          </div>
+        </div>
+
+        {/* 2. Thẻ tóm tắt tin tuyển dụng */}
+        <ReviewJobMiniSummary job={job} />
+
+        {/* 3. Ngữ cảnh ưu tiên đóng tin nếu quá hạn hoặc công ty SUSPENDED */}
+        {(isCompanySuspended || job.isExpired) && (
+          <div className="flex items-start gap-2.5 rounded-card border border-warning-border bg-warning-bg p-3 text-caption text-warning-ink">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div className="space-y-0.5 text-ink">
+              <p className="font-semibold text-warning-ink">
+                Ngữ cảnh đóng tin chủ động:
+              </p>
+              <p>
+                {isCompanySuspended &&
+                  "Doanh nghiệp hiện đang ở trạng thái Tạm ngưng (SUSPENDED). "}
+                {job.isExpired &&
+                  "Tin tuyển dụng đã quá hạn nộp hồ sơ theo giờ Việt Nam (UTC+7). "}
+                Career Center được phép đóng tin ngay để gỡ khỏi cổng việc làm sinh viên.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* 4. Gợi ý lý do nhanh (tùy chọn) */}
+        <div className="space-y-2">
+          <p className="inline-flex items-center gap-1.5 text-caption font-semibold text-ink-2">
+            <Sparkles className="h-3.5 w-3.5 text-brand-600" aria-hidden="true" />
+            <span>Gợi ý lý do đóng tin (tùy chọn):</span>
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_CLOSE_TEMPLATES.map((template) => (
+              <button
+                key={template.id}
+                type="button"
+                disabled={isClosing}
+                onClick={() => handleApplyTemplate(template.text)}
+                className="inline-flex min-h-[30px] items-center whitespace-nowrap rounded-pill border border-line-strong bg-canvas px-3 text-caption font-medium text-ink transition-colors hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {template.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 5. Ô nhập lý do tùy chọn (max 500 ký tự) */}
+        <div className="space-y-1.5">
+          <Textarea
+            id="career-center-job-close-reason"
+            label="Lý do đóng tin (tùy chọn)"
+            placeholder="Nhập lý do để lưu nhật ký kiểm toán và gửi thông báo tới doanh nghiệp (tối đa 500 ký tự, có thể để trống)..."
+            rows={3}
+            value={rawReason}
+            disabled={isClosing}
+            error={clientError}
+            onChange={(event) => setRawReason(event.target.value)}
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-caption">
+            <span className="text-ink-3">
+              Để trống nếu không cần đính kèm lý do.
+            </span>
+            <span
+              aria-live="polite"
+              className={cn(
+                "font-semibold tabular-nums",
+                isTooLong
+                  ? "text-danger-ink"
+                  : isNearLimit
+                    ? "text-warning-ink"
+                    : "text-ink-2",
+              )}
+            >
+              {trimmedLength} / {MAX_CLOSE_JOB_REASON_LENGTH} ký tự
+            </span>
+          </div>
+        </div>
+
+        {isClosing && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center gap-2.5 rounded-card border border-info-border bg-info-bg px-3.5 py-3 text-caption font-medium text-info-ink"
+          >
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+            <span>
+              Đang đóng tin tuyển dụng, ghi nhật ký kiểm toán và thông báo cho
+              doanh nghiệp...
+            </span>
+          </div>
+        )}
+
+        {errorMessage && !isClosing && (
+          <div
+            role="alert"
+            className="rounded-card border border-danger-border bg-danger-bg p-3.5 text-danger-ink"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="space-y-1">
+                <p className="text-caption font-bold">
+                  Không thể đóng tin tuyển dụng
+                </p>
+                <p className="text-caption">{errorMessage}</p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 6. Cảnh báo không mở lại (BR-JOB-15) */}
+        <div className="flex items-start gap-2.5 rounded-card border border-warning-border bg-warning-bg p-3.5 text-caption text-warning-ink">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="text-ink">
+            <strong className="font-semibold text-warning-ink">
+              Lưu ý không thể mở lại:
+            </strong>{" "}
+            Phiên bản hiện tại không hỗ trợ mở lại tin đã đóng. Doanh nghiệp sẽ
+            cần tạo bản tin mới nếu tuyển đợt tiếp theo.
+          </span>
+        </div>
+      </form>
+    </ReviewDialogShell>
+  );
+}
+
+/**
+ * Hộp thoại xác nhận đóng tin tuyển dụng thủ công (PUBLISHED -> CLOSED) dành cho Career Center.
+ * - Hỗ trợ lý do tùy chọn (tối đa 500 ký tự).
+ * - Cho phép đóng kể cả khi công ty SUSPENDED, tin quá hạn hoặc HR bị khóa.
+ * - Tuân thủ BR-JOB-15: Không mở lại tin CLOSED trong P0.
+ */
+export function CloseCareerCenterJobDialog({
+  open,
+  job,
+  isClosing,
+  errorMessage,
+  onClose,
+  onConfirmClose,
+}: CloseCareerCenterJobDialogProps): ReactElement | null {
+  if (!open || !job) return null;
+
+  return (
+    <CloseCareerCenterJobDialogBody
+      key={job.id}
+      job={job}
+      isClosing={isClosing}
+      errorMessage={errorMessage}
+      onClose={onClose}
+      onConfirmClose={onConfirmClose}
     />
   );
 }

@@ -197,3 +197,7 @@ export interface CareerCenterJobListResponse {
 export interface RejectCareerCenterJobPayload {
   rejectionReason: string;
 }
+
+export interface CloseCareerCenterJobPayload {
+  reason?: string | null;
+}

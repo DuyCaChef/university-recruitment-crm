@@ -9,6 +9,7 @@ import { CAREER_CENTER_JOB_QUERY_KEYS } from "../api/queryKeys";
 import type {
   CareerCenterJobItem,
   CareerCenterJobListResponse,
+  CloseCareerCenterJobPayload,
   QueryCareerCenterJobsParams,
   RejectCareerCenterJobPayload,
 } from "../types";
@@ -59,6 +60,29 @@ export function useRejectCareerCenterJob() {
       jobId: string;
       payload: RejectCareerCenterJobPayload;
     }) => careerCenterJobsApi.rejectJob(jobId, payload),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(
+        CAREER_CENTER_JOB_QUERY_KEYS.detail(updated.id),
+        updated,
+      );
+      await queryClient.invalidateQueries({
+        queryKey: CAREER_CENTER_JOB_QUERY_KEYS.lists(),
+      });
+    },
+  });
+}
+
+export function useCloseCareerCenterJob() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      jobId,
+      payload,
+    }: {
+      jobId: string;
+      payload?: CloseCareerCenterJobPayload;
+    }) => careerCenterJobsApi.closeJob(jobId, payload),
     onSuccess: async (updated) => {
       queryClient.setQueryData(
         CAREER_CENTER_JOB_QUERY_KEYS.detail(updated.id),
