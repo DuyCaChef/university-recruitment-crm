@@ -47,7 +47,7 @@ export function useApproveCareerCenterJob() {
                 closureInfo: prev.closureInfo,
                 activityHistory: prev.activityHistory,
               }
-            : updated,
+            : undefined,
       );
       await Promise.all([
         queryClient.invalidateQueries({
@@ -82,7 +82,7 @@ export function useRejectCareerCenterJob() {
                 closureInfo: prev.closureInfo,
                 activityHistory: prev.activityHistory,
               }
-            : updated,
+            : undefined,
       );
       await Promise.all([
         queryClient.invalidateQueries({
@@ -117,7 +117,7 @@ export function useCloseCareerCenterJob() {
                 closureInfo: prev.closureInfo,
                 activityHistory: prev.activityHistory,
               }
-            : updated,
+            : undefined,
       );
       await Promise.all([
         queryClient.invalidateQueries({
