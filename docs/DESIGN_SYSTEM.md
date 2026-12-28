@@ -1,7 +1,7 @@
 # DESIGN_SYSTEM.md
 Quy ước thiết kế và frontend cho hệ thống Web CRM Kết nối Sinh viên – Doanh nghiệp (Cổng Việc làm AGU).
 
-- **Phiên bản:** 2.4.0 (chính thức, đồng bộ 100% với mã nguồn và kiến trúc hệ thống)
+- **Phiên bản:** 2.5.0 (chính thức, đồng bộ 100% với mã nguồn và kiến trúc hệ thống)
 - **Phạm vi:** toàn bộ giao diện React của 4 actor: Sinh viên, Doanh nghiệp, Cán bộ Career Center, Quản trị hệ thống.
 - **Nguyên tắc:** file này là nguồn duy nhất cho màu sắc, font, khoảng cách, bo góc, responsive và quy ước code. Không hard-code giá trị ngoài các token định nghĩa ở đây.
 
@@ -447,8 +447,79 @@ Mọi component nằm trong `src/components/ui/` và chỉ dùng token của m�
 | Desktop | `> 1024px` (`desktop:`) | Sidebar 256px (`w-64`) bên trái | Nút thu gọn về 72px; Header 64px |
 
 ### 7.2 Header trang
+
+#### 7.2.1 Quy tắc chung
 - Thành phần: tiêu đề `h1`, breadcrumb (nếu sâu hơn 2 cấp), khu hành động bên phải.
 - Trên mobile: breadcrumb ẩn, chỉ còn nút quay lại.
+
+#### 7.2.2 Mẫu chuẩn: **Academic Registry Header** *(dùng cho các trang chi tiết, thẩm định, hồ sơ lưu trữ)*
+Mẫu mặc định cho toàn dự án khi cần đầu trang thoáng, trang trọng kiểu hồ sơ học vụ / CRM (không tạo cảm giác "hộp chồng hộp"). Đã triển khai tham chiếu tại `CareerCenterJobReviewDetailPage.tsx`.
+
+- **Không khung bao quanh:** đặt trực tiếp trên nền `canvas`, kết thúc bằng một đường kẻ mảnh liền mạch `border-b border-line pb-5 pt-1`.
+- **Hàng trên (utility & context bar):**
+  - **Bên trái:** nút quay lại dạng liên kết chữ kèm icon (`← Trang danh sách`, không đóng hộp), vạch phân cách mảnh `h-3.5 w-px bg-line-strong`, **badge vai trò/ngữ cảnh đổi màu dịu theo trạng thái** (`uppercase tracking-wider`), và **Inline Status Indicator** (`JobStatusInline`, không dùng pill đậm).
+  - **Bên phải:** tem **mã hồ sơ** dạng nút sao chép nhanh UUID (`bg-sand-100 border-warning-border text-sand-ink`, `font-mono`) và nút hành động phụ (`Làm mới`, `bg-surface` viền mảnh).
+- **Hàng chính (title & metadata block):**
+  - Đặt một **vạch dọc màu chủ đạo duy nhất `w-1 shrink-0 rounded-pill bg-brand-600`** bên trái (đồng bộ với dấu gạch dọc cạnh tiêu đề trên thanh Header toàn hệ thống).
+  - Tiêu đề chính dùng `text-display leading-tight text-ink` (`h1`).
+  - Dòng metadata phía dưới: tên đối tác/đơn vị kèm icon `Building2` (`text-brand-600`), mã định danh phụ (`MST`, `font-mono` trong chip `bg-subtle border border-line`), và thời điểm cập nhật kèm icon `Clock` (`text-ink-3`, `tabular-nums`).
+- **Quy tắc tránh (anti-pattern):**
+  - **Không** dùng khung `rounded-panel border bg-surface` bao quanh tiêu đề khi bên dưới đã có các thẻ nội dung trắng.
+  - **Không** dùng dải `border-t-4` hay thanh gạch chân 2 màu dưới đáy header.
+  - **Không** pha màu vàng gradient vào vạch dọc cạnh tiêu đề; giữ duy nhất màu **`bg-brand-600`**.
+  - **Không** đặt monogram chữ viết tắt tự động (dễ tạo chuỗi gây hiểu nhầm như `NA`) trên header.
+- **Bảng màu badge ngữ cảnh theo trạng thái (an toàn cả theme sáng/tối):**
+
+| Trạng thái | Class badge | Ghi chú |
+| :-- | :-- | :-- |
+| `DRAFT` | `border-line-strong bg-subtle text-ink-2` | Bản nháp nội bộ |
+| `PENDING_APPROVAL` | `border-warning-border bg-sand-100 text-sand-ink` | Chờ thẩm định |
+| `PUBLISHED` | `border-success-border bg-sage-100 text-sage-ink` | Đang công khai |
+| `REJECTED` | `border-danger-border bg-danger-bg text-danger-ink` | Đã trả lại |
+| `CLOSED` | `border-line bg-mauve-100 text-mauve-ink` | Hồ sơ lưu trữ |
+
+```tsx
+<header className="relative border-b border-line pb-5 pt-1">
+  {/* Hàng trên: quay lại • badge ngữ cảnh • inline status | Mã HS • hành động */}
+  <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+      <Link to={backTo} className="-ml-1.5 inline-flex items-center gap-1.5 rounded-button px-2 py-1 text-small font-semibold text-ink-2 hover:bg-subtle hover:text-brand-700">
+        <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>Danh sách</span>
+      </Link>
+      <span aria-hidden="true" className="h-3.5 w-px bg-line-strong" />
+      <span className={cn("inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-0.5 text-caption font-bold uppercase tracking-wider", roleBadgeClass)}>
+        <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>{roleLabel}</span>
+      </span>
+      <JobStatusInline status={status} />
+    </div>
+    <div className="flex items-center gap-2">
+      <button type="button" className="inline-flex h-9 items-center gap-1.5 rounded-button border border-warning-border bg-sand-100 px-2.5 font-mono text-caption font-semibold text-sand-ink hover:bg-surface">
+        <span className="font-sans">Mã HS</span>
+        <span aria-hidden="true" className="h-3 w-px bg-warning-border" />
+        <span>#{id.slice(0, 8)}</span>
+        <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
+      </button>
+      <Button type="button" variant="outline" size="sm" className="bg-surface">
+        <RefreshCw className="h-4 w-4" aria-hidden="true" />
+        <span>Làm mới</span>
+      </Button>
+    </div>
+  </div>
+
+  {/* Hàng chính: vạch dọc brand-600 + tiêu đề lớn + metadata */}
+  <div className="mt-4 flex items-stretch gap-3.5">
+    <span aria-hidden="true" className="w-1 shrink-0 rounded-pill bg-brand-600" />
+    <div className="min-w-0 space-y-2">
+      <h1 className="text-display leading-tight text-ink">{title}</h1>
+      <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-small text-ink-2">
+        {/* Icon Building2 text-brand-600 + tên đối tác • chip MST bg-subtle • thời gian cập nhật */}
+      </p>
+    </div>
+  </div>
+</header>
+```
 
 ### 7.3 Điều hướng theo vai trò
 Xem mục 12.
@@ -711,6 +782,7 @@ Dải thông báo đầu trang dùng component `Banner` với các biến thể 
 
 | Phiên bản | Ngày | Nội dung |
 | :-- | :-- | :-- |
+| 2.5.0 | 28/12/2026 | Chuẩn hóa mẫu **Academic Registry Header** (header trang chi tiết / thẩm định không khung, vạch dọc đơn sắc `brand-600`, tem `Mã HS` `sand-100`, badge ngữ cảnh theo trạng thái và các anti-pattern cần tránh) tại mục 7.2. |
 | 2.4.0 | 26/12/2026 | Chuẩn hóa nút đổi chiều sắp xếp dạng pill, trạng thái nghỉ/hover, icon mũi tên và trợ năng `aria-pressed` tại mục 6.1. |
 | 2.3.0 | 25/12/2026 | Chốt màu hover cho mục chưa chọn trong menu lựa chọn (`brand-200` + chữ `brand-800`), giữ trạng thái đang chọn với nền `brand-100` tại mục 3.4 và 6.2. |
 | 2.2.0 | 25/12/2026 | Bổ sung quy tắc icon tiêu đề mục: icon Lucide nét viền, không có nền bao quanh và dùng thống nhất màu chủ đạo `brand-600` tại mục 6.11. |

@@ -54,7 +54,6 @@ import {
 } from "../components/JobLifecycleFeedbackBanner";
 import {
   JobDeadlineInfo,
-  JobStatusHeroBadge,
   JobStatusInline,
 } from "../components/JobStatusIndicator";
 import {
@@ -181,6 +180,14 @@ const HEADER_ROLE_LABEL: Record<JobStatus, string> = {
   PUBLISHED: "Đang công khai",
   REJECTED: "Đã trả lại",
   CLOSED: "Hồ sơ lưu trữ",
+};
+
+const HEADER_ROLE_BADGE_CLASS: Record<JobStatus, string> = {
+  DRAFT: "border-line-strong bg-subtle text-ink-2",
+  PENDING_APPROVAL: "border-warning-border bg-sand-100 text-sand-ink",
+  PUBLISHED: "border-success-border bg-sage-100 text-sage-ink",
+  REJECTED: "border-danger-border bg-danger-bg text-danger-ink",
+  CLOSED: "border-line bg-mauve-100 text-mauve-ink",
 };
 
 const RIGHT_CARD_STRIP_CLASS: Record<JobStatus, string> = {
@@ -401,6 +408,7 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
     ? RELATIONSHIP_STATUS_LABELS[job.company.relationshipStatus]
     : undefined;
   const headerRoleLabel = HEADER_ROLE_LABEL[job.status];
+  const headerRoleBadgeClass = HEADER_ROLE_BADGE_CLASS[job.status];
   const rightCardStripClass = RIGHT_CARD_STRIP_CLASS[job.status];
   const isClosed = job.status === "CLOSED";
   const isAutoClosed = closureInfo?.closeMode === "AUTO";
@@ -654,124 +662,116 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      {/* Banner định danh AGU Signature Folio (dành riêng cho Career Center) */}
-      <header className="agu-signature-hero relative overflow-hidden rounded-panel border border-brand-700/30 p-5 text-white shadow-md md:px-7 md:py-6">
-        {/* Điểm nhấn hình học học thuật chìm nhẹ bên phải */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-14 -top-14 h-52 w-52 rounded-pill border border-white/10"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-16 right-20 h-40 w-40 rounded-pill border border-white/5"
-        />
-
-        <div className="relative flex flex-col gap-5 desktop:flex-row desktop:items-center desktop:justify-between">
-          {/* Cụm trái: Nút quay lại + Monogram vàng hợp kim AGU + Tiêu đề & metadata */}
-          <div className="flex min-w-0 items-start gap-3.5 md:items-center">
+      {/* Phương án 1: Academic Registry Header — tối giản phẳng với điểm nhấn thương hiệu AGU */}
+      <header className="relative border-b border-line pb-5 pt-1">
+        {/* Thanh điều hướng & nhãn ngữ cảnh trên cùng */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
             <Link
               to={backTo}
-              aria-label="Quay lại hàng đợi duyệt tin tuyển dụng"
-              title="Quay lại hàng đợi duyệt tin"
-              className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-button border border-white/25 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand md:mt-0"
+              className="-ml-1.5 inline-flex items-center gap-1.5 rounded-button px-2 py-1 text-small font-semibold text-ink-2 transition-colors hover:bg-subtle hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Hàng đợi duyệt tin</span>
             </Link>
 
-            <div className="min-w-0 flex-1 space-y-1.5">
-              {/* Nhãn nhận diện Career Center + vạch vàng mảnh */}
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="inline-flex items-center gap-1.5 text-caption font-bold uppercase tracking-wider text-sand">
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{headerRoleLabel}</span>
-                </span>
+            <span
+              aria-hidden="true"
+              className="h-3.5 w-px bg-line-strong"
+            />
 
-                <span
-                  aria-hidden="true"
-                  className="hidden h-3 w-px bg-white/30 md:inline-block"
-                />
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill border px-2.5 py-0.5 text-caption font-bold uppercase tracking-wider",
+                headerRoleBadgeClass,
+              )}
+            >
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{headerRoleLabel}</span>
+            </span>
 
-                <JobStatusHeroBadge status={job.status} />
+            <JobStatusInline status={job.status} isExpired={job.isExpired} />
 
-                {isResubmit && (
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-sand bg-sand px-2.5 py-0.5 text-caption font-bold text-[var(--c-signature-hero-from)]">
-                    <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>Gửi duyệt lại</span>
-                  </span>
-                )}
-
-                {job.isExpired && (
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-warning-border bg-warning-bg px-2.5 py-0.5 text-caption font-semibold text-warning-ink">
-                    <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>Quá hạn nộp</span>
-                  </span>
-                )}
-              </div>
-
-              <h1 className="text-h1 leading-tight text-white">{job.title}</h1>
-
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-small text-white/80">
-                <span className="font-semibold text-white">
-                  {job.company.name}
-                </span>
-                {job.company.taxCode && (
-                  <span className="font-mono text-caption text-white/75">
-                    • MST {job.company.taxCode}
-                  </span>
-                )}
-                <span className="text-white/70">
-                  • Cập nhật {formatDateTime(job.updatedAt)}
-                </span>
-              </p>
-            </div>
+            {isResubmit && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-warning-border bg-warning-bg px-2.5 py-0.5 text-caption font-semibold text-warning-ink">
+                <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>Gửi duyệt lại</span>
+              </span>
+            )}
           </div>
 
-          {/* Cụm phải: Thẻ dấu hồ sơ AGU (Copy UUID) + nút Làm mới kính mờ */}
-          <div className="flex flex-wrap items-center gap-2.5 desktop:shrink-0 desktop:justify-end">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => handleCopyJobId(job.id)}
               title="Sao chép đầy đủ mã hồ sơ UUID"
-              className="group inline-flex h-10 items-center gap-2 rounded-button border border-white/25 bg-white/10 px-3 text-left transition-colors hover:border-sand hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand"
+              className="inline-flex h-9 items-center gap-1.5 rounded-button border border-warning-border bg-sand-100 px-2.5 font-mono text-caption font-semibold text-sand-ink transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
-              <span className="text-caption uppercase tracking-wider text-white/70">
-                Mã HS
-              </span>
-              <span
-                aria-hidden="true"
-                className="h-3.5 w-px bg-white/25"
-              />
               {copiedId ? (
-                <span className="inline-flex items-center gap-1 font-mono text-caption font-semibold text-sand">
-                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Đã chép</span>
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 font-mono text-caption font-semibold text-white">
-                  <span>#{job.id.slice(0, 8)}</span>
-                  <Copy
-                    className="h-3.5 w-3.5 shrink-0 text-white/75 transition-colors group-hover:text-sand"
+                <>
+                  <Check
+                    className="h-3.5 w-3.5 text-success-ink"
                     aria-hidden="true"
                   />
-                </span>
+                  <span className="font-sans text-success-ink">Đã chép</span>
+                </>
+              ) : (
+                <>
+                  <span className="font-sans text-sand-ink">Mã HS</span>
+                  <span
+                    aria-hidden="true"
+                    className="h-3 w-px bg-warning-border"
+                  />
+                  <span>#{job.id.slice(0, 8)}</span>
+                  <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
+                </>
               )}
             </button>
 
-            <button
+            <Button
               type="button"
-              disabled={isAnyMutationPending || jobQuery.isFetching}
+              variant="outline"
+              size="sm"
+              className="bg-surface"
+              disabled={isAnyMutationPending}
+              isLoading={jobQuery.isFetching && !jobQuery.isPending}
               onClick={() => void jobQuery.refetch()}
-              className="inline-flex h-10 items-center gap-1.5 rounded-button border border-white/30 bg-white/15 px-3.5 text-small font-semibold text-white transition-colors hover:border-white hover:bg-white hover:text-[var(--c-signature-hero-from)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <RefreshCw
-                className={cn(
-                  "h-4 w-4 shrink-0",
-                  jobQuery.isFetching && !jobQuery.isPending && "animate-spin",
-                )}
-                aria-hidden="true"
-              />
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
               <span>Làm mới</span>
-            </button>
+            </Button>
+          </div>
+        </div>
+
+        {/* Tiêu đề & metadata chính */}
+        <div className="mt-4 flex items-stretch gap-3.5">
+          <span
+            aria-hidden="true"
+            className="w-1 shrink-0 rounded-pill bg-brand-600"
+          />
+          <div className="min-w-0 space-y-2">
+            <h1 className="text-display leading-tight text-ink">{job.title}</h1>
+
+            <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-small text-ink-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                <Building2
+                  className="h-4 w-4 shrink-0 text-brand-600"
+                  aria-hidden="true"
+                />
+                <span>{job.company.name}</span>
+              </span>
+              {job.company.taxCode && (
+                <span className="inline-flex items-center rounded-xs border border-line bg-subtle px-2 py-0.5 font-mono text-caption text-ink-2">
+                  MST {job.company.taxCode}
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1 text-caption text-ink-3">
+                <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="tabular-nums">
+                  Cập nhật {formatDateTime(job.updatedAt)}
+                </span>
+              </span>
+            </p>
           </div>
         </div>
       </header>
