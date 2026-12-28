@@ -31,7 +31,7 @@ export interface JobDiscoveryCardProps {
   showBookmarkIndicator?: boolean;
 }
 
-const MAX_VISIBLE_SKILLS = 4;
+const MAX_VISIBLE_SKILLS = 3;
 
 /**
  * JobDiscoveryCard — Thẻ việc làm công khai (Module 07).
@@ -63,8 +63,8 @@ export function JobDiscoveryCard({
   return (
     <article
       className={cn(
-        "group relative flex h-full cursor-pointer flex-col rounded-card border border-line bg-surface p-4 shadow-sm md:p-5",
-        "transition-all duration-150 hover:-translate-y-0.5 hover:border-brand-400 hover:shadow-md",
+        "group relative flex h-full cursor-pointer flex-col rounded-card border border-line-strong bg-surface p-4 shadow-sm md:p-5",
+        "transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-500 hover:bg-brand-50/40 hover:shadow-lg motion-reduce:transform-none motion-reduce:transition-none",
         "focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100",
       )}
     >
@@ -180,51 +180,57 @@ export function JobDiscoveryCard({
         )}
       </div>
 
-      {/* Thuộc tính nhanh: Loại hình, Hình thức (icon chuẩn ngữ nghĩa), Địa điểm */}
-      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-caption text-ink-2">
-        <span className="inline-flex items-center gap-1 font-semibold text-ink">
-          <Briefcase
-            className="h-3.5 w-3.5 shrink-0 text-brand-600"
-            aria-hidden="true"
-          />
-          <span>{EMPLOYMENT_TYPE_LABELS[job.employmentType]}</span>
-        </span>
-
-        {job.workMode && (
-          <span className="inline-flex items-center gap-1">
-            {job.workMode === "ONSITE" ? (
-              <Building2
-                className="h-3.5 w-3.5 shrink-0 text-ink-3"
-                aria-hidden="true"
-              />
-            ) : (
-              <Laptop
-                className="h-3.5 w-3.5 shrink-0 text-ink-3"
-                aria-hidden="true"
-              />
-            )}
-            <span>{WORK_MODE_LABELS[job.workMode]}</span>
+      {/* Loại hình và hình thức cùng hàng; địa điểm có hàng riêng để dễ quét */}
+      <div className="mt-3 min-w-0 space-y-1.5 text-caption text-ink-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="inline-flex items-center gap-1 font-semibold text-ink">
+            <Briefcase
+              className="h-3.5 w-3.5 shrink-0 text-brand-600"
+              aria-hidden="true"
+            />
+            <span>{EMPLOYMENT_TYPE_LABELS[job.employmentType]}</span>
           </span>
-        )}
 
-        <span className="inline-flex min-w-0 items-center gap-1">
+          {job.workMode && (
+            <span className="inline-flex items-center gap-1">
+              {job.workMode === "ONSITE" ? (
+                <Building2
+                  className="h-3.5 w-3.5 shrink-0 text-ink-3"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Laptop
+                  className="h-3.5 w-3.5 shrink-0 text-ink-3"
+                  aria-hidden="true"
+                />
+              )}
+              <span>{WORK_MODE_LABELS[job.workMode]}</span>
+            </span>
+          )}
+        </div>
+
+        <div className="flex min-w-0 items-center gap-1">
           <MapPin
             className="h-3.5 w-3.5 shrink-0 text-ink-3"
             aria-hidden="true"
           />
-          <span className="truncate">
+          <span
+            className="truncate"
+            title={job.location ?? "Chưa cập nhật địa điểm"}
+          >
             {job.location ?? "Chưa cập nhật địa điểm"}
           </span>
-        </span>
+        </div>
       </div>
 
-      {/* Nhóm chip kỹ năng (flex-wrap, không cắt nhãn) */}
+      {/* Hiển thị tối đa 3 kỹ năng; gom phần còn lại để giữ thẻ gọn */}
       {job.skills.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           {visibleSkills.map((skill) => (
             <span
               key={skill.id}
-              className="rounded-pill border border-line bg-subtle px-2.5 py-0.5 text-caption font-medium text-ink-2"
+              title={skill.skillName}
+              className="max-w-[9rem] truncate whitespace-nowrap rounded-pill border border-line bg-subtle px-2.5 py-0.5 text-caption font-medium text-ink-2"
             >
               {skill.skillName}
             </span>
@@ -245,10 +251,10 @@ export function JobDiscoveryCard({
             <span>{postedLabel}</span>
           </span>
 
-          <span className="inline-flex items-center gap-1 font-semibold text-brand-700 transition-colors group-hover:text-brand-800">
+          <span className="inline-flex items-center gap-1 font-semibold text-brand-700 transition-colors group-hover:text-brand-800 group-hover:underline group-focus-within:underline">
             <span>Xem chi tiết</span>
             <ArrowUpRight
-              className="h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+              className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-1 group-hover:-translate-y-0.5"
               aria-hidden="true"
             />
           </span>

@@ -634,7 +634,7 @@ export function JobDiscoveryPage(): ReactElement {
           {/* Form tìm kiếm chính */}
           <form
             onSubmit={handleSearchSubmit}
-            className="grid grid-cols-1 gap-2 rounded-card border border-white/20 bg-surface p-1.5 shadow-md md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_auto]"
+            className="grid grid-cols-1 gap-2 rounded-card border border-white/25 bg-white/10 p-1.5 shadow-md backdrop-blur-sm md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_auto]"
           >
             <div className="relative">
               <Search
@@ -648,7 +648,7 @@ export function JobDiscoveryPage(): ReactElement {
                 onChange={(event) => handleKeywordChange(event.target.value)}
                 placeholder="Vị trí, kỹ năng, tên công ty (gõ không dấu OK)..."
                 aria-label="Tìm theo từ khóa việc làm"
-                className="h-10 w-full rounded-input bg-canvas pl-10 pr-9 text-small text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="h-10 w-full rounded-input border border-line bg-surface pl-10 pr-9 text-small text-ink placeholder:text-ink-3 transition-colors hover:border-brand-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
               />
               {keywordDraft && (
                 <button
@@ -674,7 +674,7 @@ export function JobDiscoveryPage(): ReactElement {
                 onChange={(event) => handleLocationChange(event.target.value)}
                 placeholder="Địa điểm (An Giang, Cần Thơ, TP.HCM...)"
                 aria-label="Lọc theo địa điểm làm việc"
-                className="h-10 w-full rounded-input bg-canvas pl-10 pr-9 text-small text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="h-10 w-full rounded-input border border-line bg-surface pl-10 pr-9 text-small text-ink placeholder:text-ink-3 transition-colors hover:border-brand-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
               />
               {locationDraft && (
                 <button
@@ -692,7 +692,7 @@ export function JobDiscoveryPage(): ReactElement {
               type="submit"
               variant="primary"
               size="sm"
-              className="h-10 w-full px-4 md:w-auto"
+              className="h-10 w-full border border-sand bg-sand px-4 font-semibold text-[var(--c-signature-hero-from)] shadow-sm hover:border-sand-100 hover:bg-sand-100 hover:text-[var(--c-signature-hero-from)] active:bg-sand md:w-auto"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
               <span>Tìm việc</span>
