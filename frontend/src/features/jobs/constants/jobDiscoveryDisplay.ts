@@ -263,7 +263,7 @@ export interface DeadlineUrgencyMeta {
 
 /**
  * Định dạng hạn nộp kèm mức độ khẩn cấp theo mốc ngày Việt Nam (UTC+7):
- * - critical: Hết hạn hôm nay (đỏ nổi bật)
+ * - critical: Hạn hôm nay hoặc đã hết hạn (đỏ nổi bật)
  * - soon: Còn 1–3 ngày (vàng cam cảnh báo)
  * - normal: Còn > 3 ngày
  * - open: Không giới hạn
@@ -274,7 +274,7 @@ export function getPublicDeadlineMeta(
 ): DeadlineUrgencyMeta {
   if (!deadline) {
     return {
-      label: "Không giới hạn",
+      label: "Không giới hạn thời hạn",
       urgency: "open",
     };
   }
@@ -291,15 +291,21 @@ export function getPublicDeadlineMeta(
   }
 
   const diffDays = Math.round((endMs - startMs) / (24 * 60 * 60 * 1000));
-  if (diffDays <= 0) {
+  if (diffDays < 0) {
     return {
-      label: "Hết hạn hôm nay",
+      label: `Đã hết hạn · ${formatDateOnlyVi(clean)}`,
+      urgency: "critical",
+    };
+  }
+  if (diffDays === 0) {
+    return {
+      label: `Hạn hôm nay · ${formatDateOnlyVi(clean)}`,
       urgency: "critical",
     };
   }
   if (diffDays <= 3) {
     return {
-      label: `Còn ${diffDays} ngày`,
+      label: `Còn ${diffDays} ngày · ${formatDateOnlyVi(clean)}`,
       urgency: "soon",
     };
   }

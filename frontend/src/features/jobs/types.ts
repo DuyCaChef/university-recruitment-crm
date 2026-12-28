@@ -263,6 +263,11 @@ export interface PublicJobDetail extends Omit<PublicJobListItem, "company"> {
   };
 }
 
+export interface PublicJobBookmarkResult {
+  jobId: string;
+  isBookmarked: boolean;
+}
+
 export interface PublicJobListResponse {
   items: PublicJobListItem[];
   meta: PaginationMeta;

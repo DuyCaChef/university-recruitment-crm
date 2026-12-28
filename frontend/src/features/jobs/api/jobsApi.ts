@@ -7,6 +7,7 @@ import type {
   EmployerJobItem,
   EmployerJobListResponse,
   PublicCompanyListResponse,
+  PublicJobBookmarkResult,
   PublicJobDetail,
   PublicJobListResponse,
   QueryCareerCenterJobsParams,
@@ -246,6 +247,24 @@ export const jobDiscoveryApi = {
       `/jobs/${encodeURIComponent(jobId)}`,
     );
     return unwrapData<PublicJobDetail>(raw);
+  },
+
+  createPublicJobBookmark: async (
+    jobId: string,
+  ): Promise<PublicJobBookmarkResult> => {
+    const raw: unknown = await axiosClient.post(
+      `/jobs/${encodeURIComponent(jobId)}/bookmark`,
+    );
+    return unwrapData<PublicJobBookmarkResult>(raw);
+  },
+
+  removePublicJobBookmark: async (
+    jobId: string,
+  ): Promise<PublicJobBookmarkResult> => {
+    const raw: unknown = await axiosClient.delete(
+      `/jobs/${encodeURIComponent(jobId)}/bookmark`,
+    );
+    return unwrapData<PublicJobBookmarkResult>(raw);
   },
 
   /**

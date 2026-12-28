@@ -1,4 +1,9 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { jobDiscoveryApi } from "../api/jobsApi";
 import { PUBLIC_JOB_QUERY_KEYS } from "../api/queryKeys";
 import type {
@@ -32,6 +37,40 @@ export function usePublicJobDetail(
     },
     staleTime: 60 * 1000,
     enabled: Boolean(jobId) && (options?.enabled ?? true),
+  });
+}
+
+export function usePublicJobBookmark(jobId: string | undefined) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (shouldBookmark: boolean) => {
+      if (!jobId) {
+        throw new Error("Không xác định được tin tuyển dụng cần lưu.");
+      }
+      return shouldBookmark
+        ? jobDiscoveryApi.createPublicJobBookmark(jobId)
+        : jobDiscoveryApi.removePublicJobBookmark(jobId);
+    },
+    onSuccess: (result) => {
+      queryClient.setQueryData<PublicJobDetail>(
+        PUBLIC_JOB_QUERY_KEYS.detail(result.jobId),
+        (current) =>
+          current
+            ? { ...current, isBookmarked: result.isBookmarked }
+            : current,
+      );
+    },
+    onSettled: async () => {
+      if (jobId) {
+        await queryClient.invalidateQueries({
+          queryKey: PUBLIC_JOB_QUERY_KEYS.detail(jobId),
+        });
+      }
+      await queryClient.invalidateQueries({
+        queryKey: PUBLIC_JOB_QUERY_KEYS.lists(),
+      });
+    },
   });
 }
 
