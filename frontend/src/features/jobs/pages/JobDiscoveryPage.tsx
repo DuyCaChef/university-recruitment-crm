@@ -631,7 +631,8 @@ export function JobDiscoveryPage(): ReactElement {
                 aria-hidden="true"
               />
               <input
-                type="search"
+                type="text"
+                enterKeyHint="search"
                 value={keywordDraft}
                 onChange={(event) => handleKeywordChange(event.target.value)}
                 placeholder="Vị trí tuyển dụng, kỹ năng, tên công ty..."
@@ -656,7 +657,8 @@ export function JobDiscoveryPage(): ReactElement {
                 aria-hidden="true"
               />
               <input
-                type="search"
+                type="text"
+                enterKeyHint="search"
                 value={locationDraft}
                 onChange={(event) => handleLocationChange(event.target.value)}
                 placeholder="Địa điểm (VD: An Giang, Cần Thơ...)"
