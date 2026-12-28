@@ -6,8 +6,12 @@ import type {
   CreateEmployerJobPayload,
   EmployerJobItem,
   EmployerJobListResponse,
+  PublicCompanyListResponse,
+  PublicJobListResponse,
   QueryCareerCenterJobsParams,
   QueryEmployerJobsParams,
+  QueryPublicCompaniesParams,
+  QueryPublicJobsParams,
   RejectCareerCenterJobPayload,
   UpdateEmployerJobPayload,
 } from "../types";
@@ -228,5 +232,123 @@ export const careerCenterJobsApi = {
       body,
     );
     return unwrapData<CareerCenterJobItem>(raw);
+  },
+};
+
+export const jobDiscoveryApi = {
+  /**
+   * GET /api/v1/jobs
+   * Tìm kiếm & lọc danh sách việc làm công khai (PUBLISHED, còn hạn UTC+7, công ty APPROVED).
+   * Yêu cầu đăng nhập & quyền JOB_SEARCH (4 vai trò). Sắp xếp mặc định created_at DESC, id DESC.
+   */
+  searchPublicJobs: async (
+    params: QueryPublicJobsParams,
+  ): Promise<PublicJobListResponse> => {
+    const cleanParams: Record<string, string | number> = {
+      page: params.page ?? 1,
+      limit: params.limit ?? 10,
+    };
+
+    const keyword = params.keyword?.trim();
+    if (keyword) {
+      cleanParams.keyword = keyword.slice(0, 200);
+    }
+
+    const industry = params.industry?.trim();
+    if (industry) {
+      cleanParams.industry = industry.slice(0, 100);
+    }
+
+    const location = params.location?.trim();
+    if (location) {
+      cleanParams.location = location.slice(0, 255);
+    }
+
+    if (params.employmentType) {
+      cleanParams.employmentType = params.employmentType;
+    }
+
+    if (params.workMode) {
+      cleanParams.workMode = params.workMode;
+    }
+
+    if (params.skills && params.skills.length > 0) {
+      const normalizedSkills = Array.from(
+        new Set(
+          params.skills
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .slice(0, 20),
+        ),
+      );
+      if (normalizedSkills.length > 0) {
+        cleanParams.skills = normalizedSkills.join(",");
+      }
+    }
+
+    if (params.companyId) {
+      cleanParams.companyId = params.companyId;
+    }
+
+    if (params.deadlineFrom) {
+      cleanParams.deadlineFrom = params.deadlineFrom;
+    }
+
+    if (params.deadlineTo) {
+      cleanParams.deadlineTo = params.deadlineTo;
+    }
+
+    if (
+      params.salaryMin !== undefined &&
+      Number.isFinite(params.salaryMin) &&
+      params.salaryMin >= 0
+    ) {
+      cleanParams.salaryMin = params.salaryMin;
+    }
+
+    if (
+      params.salaryMax !== undefined &&
+      Number.isFinite(params.salaryMax) &&
+      params.salaryMax >= 0
+    ) {
+      cleanParams.salaryMax = params.salaryMax;
+    }
+
+    const raw: unknown = await axiosClient.get("/jobs", {
+      params: cleanParams,
+    });
+    return unwrapData<PublicJobListResponse>(raw);
+  },
+
+  /**
+   * GET /api/v1/jobs/companies
+   * Lấy danh sách doanh nghiệp đã APPROVED (dùng cho bộ lọc companyId & khám phá DN).
+   */
+  searchPublicCompanies: async (
+    params: QueryPublicCompaniesParams,
+  ): Promise<PublicCompanyListResponse> => {
+    const cleanParams: Record<string, string | number | boolean> = {
+      page: params.page ?? 1,
+      limit: params.limit ?? 50,
+    };
+
+    const keyword = params.keyword?.trim();
+    if (keyword) {
+      cleanParams.keyword = keyword.slice(0, 200);
+    }
+
+    const industry = params.industry?.trim();
+    if (industry) {
+      cleanParams.industry = industry.slice(0, 100);
+    }
+
+    if (params.hasActiveJobs !== undefined) {
+      cleanParams.hasActiveJobs = params.hasActiveJobs;
+    }
+
+    const raw: unknown = await axiosClient.get("/jobs/companies", {
+      params: cleanParams,
+    });
+    return unwrapData<PublicCompanyListResponse>(raw);
   },
 };

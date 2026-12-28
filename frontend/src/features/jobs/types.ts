@@ -227,3 +227,76 @@ export interface RejectCareerCenterJobPayload {
 export interface CloseCareerCenterJobPayload {
   reason?: string | null;
 }
+
+/* ── Public Job Discovery (Module 07) ───────────────────────── */
+
+export interface PublicJobCompany {
+  id: string;
+  name: string;
+  industry: string | null;
+  companySize: string | null;
+  website: string | null;
+  address: string | null;
+  logoUrl: string | null;
+}
+
+export interface PublicJobListItem {
+  id: string;
+  title: string;
+  location: string | null;
+  employmentType: EmploymentType;
+  workMode: WorkMode | null;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  deadline: string | null;
+  createdAt: string;
+  updatedAt: string;
+  skills: JobSkillItem[];
+  company: PublicJobCompany;
+  isBookmarked: boolean;
+}
+
+export interface PublicJobDetail extends Omit<PublicJobListItem, "company"> {
+  description: string;
+  company: PublicJobCompany & {
+    description: string | null;
+  };
+}
+
+export interface PublicJobListResponse {
+  items: PublicJobListItem[];
+  meta: PaginationMeta;
+}
+
+export interface QueryPublicJobsParams {
+  page?: number;
+  limit?: number;
+  keyword?: string;
+  industry?: string;
+  location?: string;
+  employmentType?: EmploymentType;
+  workMode?: WorkMode;
+  skills?: string[];
+  companyId?: string;
+  deadlineFrom?: string;
+  deadlineTo?: string;
+  salaryMin?: number;
+  salaryMax?: number;
+}
+
+export interface PublicCompanyItem extends PublicJobCompany {
+  activeJobCount: number;
+}
+
+export interface PublicCompanyListResponse {
+  items: PublicCompanyItem[];
+  meta: PaginationMeta;
+}
+
+export interface QueryPublicCompaniesParams {
+  page?: number;
+  limit?: number;
+  keyword?: string;
+  industry?: string;
+  hasActiveJobs?: boolean;
+}

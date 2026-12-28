@@ -1,0 +1,298 @@
+import { formatDateOnlyVi, getTodayVnDateString } from "./jobDisplay";
+import type {
+  EmploymentType,
+  QueryPublicJobsParams,
+  WorkMode,
+} from "../types";
+
+export const PUBLIC_JOB_PAGE_SIZES = [10, 20, 50] as const;
+
+export const MAX_PUBLIC_JOB_SKILL_FILTERS = 20;
+
+export const SKILL_FILTER_SUGGESTIONS: readonly string[] = [
+  "React",
+  "TypeScript",
+  "Java",
+  "Python",
+  "SQL",
+  "Node.js",
+  "UI/UX",
+  "Marketing",
+  "Kế toán",
+  "Tiếng Anh",
+];
+
+export interface SalaryPreset {
+  id: string;
+  label: string;
+  min?: number;
+  max?: number;
+}
+
+export const SALARY_PRESETS: readonly SalaryPreset[] = [
+  { id: "under-5m", label: "Dưới 5 triệu", min: 0, max: 5_000_000 },
+  { id: "5m-10m", label: "5 – 10 triệu", min: 5_000_000, max: 10_000_000 },
+  { id: "10m-20m", label: "10 – 20 triệu", min: 10_000_000, max: 20_000_000 },
+  { id: "over-20m", label: "Trên 20 triệu", min: 20_000_000, max: undefined },
+];
+
+const VALID_EMPLOYMENT_TYPES = new Set<EmploymentType>([
+  "FULL_TIME",
+  "PART_TIME",
+  "INTERNSHIP",
+  "CONTRACT",
+]);
+
+const VALID_WORK_MODES = new Set<WorkMode>(["ONSITE", "REMOTE", "HYBRID"]);
+
+const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const UUID_V4_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function parsePositiveInt(
+  raw: string | null,
+  fallback: number,
+  max: number,
+): number {
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1) return fallback;
+  return Math.min(parsed, max);
+}
+
+function parseNonNegativeNumber(raw: string | null): number | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < 0) return undefined;
+  return parsed;
+}
+
+/**
+ * Đọc và chuẩn hóa URL search params sang `QueryPublicJobsParams`.
+ */
+export function parsePublicJobSearchParams(
+  searchParams: URLSearchParams,
+): QueryPublicJobsParams {
+  const page = parsePositiveInt(searchParams.get("page"), 1, 100000);
+  const rawLimit = parsePositiveInt(searchParams.get("limit"), 10, 100);
+  const limit = PUBLIC_JOB_PAGE_SIZES.includes(
+    rawLimit as (typeof PUBLIC_JOB_PAGE_SIZES)[number],
+  )
+    ? rawLimit
+    : 10;
+
+  const keyword = searchParams.get("keyword")?.trim() || undefined;
+  const industry = searchParams.get("industry")?.trim() || undefined;
+  const location = searchParams.get("location")?.trim() || undefined;
+
+  const rawEmpType = searchParams.get("employmentType")?.toUpperCase();
+  const employmentType =
+    rawEmpType && VALID_EMPLOYMENT_TYPES.has(rawEmpType as EmploymentType)
+      ? (rawEmpType as EmploymentType)
+      : undefined;
+
+  const rawWorkMode = searchParams.get("workMode")?.toUpperCase();
+  const workMode =
+    rawWorkMode && VALID_WORK_MODES.has(rawWorkMode as WorkMode)
+      ? (rawWorkMode as WorkMode)
+      : undefined;
+
+  const rawCompanyId = searchParams.get("companyId")?.trim();
+  const companyId =
+    rawCompanyId && UUID_V4_REGEX.test(rawCompanyId) ? rawCompanyId : undefined;
+
+  const rawSkills = searchParams.get("skills");
+  const skills = rawSkills
+    ? Array.from(
+        new Set(
+          rawSkills
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .slice(0, MAX_PUBLIC_JOB_SKILL_FILTERS),
+        ),
+      )
+    : undefined;
+
+  const rawDeadlineFrom = searchParams.get("deadlineFrom")?.trim();
+  const rawDeadlineTo = searchParams.get("deadlineTo")?.trim();
+  let deadlineFrom =
+    rawDeadlineFrom && DATE_ONLY_REGEX.test(rawDeadlineFrom)
+      ? rawDeadlineFrom
+      : undefined;
+  let deadlineTo =
+    rawDeadlineTo && DATE_ONLY_REGEX.test(rawDeadlineTo)
+      ? rawDeadlineTo
+      : undefined;
+  if (deadlineFrom && deadlineTo && deadlineFrom > deadlineTo) {
+    deadlineFrom = undefined;
+    deadlineTo = undefined;
+  }
+
+  let salaryMin = parseNonNegativeNumber(searchParams.get("salaryMin"));
+  let salaryMax = parseNonNegativeNumber(searchParams.get("salaryMax"));
+  if (salaryMin !== undefined && salaryMax !== undefined && salaryMin > salaryMax) {
+    salaryMin = undefined;
+    salaryMax = undefined;
+  }
+
+  return {
+    page,
+    limit,
+    keyword,
+    industry,
+    location,
+    employmentType,
+    workMode,
+    companyId,
+    skills: skills && skills.length > 0 ? skills : undefined,
+    deadlineFrom,
+    deadlineTo,
+    salaryMin,
+    salaryMax,
+  };
+}
+
+/**
+ * Chuyển `QueryPublicJobsParams` sang `URLSearchParams` sạch (bỏ giá trị mặc định/rỗng).
+ */
+export function serializePublicJobSearchParams(
+  params: QueryPublicJobsParams,
+): URLSearchParams {
+  const next = new URLSearchParams();
+
+  if (params.page && params.page > 1) {
+    next.set("page", String(params.page));
+  }
+  if (params.limit && params.limit !== 10) {
+    next.set("limit", String(params.limit));
+  }
+  if (params.keyword?.trim()) {
+    next.set("keyword", params.keyword.trim());
+  }
+  if (params.industry?.trim()) {
+    next.set("industry", params.industry.trim());
+  }
+  if (params.location?.trim()) {
+    next.set("location", params.location.trim());
+  }
+  if (params.employmentType) {
+    next.set("employmentType", params.employmentType);
+  }
+  if (params.workMode) {
+    next.set("workMode", params.workMode);
+  }
+  if (params.companyId) {
+    next.set("companyId", params.companyId);
+  }
+  if (params.skills && params.skills.length > 0) {
+    next.set("skills", params.skills.join(","));
+  }
+  if (params.deadlineFrom) {
+    next.set("deadlineFrom", params.deadlineFrom);
+  }
+  if (params.deadlineTo) {
+    next.set("deadlineTo", params.deadlineTo);
+  }
+  if (params.salaryMin !== undefined) {
+    next.set("salaryMin", String(params.salaryMin));
+  }
+  if (params.salaryMax !== undefined) {
+    next.set("salaryMax", String(params.salaryMax));
+  }
+
+  return next;
+}
+
+export function countActivePublicJobFilters(
+  params: QueryPublicJobsParams,
+): number {
+  let count = 0;
+  if (params.keyword) count += 1;
+  if (params.industry) count += 1;
+  if (params.location) count += 1;
+  if (params.employmentType) count += 1;
+  if (params.workMode) count += 1;
+  if (params.companyId) count += 1;
+  if (params.skills && params.skills.length > 0) count += 1;
+  if (params.deadlineFrom || params.deadlineTo) count += 1;
+  if (params.salaryMin !== undefined || params.salaryMax !== undefined) count += 1;
+  return count;
+}
+
+export interface DeadlineUrgencyMeta {
+  label: string;
+  isUrgent: boolean;
+  isOpenEnded: boolean;
+}
+
+/**
+ * Định dạng hạn nộp kèm cảnh báo khi sắp hết hạn (≤ 3 ngày) theo mốc ngày Việt Nam (UTC+7).
+ */
+export function getPublicDeadlineMeta(
+  deadline: string | null,
+  todayVn: string = getTodayVnDateString(),
+): DeadlineUrgencyMeta {
+  if (!deadline) {
+    return {
+      label: "Không giới hạn",
+      isUrgent: false,
+      isOpenEnded: true,
+    };
+  }
+
+  const clean = deadline.includes("T") ? deadline.split("T")[0] : deadline;
+  const startMs = Date.parse(`${todayVn}T00:00:00Z`);
+  const endMs = Date.parse(`${clean}T00:00:00Z`);
+
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
+    return {
+      label: `Hạn ${formatDateOnlyVi(clean)}`,
+      isUrgent: false,
+      isOpenEnded: false,
+    };
+  }
+
+  const diffDays = Math.round((endMs - startMs) / (24 * 60 * 60 * 1000));
+  if (diffDays <= 0) {
+    return {
+      label: "Hết hạn hôm nay",
+      isUrgent: true,
+      isOpenEnded: false,
+    };
+  }
+  if (diffDays <= 3) {
+    return {
+      label: `Còn ${diffDays} ngày (${formatDateOnlyVi(clean)})`,
+      isUrgent: true,
+      isOpenEnded: false,
+    };
+  }
+
+  return {
+    label: `Hạn ${formatDateOnlyVi(clean)}`,
+    isUrgent: false,
+    isOpenEnded: false,
+  };
+}
+
+/**
+ * Định dạng thời điểm đăng tin tương đối dễ quét cho sinh viên.
+ */
+export function formatPostedRelativeVi(isoDate: string): string {
+  const createdMs = Date.parse(isoDate);
+  if (Number.isNaN(createdMs)) return "";
+
+  const diffMs = Date.now() - createdMs;
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+  if (diffHours < 1) return "Vừa đăng";
+  if (diffHours < 24) return `${diffHours} giờ trước`;
+
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) return "Hôm qua";
+  if (diffDays <= 30) return `${diffDays} ngày trước`;
+
+  return `Đăng ${formatDateOnlyVi(isoDate)}`;
+}
