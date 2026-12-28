@@ -1,7 +1,7 @@
 # DESIGN_SYSTEM.md
 Quy ước thiết kế và frontend cho hệ thống Web CRM Kết nối Sinh viên – Doanh nghiệp (Cổng Việc làm AGU).
 
-- **Phiên bản:** 2.5.0 (chính thức, đồng bộ 100% với mã nguồn và kiến trúc hệ thống)
+- **Phiên bản:** 2.5.1 (chính thức, đồng bộ 100% với mã nguồn và kiến trúc hệ thống)
 - **Phạm vi:** toàn bộ giao diện React của 4 actor: Sinh viên, Doanh nghiệp, Cán bộ Career Center, Quản trị hệ thống.
 - **Nguyên tắc:** file này là nguồn duy nhất cho màu sắc, font, khoảng cách, bo góc, responsive và quy ước code. Không hard-code giá trị ngoài các token định nghĩa ở đây.
 
@@ -448,12 +448,18 @@ Mọi component nằm trong `src/components/ui/` và chỉ dùng token của m�
 
 ### 7.2 Header trang
 
-#### 7.2.1 Quy tắc chung
+#### 7.2.1 Quy tắc chung & ma trận chọn Header trang chi tiết (`/:id`)
 - Thành phần: tiêu đề `h1`, breadcrumb (nếu sâu hơn 2 cấp), khu hành động bên phải.
 - Trên mobile: breadcrumb ẩn, chỉ còn nút quay lại.
+- Không áp dụng đồng loạt một kiểu header cho mọi trang `/:id`; chọn theo **bản chất nghiệp vụ** để giữ phân cấp thị giác rõ ràng:
+
+| Mẫu Header | Bản chất trang | Đặc điểm chính | Áp dụng thực tế & gợi ý Sprint 3+ |
+| :-- | :-- | :-- | :-- |
+| **`.agu-signature-hero`** *(Hero đậm)* | **Thực thể / Con người** (Entity & Person Hub) | Nền thương hiệu đậm, logo/ảnh đại diện thật, hành động điều hành chính và cụm thẻ KPI tổng hợp | **Đang dùng:** Hồ sơ Doanh nghiệp 360° (`CrmCompany360Page`), Hồ sơ năng lực Sinh viên (`CareerProfileDetailPage` — dùng chung Employer & Career Center) |
+| **`Academic Registry Header`** *(§7.2.2, không khung)* | **Chứng từ / Hồ sơ giao dịch / Phiếu xét duyệt** (Document & Record Dossier) | Nền phẳng trên `canvas`, vạch dọc đơn sắc `brand-600`, badge ngữ cảnh, tem `Mã HS` và Inline Status theo vòng đời | **Đang dùng:** Chi tiết & xét duyệt tin tuyển dụng (`CareerCenterJobReviewDetailPage`). **Khuyến nghị dùng cho:** Đơn ứng tuyển, Đợt sự kiện / Phỏng vấn, Phiếu khảo sát, trang chi tiết thẩm định tách riêng |
 
 #### 7.2.2 Mẫu chuẩn: **Academic Registry Header** *(dùng cho các trang chi tiết, thẩm định, hồ sơ lưu trữ)*
-Mẫu mặc định cho toàn dự án khi cần đầu trang thoáng, trang trọng kiểu hồ sơ học vụ / CRM (không tạo cảm giác "hộp chồng hộp"). Đã triển khai tham chiếu tại `CareerCenterJobReviewDetailPage.tsx`.
+Mẫu mặc định cho các trang **chứng từ / hồ sơ giao dịch / phiếu xét duyệt** khi cần đầu trang thoáng, trang trọng kiểu hồ sơ học vụ / CRM (không tạo cảm giác "hộp chồng hộp"). **Không** dùng mẫu này thay cho `.agu-signature-hero` của trang thực thể tổ chức hoặc hồ sơ con người. Đã triển khai tham chiếu tại `CareerCenterJobReviewDetailPage.tsx`.
 
 - **Không khung bao quanh:** đặt trực tiếp trên nền `canvas`, kết thúc bằng một đường kẻ mảnh liền mạch `border-b border-line pb-5 pt-1`.
 - **Hàng trên (utility & context bar):**
@@ -782,6 +788,7 @@ Dải thông báo đầu trang dùng component `Banner` với các biến thể 
 
 | Phiên bản | Ngày | Nội dung |
 | :-- | :-- | :-- |
+| 2.5.1 | 28/12/2026 | Bổ sung **ma trận chọn Header trang chi tiết (`/:id`)** tại mục 7.2.1 để phân tách rõ `.agu-signature-hero` (Thực thể / Con người) và **Academic Registry Header** (Chứng từ / Hồ sơ giao dịch / Phiếu xét duyệt), tránh áp dụng nhầm cho các module tiếp theo. |
 | 2.5.0 | 28/12/2026 | Chuẩn hóa mẫu **Academic Registry Header** (header trang chi tiết / thẩm định không khung, vạch dọc đơn sắc `brand-600`, tem `Mã HS` `sand-100`, badge ngữ cảnh theo trạng thái và các anti-pattern cần tránh) tại mục 7.2. |
 | 2.4.0 | 26/12/2026 | Chuẩn hóa nút đổi chiều sắp xếp dạng pill, trạng thái nghỉ/hover, icon mũi tên và trợ năng `aria-pressed` tại mục 6.1. |
 | 2.3.0 | 25/12/2026 | Chốt màu hover cho mục chưa chọn trong menu lựa chọn (`brand-200` + chữ `brand-800`), giữ trạng thái đang chọn với nền `brand-100` tại mục 3.4 và 6.2. |
