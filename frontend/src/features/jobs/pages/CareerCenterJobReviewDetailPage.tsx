@@ -11,8 +11,10 @@ import {
   Briefcase,
   Building2,
   CalendarClock,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   ExternalLink,
   FileText,
   History,
@@ -60,6 +62,7 @@ import {
   formatJobSalaryRange,
   getSkillLevelBadgeClass,
   getTodayVnDateString,
+  JOB_STATUS_META,
   WORK_MODE_LABELS,
 } from "../constants/jobDisplay";
 import {
@@ -73,6 +76,7 @@ import type {
   CompanyRelationshipStatus,
   CompanyVerificationStatus,
   JobActivityHistoryItem,
+  JobStatus,
 } from "../types";
 
 interface ReviewLocationState {
@@ -171,6 +175,74 @@ function getActivityMeta(entry: JobActivityHistoryItem) {
   );
 }
 
+const HEADER_ROLE_LABEL: Record<JobStatus, string> = {
+  DRAFT: "Bản nháp nội bộ",
+  PENDING_APPROVAL: "Chờ thẩm định",
+  PUBLISHED: "Đang công khai",
+  REJECTED: "Đã trả lại",
+  CLOSED: "Hồ sơ lưu trữ",
+};
+
+const RIGHT_CARD_STRIP_CLASS: Record<JobStatus, string> = {
+  DRAFT: "bg-subtle",
+  PENDING_APPROVAL: "bg-sand-100",
+  PUBLISHED: "bg-sage-100",
+  REJECTED: "bg-danger-bg",
+  CLOSED: "bg-mauve-100",
+};
+
+function isJobStatusKey(raw: string | null): raw is JobStatus {
+  return (
+    raw === "DRAFT" ||
+    raw === "PENDING_APPROVAL" ||
+    raw === "PUBLISHED" ||
+    raw === "REJECTED" ||
+    raw === "CLOSED"
+  );
+}
+
+function StatusTransitionInline({
+  fromStatus,
+  toStatus,
+}: {
+  fromStatus: string | null;
+  toStatus: string | null;
+}): ReactElement | null {
+  if (!fromStatus || !toStatus) return null;
+  if (!isJobStatusKey(fromStatus) || !isJobStatusKey(toStatus)) {
+    return (
+      <span className="text-caption text-ink-2">
+        {fromStatus} → {toStatus}
+      </span>
+    );
+  }
+
+  const fromMeta = JOB_STATUS_META[fromStatus];
+  const toMeta = JOB_STATUS_META[toStatus];
+
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5 text-caption">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-line bg-canvas px-2 py-0.5 font-medium text-ink-2">
+        <span
+          aria-hidden="true"
+          className={cn("h-1.5 w-1.5 rounded-pill", fromMeta.dotClass)}
+        />
+        <span>{fromMeta.label}</span>
+      </span>
+      <span aria-hidden="true" className="text-ink-3">
+        →
+      </span>
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-line-strong bg-surface px-2 py-0.5 font-semibold text-ink">
+        <span
+          aria-hidden="true"
+          className={cn("h-1.5 w-1.5 rounded-pill", toMeta.dotClass)}
+        />
+        <span>{toMeta.label}</span>
+      </span>
+    </span>
+  );
+}
+
 const BLOCK_REASON_MESSAGES: Record<ApproveBlockReason, string> = {
   COMPANY_NOT_ELIGIBLE:
     "Doanh nghiệp không còn ở trạng thái Đã xác thực (APPROVED).",
@@ -206,6 +278,14 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
   const [feedback, setFeedback] = useState<JobLifecycleFeedbackState | null>(
     null,
   );
+  const [copiedId, setCopiedId] = useState(false);
+
+  const handleCopyJobId = (id: string): void => {
+    void navigator.clipboard?.writeText(id).then(() => {
+      setCopiedId(true);
+      window.setTimeout(() => setCopiedId(false), 1800);
+    });
+  };
 
   const canManageJobs = usePermission("JOB_APPROVE");
   const jobQuery = useCareerCenterJobDetail(jobId);
@@ -320,6 +400,10 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
   const relationshipLabel = job.company.relationshipStatus
     ? RELATIONSHIP_STATUS_LABELS[job.company.relationshipStatus]
     : undefined;
+  const headerRoleLabel = HEADER_ROLE_LABEL[job.status];
+  const rightCardStripClass = RIGHT_CARD_STRIP_CLASS[job.status];
+  const isClosed = job.status === "CLOSED";
+  const isAutoClosed = closureInfo?.closeMode === "AUTO";
 
   const eligibilityChecks = [
     {
@@ -355,21 +439,33 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
       label: "Loại hình",
       value: EMPLOYMENT_TYPE_LABELS[job.employmentType],
       icon: Briefcase,
+      cardClass: "border-brand-200 bg-brand-50",
+      iconWrapClass: "bg-surface text-brand-700 border-brand-200",
+      valueClass: "text-brand-800",
     },
     {
       label: "Hình thức làm việc",
       value: job.workMode ? WORK_MODE_LABELS[job.workMode] : "Chưa chỉ định",
       icon: Laptop,
+      cardClass: "border-info-border bg-mist-100",
+      iconWrapClass: "bg-surface text-mist-ink border-info-border",
+      valueClass: "text-ink",
     },
     {
       label: "Địa điểm làm việc",
       value: job.location || "Chưa xác định",
       icon: MapPin,
+      cardClass: "border-info-border bg-mist-100",
+      iconWrapClass: "bg-surface text-mist-ink border-info-border",
+      valueClass: "text-ink",
     },
     {
       label: "Mức lương",
       value: formatJobSalaryRange(job.salaryMin, job.salaryMax),
       icon: Banknote,
+      cardClass: "border-line bg-clay-100",
+      iconWrapClass: "bg-surface text-clay-ink border-line",
+      valueClass: "text-clay-ink tabular-nums",
     },
     {
       label: "Hạn nộp hồ sơ",
@@ -382,6 +478,9 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
         />
       ),
       icon: CalendarClock,
+      cardClass: "border-warning-border bg-sand-100",
+      iconWrapClass: "bg-surface text-sand-ink border-warning-border",
+      valueClass: "text-ink tabular-nums",
     },
     {
       label: "Kỹ năng yêu cầu",
@@ -390,6 +489,9 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
           ? `${job.skills.length} kỹ năng`
           : "Chưa khai báo",
       icon: ListChecks,
+      cardClass: "border-line bg-mauve-100",
+      iconWrapClass: "bg-surface text-mauve-ink border-line",
+      valueClass: "text-mauve-ink tabular-nums",
     },
   ] as const;
 
@@ -552,32 +654,52 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      {/* Header Bàn thẩm định tinh gọn */}
-      <header className="rounded-panel border border-line bg-surface p-5 shadow-sm md:p-6">
-        <div className="flex flex-col gap-4 desktop:flex-row desktop:items-center desktop:justify-between">
-          <div className="flex min-w-0 items-start gap-3">
+      {/* Banner định danh AGU Signature Folio (dành riêng cho Career Center) */}
+      <header className="agu-signature-hero relative overflow-hidden rounded-panel border border-brand-700/30 p-5 text-white shadow-md md:px-7 md:py-6">
+        {/* Điểm nhấn hình học học thuật chìm nhẹ bên phải */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-14 -top-14 h-52 w-52 rounded-pill border border-white/10"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-16 right-20 h-40 w-40 rounded-pill border border-white/5"
+        />
+
+        <div className="relative flex flex-col gap-5 desktop:flex-row desktop:items-center desktop:justify-between">
+          {/* Cụm trái: Nút quay lại + Monogram vàng hợp kim AGU + Tiêu đề & metadata */}
+          <div className="flex min-w-0 items-start gap-3.5 md:items-center">
             <Link
               to={backTo}
               aria-label="Quay lại hàng đợi duyệt tin tuyển dụng"
               title="Quay lại hàng đợi duyệt tin"
-              className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-button border border-line-strong bg-canvas text-ink transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-button border border-white/25 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand md:mt-0"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </Link>
 
-            <div className="min-w-0 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-pill border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-caption font-semibold text-brand-700">
-                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Thẩm định tin tuyển dụng</span>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              {/* Nhãn nhận diện Career Center + vạch vàng mảnh */}
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span className="inline-flex items-center gap-1.5 text-caption font-bold uppercase tracking-wider text-sand">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{headerRoleLabel}</span>
                 </span>
+
+                <span
+                  aria-hidden="true"
+                  className="hidden h-3 w-px bg-white/30 md:inline-block"
+                />
+
                 <JobStatusHeroBadge status={job.status} />
+
                 {isResubmit && (
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-warning-border bg-warning-bg px-2.5 py-0.5 text-caption font-semibold text-warning-ink">
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-sand bg-sand px-2.5 py-0.5 text-caption font-bold text-[var(--c-signature-hero-from)]">
                     <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
                     <span>Gửi duyệt lại</span>
                   </span>
                 )}
+
                 {job.isExpired && (
                   <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-warning-border bg-warning-bg px-2.5 py-0.5 text-caption font-semibold text-warning-ink">
                     <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -586,37 +708,70 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
                 )}
               </div>
 
-              <h1 className="text-h1 text-ink">{job.title}</h1>
+              <h1 className="text-h1 leading-tight text-white">{job.title}</h1>
 
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-small text-ink-2">
-                <span className="font-semibold text-ink">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-small text-white/80">
+                <span className="font-semibold text-white">
                   {job.company.name}
                 </span>
                 {job.company.taxCode && (
-                  <span className="font-mono text-caption text-ink-3">
+                  <span className="font-mono text-caption text-white/75">
                     • MST {job.company.taxCode}
                   </span>
                 )}
-                <span className="text-ink-3">
+                <span className="text-white/70">
                   • Cập nhật {formatDateTime(job.updatedAt)}
                 </span>
               </p>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <Button
+          {/* Cụm phải: Thẻ dấu hồ sơ AGU (Copy UUID) + nút Làm mới kính mờ */}
+          <div className="flex flex-wrap items-center gap-2.5 desktop:shrink-0 desktop:justify-end">
+            <button
               type="button"
-              variant="outline"
-              size="sm"
-              className="bg-surface"
-              disabled={isAnyMutationPending}
-              isLoading={jobQuery.isFetching && !jobQuery.isPending}
-              onClick={() => void jobQuery.refetch()}
+              onClick={() => handleCopyJobId(job.id)}
+              title="Sao chép đầy đủ mã hồ sơ UUID"
+              className="group inline-flex h-10 items-center gap-2 rounded-button border border-white/25 bg-white/10 px-3 text-left transition-colors hover:border-sand hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand"
             >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              <span className="text-caption uppercase tracking-wider text-white/70">
+                Mã HS
+              </span>
+              <span
+                aria-hidden="true"
+                className="h-3.5 w-px bg-white/25"
+              />
+              {copiedId ? (
+                <span className="inline-flex items-center gap-1 font-mono text-caption font-semibold text-sand">
+                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Đã chép</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 font-mono text-caption font-semibold text-white">
+                  <span>#{job.id.slice(0, 8)}</span>
+                  <Copy
+                    className="h-3.5 w-3.5 shrink-0 text-white/75 transition-colors group-hover:text-sand"
+                    aria-hidden="true"
+                  />
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={isAnyMutationPending || jobQuery.isFetching}
+              onClick={() => void jobQuery.refetch()}
+              className="inline-flex h-10 items-center gap-1.5 rounded-button border border-white/30 bg-white/15 px-3.5 text-small font-semibold text-white transition-colors hover:border-white hover:bg-white hover:text-[var(--c-signature-hero-from)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <RefreshCw
+                className={cn(
+                  "h-4 w-4 shrink-0",
+                  jobQuery.isFetching && !jobQuery.isPending && "animate-spin",
+                )}
+                aria-hidden="true"
+              />
               <span>Làm mới</span>
-            </Button>
+            </button>
           </div>
         </div>
       </header>
@@ -634,15 +789,27 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
       <div className="grid grid-cols-1 gap-5 desktop:grid-cols-12">
         {/* CỘT TRÁI (8/12): Nội dung kiểm duyệt */}
         <div className="min-w-0 space-y-5 desktop:col-span-8">
-          {/* Banner thông tin đóng tin & lý do đóng (khi CLOSED) */}
-          {job.status === "CLOSED" && (
+          {/* Banner thông tin đóng tin & lý do đóng (khi CLOSED) — nổi bật với clay / warning */}
+          {isClosed && (
             <section
               aria-labelledby="closed-job-summary-heading"
-              className="rounded-panel border border-line-strong bg-surface p-5 shadow-sm"
+              className={cn(
+                "rounded-panel border border-l-4 p-5 shadow-sm md:p-6",
+                isAutoClosed
+                  ? "border-warning-border border-l-sand bg-warning-bg"
+                  : "border-danger-border border-l-[var(--c-danger-600)] bg-clay-100",
+              )}
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-card border border-line-strong bg-subtle text-ink">
+                  <div
+                    className={cn(
+                      "flex h-11 w-11 shrink-0 items-center justify-center rounded-card border bg-surface shadow-sm",
+                      isAutoClosed
+                        ? "border-warning-border text-sand-ink"
+                        : "border-danger-border text-danger-ink",
+                    )}
+                  >
                     <Archive className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <div className="space-y-1">
@@ -654,8 +821,15 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
                         Thông tin đóng tin tuyển dụng
                       </h2>
                       {closureInfo && (
-                        <span className="inline-flex items-center whitespace-nowrap rounded-pill border border-line-strong bg-subtle px-2.5 py-0.5 text-caption font-semibold text-ink">
-                          {closureInfo.closeMode === "AUTO"
+                        <span
+                          className={cn(
+                            "inline-flex items-center whitespace-nowrap rounded-pill border bg-surface px-2.5 py-0.5 text-caption font-semibold",
+                            isAutoClosed
+                              ? "border-warning-border text-sand-ink"
+                              : "border-danger-border text-danger-ink",
+                          )}
+                        >
+                          {isAutoClosed
                             ? "Tự động đóng khi hết hạn"
                             : "Đóng thủ công"}
                         </span>
@@ -673,7 +847,7 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
                           ? ` (${closureInfo.closedByEmail})`
                           : ""}{" "}
                         •{" "}
-                        <span className="tabular-nums">
+                        <span className="tabular-nums font-medium text-ink">
                           {formatDateTime(closureInfo.closedAt)}
                         </span>
                       </p>
@@ -688,13 +862,13 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
               </div>
 
               {closureInfo && (
-                <div className="mt-4 rounded-card border border-line bg-canvas p-4">
-                  <p className="text-caption font-semibold uppercase tracking-wider text-ink-3">
+                <div className="mt-4 rounded-card border border-line bg-surface p-4 shadow-sm">
+                  <p className="text-caption font-bold uppercase tracking-wider text-ink-3">
                     Lý do / ghi chú đóng tin
                   </p>
                   {closureInfo.reason ? (
-                    <p className="mt-1.5 whitespace-pre-line text-small font-medium leading-relaxed text-ink">
-                      {closureInfo.reason}
+                    <p className="mt-1.5 whitespace-pre-line text-body font-medium leading-relaxed text-ink">
+                      “{closureInfo.reason}”
                     </p>
                   ) : (
                     <p className="mt-1.5 text-small italic text-ink-2">
@@ -745,18 +919,32 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
                   return (
                     <div
                       key={fact.label}
-                      className="min-w-0 rounded-card border border-line bg-canvas p-3.5"
+                      className={cn(
+                        "flex min-w-0 items-start gap-3 rounded-card border p-3.5",
+                        fact.cardClass,
+                      )}
                     >
-                      <dt className="flex items-center gap-1.5 text-caption font-semibold text-ink-2">
-                        <Icon
-                          className="h-4 w-4 shrink-0 text-brand-600"
-                          aria-hidden="true"
-                        />
-                        <span>{fact.label}</span>
-                      </dt>
-                      <dd className="mt-1 break-words pl-5 text-small font-semibold text-ink">
-                        {fact.value}
-                      </dd>
+                      <span
+                        className={cn(
+                          "flex h-9 w-9 shrink-0 items-center justify-center rounded-input border",
+                          fact.iconWrapClass,
+                        )}
+                      >
+                        <Icon className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <dt className="text-caption font-medium text-ink-2">
+                          {fact.label}
+                        </dt>
+                        <dd
+                          className={cn(
+                            "mt-0.5 break-words text-small font-bold",
+                            fact.valueClass,
+                          )}
+                        >
+                          {fact.value}
+                        </dd>
+                      </div>
                     </div>
                   );
                 })}
@@ -768,11 +956,10 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
               aria-labelledby="review-jd-heading"
               className="space-y-4 border-b border-line p-5 md:p-6"
             >
-              <div className="flex items-center gap-2.5">
-                <FileText
-                  className="h-5 w-5 shrink-0 text-brand-600"
-                  aria-hidden="true"
-                />
+              <div className="flex items-center gap-3 border-b border-line pb-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-input border border-brand-200 bg-brand-50 text-brand-700">
+                  <FileText className="h-4 w-4" aria-hidden="true" />
+                </span>
                 <h2
                   id="review-jd-heading"
                   className="text-body-lg font-bold uppercase tracking-wide text-ink"
@@ -789,12 +976,11 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
               aria-labelledby="review-skills-heading"
               className="space-y-4 p-5 md:p-6"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <ListChecks
-                    className="h-5 w-5 shrink-0 text-brand-600"
-                    aria-hidden="true"
-                  />
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-input border border-line bg-mauve-100 text-mauve-ink">
+                    <ListChecks className="h-4 w-4" aria-hidden="true" />
+                  </span>
                   <h2
                     id="review-skills-heading"
                     className="text-body-lg font-bold uppercase tracking-wide text-ink"
@@ -844,25 +1030,24 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
             </section>
           </article>
 
-          {/* Lịch sử xử lý & kiểm duyệt vòng đời tin */}
+          {/* Lịch sử xử lý & kiểm duyệt — Vertical Timeline chuẩn CRM */}
           <section
             aria-labelledby="review-history-heading"
             className="overflow-hidden rounded-panel border border-line bg-surface shadow-sm"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas px-5 py-4 md:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-200 bg-brand-50 px-5 py-4 md:px-6">
               <div className="flex items-center gap-2.5">
-                <History
-                  className="h-5 w-5 shrink-0 text-brand-600"
-                  aria-hidden="true"
-                />
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-input border border-brand-200 bg-surface text-brand-700">
+                  <History className="h-4 w-4" aria-hidden="true" />
+                </span>
                 <h2
                   id="review-history-heading"
-                  className="text-body-lg font-bold text-ink"
+                  className="text-body-lg font-bold text-brand-800"
                 >
                   Lịch sử xử lý &amp; kiểm duyệt
                 </h2>
               </div>
-              <span className="rounded-pill border border-line bg-surface px-2.5 py-0.5 text-caption font-semibold tabular-nums text-ink-2">
+              <span className="rounded-pill border border-brand-200 bg-surface px-2.5 py-0.5 text-caption font-semibold tabular-nums text-brand-800">
                 {activityHistory.length} sự kiện
               </span>
             </div>
@@ -873,50 +1058,68 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
                   Chưa có bản ghi lịch sử hoạt động nào cho tin tuyển dụng này.
                 </p>
               ) : (
-                <ol className="space-y-4">
-                  {activityHistory.map((entry) => {
+                <ol className="relative space-y-5">
+                  {activityHistory.map((entry, idx) => {
                     const meta = getActivityMeta(entry);
                     const Icon = meta.icon;
                     const roleLabel = entry.closedByRole
                       ? CLOSED_BY_ROLE_LABELS[entry.closedByRole]
                       : null;
+                    const isLatest = idx === 0;
+                    const isLast = idx === activityHistory.length - 1;
 
                     return (
-                      <li
-                        key={entry.id}
-                        className="flex items-start gap-3 border-b border-line pb-4 last:border-b-0 last:pb-0"
-                      >
+                      <li key={entry.id} className="relative flex gap-3.5">
+                        {/* Đường trục dọc nối giữa các mốc */}
+                        {!isLast && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute bottom-[-20px] left-[18px] top-10 w-px bg-line-strong"
+                          />
+                        )}
+
                         <div
                           className={cn(
-                            "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-card border",
+                            "relative z-10 mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-pill border",
                             meta.badgeClass,
+                            isLatest && "ring-2 ring-brand-100",
                           )}
                         >
                           <Icon className="h-4 w-4" aria-hidden="true" />
                         </div>
 
-                        <div className="min-w-0 flex-1 space-y-1">
+                        <div className="min-w-0 flex-1 space-y-1.5 rounded-card border border-line bg-canvas p-3.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-small font-semibold text-ink">
-                              {meta.label}
-                              {roleLabel ? ` • ${roleLabel}` : ""}
-                            </p>
-                            <span className="text-caption tabular-nums text-ink-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-small font-bold text-ink">
+                                {meta.label}
+                                {roleLabel ? ` • ${roleLabel}` : ""}
+                              </p>
+                              {isLatest && (
+                                <span className="inline-flex items-center whitespace-nowrap rounded-pill border border-brand-200 bg-brand-50 px-2 py-0.5 text-caption font-semibold text-brand-700">
+                                  Mới nhất
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-caption font-medium tabular-nums text-ink-3">
                               {formatDateTime(entry.createdAt)}
                             </span>
                           </div>
 
-                          <p className="text-caption text-ink-2">
-                            {entry.actorEmail
-                              ? `Thực hiện: ${entry.actorEmail}`
-                              : "Thực hiện: Hệ thống tự động"}
-                            {entry.oldStatus && entry.newStatus
-                              ? ` • ${entry.oldStatus} → ${entry.newStatus}`
-                              : ""}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-caption text-ink-2">
+                            <span>
+                              {entry.actorEmail
+                                ? `Thực hiện: ${entry.actorEmail}`
+                                : "Thực hiện: Hệ thống tự động"}
+                            </span>
+                            <StatusTransitionInline
+                              fromStatus={entry.oldStatus}
+                              toStatus={entry.newStatus}
+                            />
+                          </div>
 
                           {entry.reason && (
-                            <p className="mt-1.5 rounded-input border border-line bg-canvas px-3 py-2 text-caption font-medium whitespace-pre-line text-ink">
+                            <p className="mt-1 rounded-input border border-line border-l-2 border-l-brand-500 bg-surface px-3 py-2 text-caption font-medium leading-relaxed whitespace-pre-line text-ink">
                               “{entry.reason}”
                             </p>
                           )}
@@ -940,7 +1143,12 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
             aria-labelledby="review-decision-heading"
             className="overflow-hidden rounded-panel border border-line bg-surface shadow-sm"
           >
-            <div className="border-b border-line bg-canvas px-5 py-4">
+            <div
+              className={cn(
+                "border-b border-line px-5 py-4",
+                rightCardStripClass,
+              )}
+            >
               <h2
                 id="review-decision-heading"
                 className="text-body-lg font-bold text-ink"
@@ -949,14 +1157,14 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
                   ? "Quyết định xét duyệt"
                   : isPublished
                     ? "Điều phối tin đang đăng"
-                    : "Trạng thái hồ sơ tin"}
+                    : "Tổng quan vòng đời tin"}
               </h2>
               <p className="mt-0.5 text-caption text-ink-2">
                 {isPendingReview
                   ? "Kiểm tra điều kiện trước khi phê duyệt hoặc phản hồi từ chối."
                   : isPublished
                     ? "Quản lý trạng thái hiển thị công khai và đóng tin khi cần thiết."
-                    : "Tin hiện không nằm trong hàng đợi chờ xét duyệt."}
+                    : "Tóm tắt các mốc chính từ lúc khởi tạo đến hiện tại."}
               </p>
             </div>
 
@@ -1168,21 +1376,60 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
                   </p>
                 </div>
               ) : (
-                <div className="space-y-3 rounded-card border border-line bg-canvas p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-caption font-semibold text-ink-2">
-                      Trạng thái hiện tại
-                    </span>
-                    <JobStatusInline
-                      status={job.status}
-                      isExpired={job.isExpired}
-                    />
-                  </div>
-                  <p className="text-caption leading-relaxed text-ink-2">
-                    {job.status === "CLOSED" ? (
+                <div className="space-y-3.5">
+                  {/* Mini lifecycle summary 3 mốc */}
+                  {isClosed && (
+                    <ol className="space-y-2.5 rounded-card border border-line bg-canvas p-3.5 text-caption">
+                      <li className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-2 font-medium text-ink">
+                          <span
+                            aria-hidden="true"
+                            className="h-2 w-2 rounded-pill bg-success-ink"
+                          />
+                          <span>Khởi tạo tin</span>
+                        </span>
+                        <span className="tabular-nums text-ink-2">
+                          {formatDateTime(job.createdAt)}
+                        </span>
+                      </li>
+                      <li className="flex items-center justify-between gap-2 border-t border-line pt-2">
+                        <span className="inline-flex items-center gap-2 font-medium text-ink">
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "h-2 w-2 rounded-pill",
+                              job.reviewedAt ? "bg-success-ink" : "bg-line-strong",
+                            )}
+                          />
+                          <span>Xét duyệt</span>
+                        </span>
+                        <span className="tabular-nums text-ink-2">
+                          {job.reviewedAt
+                            ? formatDateTime(job.reviewedAt)
+                            : "Chưa duyệt"}
+                        </span>
+                      </li>
+                      <li className="flex items-center justify-between gap-2 border-t border-line pt-2">
+                        <span className="inline-flex items-center gap-2 font-semibold text-mauve-ink">
+                          <span
+                            aria-hidden="true"
+                            className="h-2 w-2 rounded-pill bg-mauve-ink"
+                          />
+                          <span>Đã đóng</span>
+                        </span>
+                        <span className="tabular-nums font-medium text-ink">
+                          {closureInfo
+                            ? formatDateTime(closureInfo.closedAt)
+                            : formatDateTime(job.updatedAt)}
+                        </span>
+                      </li>
+                    </ol>
+                  )}
+
+                  <p className="rounded-card border border-line bg-subtle px-3.5 py-2.5 text-caption leading-relaxed text-ink-2">
+                    {isClosed ? (
                       <>
-                        Tin tuyển dụng đã đóng và ngừng tiếp nhận hồ sơ mới.
-                        Phiên bản hiện tại{" "}
+                        Hồ sơ lưu trữ (chỉ xem). Phiên bản hiện tại{" "}
                         <strong className="font-semibold text-ink">
                           không hỗ trợ mở lại
                         </strong>{" "}
@@ -1203,153 +1450,211 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
                       </>
                     )}
                   </p>
+
+                  <Link
+                    to={`/career-center/approvals/jobs?companyId=${job.company.id}&status=ALL`}
+                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-button border border-line-strong bg-surface px-3 text-small font-semibold text-ink transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Xem các tin khác của DN này</span>
+                  </Link>
                 </div>
               )}
             </div>
           </section>
 
-          {/* Khối 2: Thông tin Doanh nghiệp, Người tạo & Lịch sử kiểm duyệt */}
+          {/* Khối 2: Thông tin Doanh nghiệp, Người tạo & Kiểm toán */}
           <section
             aria-labelledby="review-company-heading"
-            className="space-y-4 rounded-panel border border-line bg-surface p-5 shadow-sm"
+            className="overflow-hidden rounded-panel border border-line bg-surface shadow-sm"
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 border-b border-info-border bg-mist-100 px-5 py-3.5">
               <h2
                 id="review-company-heading"
-                className="inline-flex items-center gap-1.5 text-caption font-bold uppercase tracking-wider text-brand-700"
+                className="inline-flex items-center gap-1.5 text-caption font-bold uppercase tracking-wider text-mist-ink"
               >
                 <Building2 className="h-4 w-4" aria-hidden="true" />
                 <span>Doanh nghiệp &amp; Nguồn tạo</span>
               </h2>
               <Link
                 to={`/career-center/crm/companies/${job.company.id}`}
-                className="inline-flex items-center gap-1 text-caption font-semibold text-brand-text hover:underline"
+                className="inline-flex items-center gap-1 rounded-button border border-info-border bg-surface px-2 py-0.5 text-caption font-semibold text-brand-text transition-colors hover:border-brand-500 hover:bg-brand-50"
               >
                 <span>Company 360</span>
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
               </Link>
             </div>
 
-            <div className="space-y-2 rounded-card border border-line bg-canvas p-3.5">
-              <p className="text-body font-bold text-ink">{job.company.name}</p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span
-                  className={cn(
-                    "inline-flex items-center whitespace-nowrap rounded-pill border px-2 py-0.5 text-caption font-semibold",
-                    companyMeta.className,
-                  )}
-                >
-                  {companyMeta.label}
-                </span>
-                {relationshipLabel && (
-                  <span className="inline-flex items-center whitespace-nowrap rounded-pill border border-line bg-surface px-2 py-0.5 text-caption font-medium text-ink-2">
-                    {relationshipLabel}
-                  </span>
-                )}
+            <div className="space-y-4 p-5">
+              <div className="space-y-3">
+                <p className="text-caption font-bold uppercase tracking-wider text-ink-3">
+                  Thông tin pháp nhân
+                </p>
+
+                <div className="flex items-start gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-input border border-info-border bg-mist-100 text-mist-ink">
+                    <Building2 className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 space-y-1.5">
+                    <p className="text-body font-bold text-ink">
+                      {job.company.name}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={cn(
+                          "inline-flex items-center whitespace-nowrap rounded-pill border px-2 py-0.5 text-caption font-semibold",
+                          companyMeta.className,
+                        )}
+                      >
+                        {companyMeta.label}
+                      </span>
+                      {relationshipLabel && (
+                        <span className="inline-flex items-center whitespace-nowrap rounded-pill border border-line bg-canvas px-2 py-0.5 text-caption font-medium text-ink-2">
+                          {relationshipLabel}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <dl className="space-y-1.5 rounded-card border border-line bg-canvas p-3 text-caption">
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-ink-3">Mã số thuế</dt>
+                    <dd className="font-mono font-semibold text-ink">
+                      {job.company.taxCode || "—"}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="inline-flex items-center gap-1 text-ink-3">
+                      <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Email DN</span>
+                    </dt>
+                    <dd className="truncate font-medium text-ink">
+                      {job.company.email || "—"}
+                    </dd>
+                  </div>
+                </dl>
               </div>
 
-              <dl className="space-y-1.5 border-t border-line pt-2.5 text-caption">
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="text-ink-3">Mã số thuế</dt>
-                  <dd className="font-mono font-semibold text-ink">
-                    {job.company.taxCode || "—"}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <dt className="inline-flex items-center gap-1 text-ink-3">
-                    <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Email DN</span>
-                  </dt>
-                  <dd className="truncate font-medium text-ink">
-                    {job.company.email || "—"}
-                  </dd>
-                </div>
-              </dl>
-            </div>
+              {/* Kiểm toán hồ sơ */}
+              <div className="space-y-2.5 border-t border-line pt-4">
+                <p className="text-caption font-bold uppercase tracking-wider text-ink-3">
+                  Kiểm toán hồ sơ
+                </p>
 
-            {/* Người tạo & lịch sử duyệt */}
-            <dl className="space-y-2.5 border-t border-line pt-4 text-caption">
-              <div className="flex items-start justify-between gap-2">
-                <dt className="inline-flex items-center gap-1.5 text-ink-3">
-                  <UserRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Người tạo tin</span>
-                </dt>
-                <dd className="break-all text-right font-medium text-ink">
-                  {job.creator?.email || job.createdBy}
-                </dd>
+                <dl className="space-y-2.5 text-caption">
+                  <div className="flex items-start justify-between gap-2">
+                    <dt className="inline-flex items-center gap-1.5 text-ink-3">
+                      <UserRound
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>Người tạo tin</span>
+                    </dt>
+                    <dd className="break-all text-right font-medium text-ink">
+                      {job.creator?.email || job.createdBy}
+                    </dd>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="inline-flex items-center gap-1.5 text-ink-3">
+                      <CalendarClock
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>Ngày tạo</span>
+                    </dt>
+                    <dd className="tabular-nums text-ink">
+                      {formatDateTime(job.createdAt)}
+                    </dd>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="inline-flex items-center gap-1.5 text-ink-3">
+                      <Clock
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>Cập nhật cuối</span>
+                    </dt>
+                    <dd className="tabular-nums text-ink">
+                      {formatDateTime(job.updatedAt)}
+                    </dd>
+                  </div>
+
+                  <div className="flex items-start justify-between gap-2 border-t border-line pt-2.5">
+                    <dt className="inline-flex items-center gap-1.5 text-ink-3">
+                      <UserCheck
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>Cán bộ duyệt trước</span>
+                    </dt>
+                    <dd className="break-all text-right font-medium text-ink">
+                      {job.reviewer?.email || "Chưa xét duyệt"}
+                    </dd>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-ink-3">Thời điểm duyệt</dt>
+                    <dd className="tabular-nums text-ink">
+                      {job.reviewedAt ? formatDateTime(job.reviewedAt) : "—"}
+                    </dd>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-ink-3">Mã hồ sơ</dt>
+                    <dd className="flex items-center gap-1.5">
+                      <span
+                        className="font-mono text-mono text-ink"
+                        title={job.id}
+                      >
+                        #{job.id.slice(0, 8)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyJobId(job.id)}
+                        aria-label="Sao chép mã hồ sơ"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-xs border border-line bg-canvas text-ink-2 transition-colors hover:border-brand-400 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                      >
+                        {copiedId ? (
+                          <Check
+                            className="h-3 w-3 text-success-ink"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Copy className="h-3 w-3" aria-hidden="true" />
+                        )}
+                      </button>
+                    </dd>
+                  </div>
+                </dl>
               </div>
 
-              <div className="flex items-center justify-between gap-2">
-                <dt className="inline-flex items-center gap-1.5 text-ink-3">
-                  <CalendarClock
-                    className="h-3.5 w-3.5 shrink-0"
+              {isCompanySuspended && (
+                <div className="flex items-start gap-2 rounded-card border border-danger-border bg-danger-bg p-3 text-caption text-danger-ink">
+                  <AlertCircle
+                    className="mt-0.5 h-4 w-4 shrink-0"
                     aria-hidden="true"
                   />
-                  <span>Ngày tạo</span>
-                </dt>
-                <dd className="tabular-nums text-ink">
-                  {formatDateTime(job.createdAt)}
-                </dd>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <dt className="inline-flex items-center gap-1.5 text-ink-3">
-                  <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Cập nhật cuối</span>
-                </dt>
-                <dd className="tabular-nums text-ink">
-                  {formatDateTime(job.updatedAt)}
-                </dd>
-              </div>
-
-              <div className="flex items-start justify-between gap-2 border-t border-line pt-2.5">
-                <dt className="inline-flex items-center gap-1.5 text-ink-3">
-                  <UserCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Cán bộ duyệt trước</span>
-                </dt>
-                <dd className="break-all text-right font-medium text-ink">
-                  {job.reviewer?.email || "Chưa xét duyệt"}
-                </dd>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-ink-3">Thời điểm duyệt</dt>
-                <dd className="tabular-nums text-ink">
-                  {job.reviewedAt ? formatDateTime(job.reviewedAt) : "—"}
-                </dd>
-              </div>
-
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-ink-3">Mã hồ sơ</dt>
-                <dd className="font-mono text-mono text-ink" title={job.id}>
-                  #{job.id.slice(0, 8)}
-                </dd>
-              </div>
-            </dl>
-
-            {isCompanySuspended && (
-              <div className="flex items-start gap-2 rounded-card border border-danger-border bg-danger-bg p-3 text-caption text-danger-ink">
-                <AlertCircle
-                  className="mt-0.5 h-4 w-4 shrink-0"
-                  aria-hidden="true"
-                />
-                <span>
-                  {isPublished ? (
-                    <>
-                      Doanh nghiệp đang bị <strong>tạm ngưng</strong>. Bạn có
-                      thể chủ động đóng tin đang đăng này hoặc kiểm tra chi tiết
-                      trong Company 360.
-                    </>
-                  ) : (
-                    <>
-                      Doanh nghiệp đang bị <strong>tạm ngưng</strong>. Không
-                      được phép phê duyệt tin này, chỉ có thể từ chối hoặc kiểm
-                      tra lại hồ sơ trong Company 360.
-                    </>
-                  )}
-                </span>
-              </div>
-            )}
+                  <span>
+                    {isPublished ? (
+                      <>
+                        Doanh nghiệp đang bị <strong>tạm ngưng</strong>. Bạn có
+                        thể chủ động đóng tin đang đăng này hoặc kiểm tra chi
+                        tiết trong Company 360.
+                      </>
+                    ) : (
+                      <>
+                        Doanh nghiệp đang bị <strong>tạm ngưng</strong>. Không
+                        được phép phê duyệt tin này, chỉ có thể từ chối hoặc
+                        kiểm tra lại hồ sơ trong Company 360.
+                      </>
+                    )}
+                  </span>
+                </div>
+              )}
+            </div>
           </section>
         </aside>
       </div>
