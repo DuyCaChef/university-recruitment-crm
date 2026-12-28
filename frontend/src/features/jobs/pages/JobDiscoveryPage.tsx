@@ -59,7 +59,7 @@ interface QuickFilterChip {
   value?: EmploymentType | WorkMode;
 }
 
-const QUICK_FILTER_CHIPS: readonly QuickFilterChip[] = [
+const QUICK_TYPE_CHIPS: readonly QuickFilterChip[] = [
   { id: "all", label: "Tất cả", kind: "all" },
   {
     id: "emp-internship",
@@ -85,13 +85,22 @@ const QUICK_FILTER_CHIPS: readonly QuickFilterChip[] = [
     kind: "employmentType",
     value: "CONTRACT",
   },
-  { id: "wm-remote", label: "Từ xa (Remote)", kind: "workMode", value: "REMOTE" },
+];
+
+const QUICK_WORKMODE_CHIPS: readonly QuickFilterChip[] = [
+  {
+    id: "wm-onsite",
+    label: "Tại văn phòng",
+    kind: "workMode",
+    value: "ONSITE",
+  },
   {
     id: "wm-hybrid",
-    label: "Linh hoạt (Hybrid)",
+    label: "Linh hoạt",
     kind: "workMode",
     value: "HYBRID",
   },
+  { id: "wm-remote", label: "Từ xa", kind: "workMode", value: "REMOTE" },
 ];
 
 interface PageSizeDropdownProps {
@@ -581,39 +590,37 @@ export function JobDiscoveryPage(): ReactElement {
   const endIndex = Math.min(total, currentPage * currentLimit);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      {/* ── Hero Discovery & Thanh tìm kiếm hợp nhất ── */}
+    <div className="mx-auto max-w-7xl space-y-5">
+      {/* ── Hero Discovery gọn (đảm bảo thấy trọn hàng thẻ đầu trên laptop) ── */}
       <section
         aria-label="Tìm kiếm việc làm AGU"
-        className="agu-signature-hero relative isolate overflow-hidden rounded-panel border border-brand-700/20 p-5 text-white shadow-lg md:p-6"
+        className="agu-signature-hero relative isolate overflow-hidden rounded-panel border border-brand-700/20 p-4 text-white shadow-md md:p-5"
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full border-[38px] border-white/[0.06]"
+          className="pointer-events-none absolute -right-24 -top-28 h-64 w-64 rounded-full border-[36px] border-white/[0.06]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-sand/15 blur-3xl"
+          className="pointer-events-none absolute -bottom-24 left-1/3 h-44 w-44 rounded-full bg-sand/15 blur-3xl"
         />
 
-        <div className="relative z-10 space-y-4">
-          <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
-            <div>
-              <p className="mb-2 inline-flex items-center gap-1.5 rounded-pill border border-white/20 bg-white/10 px-3 py-1 text-caption font-semibold tracking-wider text-white">
+        <div className="relative z-10 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-h2 leading-tight text-white">
+                Khám phá việc làm AGU
+              </h1>
+              <span className="inline-flex items-center gap-1 rounded-pill border border-white/20 bg-white/10 px-2.5 py-0.5 text-caption font-semibold text-white">
                 <ShieldCheck className="h-3.5 w-3.5 text-sand" aria-hidden="true" />
-                <span>DOANH NGHIỆP ĐÃ XÁC THỰC & CÒN HẠN NỘP</span>
-              </p>
-              <h1 className="text-h1 text-white">Khám phá việc làm AGU</h1>
-              <p className="mt-1 text-small text-white/85">
-                Hỗ trợ tìm kiếm tiếng Việt không dấu theo vị trí, mô tả công việc,
-                doanh nghiệp và địa điểm.
-              </p>
+                <span>Đã xác thực & còn hạn</span>
+              </span>
             </div>
 
             {meta && !jobsQuery.isPending && (
-              <div className="inline-flex shrink-0 items-center gap-2 self-start rounded-input border border-white/20 bg-white/10 px-3.5 py-2 backdrop-blur-sm md:self-auto">
-                <Briefcase className="h-4 w-4 text-sand" aria-hidden="true" />
-                <span className="text-small font-semibold tabular-nums text-white">
+              <div className="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-white/20 bg-white/10 px-3 py-1 backdrop-blur-sm">
+                <Briefcase className="h-3.5 w-3.5 text-sand" aria-hidden="true" />
+                <span className="text-caption font-semibold tabular-nums text-white">
                   {total} tin đang tuyển
                 </span>
               </div>
@@ -623,7 +630,7 @@ export function JobDiscoveryPage(): ReactElement {
           {/* Form tìm kiếm chính */}
           <form
             onSubmit={handleSearchSubmit}
-            className="grid grid-cols-1 gap-2.5 rounded-card border border-white/20 bg-surface p-2 shadow-md md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]"
+            className="grid grid-cols-1 gap-2 rounded-card border border-white/20 bg-surface p-1.5 shadow-md md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_auto]"
           >
             <div className="relative">
               <Search
@@ -635,16 +642,16 @@ export function JobDiscoveryPage(): ReactElement {
                 enterKeyHint="search"
                 value={keywordDraft}
                 onChange={(event) => handleKeywordChange(event.target.value)}
-                placeholder="Vị trí tuyển dụng, kỹ năng, tên công ty..."
+                placeholder="Vị trí, kỹ năng, tên công ty (gõ không dấu OK)..."
                 aria-label="Tìm theo từ khóa việc làm"
-                className="h-11 w-full rounded-input bg-canvas pl-10 pr-9 text-body text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="h-10 w-full rounded-input bg-canvas pl-10 pr-9 text-small text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
               {keywordDraft && (
                 <button
                   type="button"
                   onClick={clearKeyword}
                   aria-label="Xóa từ khóa tìm kiếm"
-                  className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-button text-ink-3 transition-colors hover:bg-subtle hover:text-ink"
+                  className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-button text-ink-3 transition-colors hover:bg-subtle hover:text-ink"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -661,37 +668,40 @@ export function JobDiscoveryPage(): ReactElement {
                 enterKeyHint="search"
                 value={locationDraft}
                 onChange={(event) => handleLocationChange(event.target.value)}
-                placeholder="Địa điểm (VD: An Giang, Cần Thơ...)"
+                placeholder="Địa điểm (An Giang, Cần Thơ, TP.HCM...)"
                 aria-label="Lọc theo địa điểm làm việc"
-                className="h-11 w-full rounded-input bg-canvas pl-10 pr-9 text-body text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="h-10 w-full rounded-input bg-canvas pl-10 pr-9 text-small text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
               {locationDraft && (
                 <button
                   type="button"
                   onClick={clearLocation}
                   aria-label="Xóa địa điểm"
-                  className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-button text-ink-3 transition-colors hover:bg-subtle hover:text-ink"
+                  className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-button text-ink-3 transition-colors hover:bg-subtle hover:text-ink"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               )}
             </div>
 
-            <Button type="submit" variant="primary" size="md" className="w-full md:w-auto">
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              className="h-10 w-full px-4 md:w-auto"
+            >
               <Search className="h-4 w-4" aria-hidden="true" />
               <span>Tìm việc</span>
             </Button>
           </form>
 
-          {/* Dải chip lọc nhanh (flex-wrap, không cắt nhãn) */}
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            {QUICK_FILTER_CHIPS.map((chip) => {
+          {/* Dải chip lọc nhanh duy nhất: đủ Loại hình & đủ 3 Hình thức */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {QUICK_TYPE_CHIPS.map((chip) => {
               const isActive =
                 chip.kind === "all"
                   ? !params.employmentType && !params.workMode
-                  : chip.kind === "employmentType"
-                    ? params.employmentType === chip.value
-                    : params.workMode === chip.value;
+                  : params.employmentType === chip.value;
 
               return (
                 <button
@@ -700,7 +710,32 @@ export function JobDiscoveryPage(): ReactElement {
                   aria-pressed={isActive}
                   onClick={() => handleQuickChipClick(chip)}
                   className={cn(
-                    "rounded-pill border px-3 py-1.5 text-caption font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand",
+                    "rounded-pill border px-3 py-1 text-caption font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand",
+                    isActive
+                      ? "border-sand bg-sand text-[var(--c-signature-hero-from)] shadow-sm"
+                      : "border-white/25 bg-white/10 text-white hover:bg-white/20",
+                  )}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+
+            <span
+              aria-hidden="true"
+              className="mx-1 hidden h-4 w-px bg-white/25 md:inline-block"
+            />
+
+            {QUICK_WORKMODE_CHIPS.map((chip) => {
+              const isActive = params.workMode === chip.value;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => handleQuickChipClick(chip)}
+                  className={cn(
+                    "rounded-pill border px-3 py-1 text-caption font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand",
                     isActive
                       ? "border-sand bg-sand text-[var(--c-signature-hero-from)] shadow-sm"
                       : "border-white/25 bg-white/10 text-white hover:bg-white/20",
@@ -714,12 +749,11 @@ export function JobDiscoveryPage(): ReactElement {
         </div>
       </section>
 
-      {/* ── Khu vực chính 2 cột (Sidebar lọc sticky trên desktop + Danh sách thẻ) ── */}
-      <div className="grid grid-cols-1 gap-6 desktop:grid-cols-[296px_minmax(0,1fr)] desktop:items-start">
-        {/* Sidebar lọc trên desktop */}
+      {/* ── Khu vực chính 2 cột (Sidebar gọn sticky + cuộn độc lập trên desktop) ── */}
+      <div className="grid grid-cols-1 gap-5 desktop:grid-cols-[288px_minmax(0,1fr)] desktop:items-start">
         <aside
           aria-label="Bộ lọc tìm kiếm việc làm"
-          className="hidden rounded-card border border-line bg-surface p-5 shadow-sm desktop:sticky desktop:top-20 desktop:block"
+          className="hidden rounded-card border border-line bg-surface p-4 shadow-sm desktop:sticky desktop:top-20 desktop:block desktop:max-h-[calc(100vh-6rem)] desktop:overflow-y-auto"
         >
           <JobDiscoveryFilterPanel
             params={params}
@@ -727,6 +761,7 @@ export function JobDiscoveryPage(): ReactElement {
             onPatch={(patch) => patchParams(patch)}
             onSelectCompany={handleSelectCompany}
             onResetAll={handleResetAll}
+            showTypeAndModeFilters={false}
             idPrefix="desktop-filter"
           />
         </aside>
@@ -1022,6 +1057,7 @@ export function JobDiscoveryPage(): ReactElement {
                 onPatch={(patch) => patchParams(patch)}
                 onSelectCompany={handleSelectCompany}
                 onResetAll={handleResetAll}
+                showTypeAndModeFilters
                 idPrefix="drawer-filter"
               />
             </div>

@@ -9,17 +9,26 @@ export const PUBLIC_JOB_PAGE_SIZES = [10, 20, 50] as const;
 
 export const MAX_PUBLIC_JOB_SKILL_FILTERS = 20;
 
-export const SKILL_FILTER_SUGGESTIONS: readonly string[] = [
-  "React",
-  "TypeScript",
-  "Java",
-  "Python",
-  "SQL",
-  "Node.js",
-  "UI/UX",
-  "Marketing",
+export const INDUSTRY_FILTER_SUGGESTIONS: readonly string[] = [
+  "Công nghệ thông tin",
+  "Nông nghiệp",
   "Kế toán",
+  "Marketing",
+  "Giáo dục",
+  "Kỹ thuật",
+];
+
+export const SKILL_FILTER_SUGGESTIONS: readonly string[] = [
   "Tiếng Anh",
+  "Excel",
+  "Giao tiếp",
+  "React",
+  "SQL",
+  "Python",
+  "Nông học",
+  "Kế toán",
+  "Marketing",
+  "UI/UX",
 ];
 
 export interface SalaryPreset {
@@ -30,11 +39,36 @@ export interface SalaryPreset {
 }
 
 export const SALARY_PRESETS: readonly SalaryPreset[] = [
-  { id: "under-5m", label: "Dưới 5 triệu", min: 0, max: 5_000_000 },
-  { id: "5m-10m", label: "5 – 10 triệu", min: 5_000_000, max: 10_000_000 },
-  { id: "10m-20m", label: "10 – 20 triệu", min: 10_000_000, max: 20_000_000 },
-  { id: "over-20m", label: "Trên 20 triệu", min: 20_000_000, max: undefined },
+  { id: "under-5m", label: "Dưới 5tr", min: 0, max: 5_000_000 },
+  { id: "5m-10m", label: "5 – 10tr", min: 5_000_000, max: 10_000_000 },
+  { id: "10m-20m", label: "10 – 20tr", min: 10_000_000, max: 20_000_000 },
+  { id: "over-20m", label: "Trên 20tr", min: 20_000_000, max: undefined },
 ];
+
+export interface DeadlinePreset {
+  id: string;
+  label: string;
+  daysAhead: number;
+}
+
+export const DEADLINE_PRESETS: readonly DeadlinePreset[] = [
+  { id: "urgent-3d", label: "≤ 3 ngày", daysAhead: 3 },
+  { id: "next-7d", label: "7 ngày tới", daysAhead: 7 },
+  { id: "next-30d", label: "30 ngày tới", daysAhead: 30 },
+];
+
+/**
+ * Cộng số ngày vào chuỗi YYYY-MM-DD (UTC thuần để không lệch múi giờ).
+ */
+export function addDaysToDateOnly(dateOnly: string, days: number): string {
+  const baseMs = Date.parse(`${dateOnly}T00:00:00Z`);
+  if (Number.isNaN(baseMs)) return dateOnly;
+  const target = new Date(baseMs + days * 24 * 60 * 60 * 1000);
+  const y = target.getUTCFullYear();
+  const m = String(target.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(target.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 const VALID_EMPLOYMENT_TYPES = new Set<EmploymentType>([
   "FULL_TIME",
@@ -224,12 +258,15 @@ export function countActivePublicJobFilters(
 
 export interface DeadlineUrgencyMeta {
   label: string;
-  isUrgent: boolean;
-  isOpenEnded: boolean;
+  urgency: "critical" | "soon" | "normal" | "open";
 }
 
 /**
- * Định dạng hạn nộp kèm cảnh báo khi sắp hết hạn (≤ 3 ngày) theo mốc ngày Việt Nam (UTC+7).
+ * Định dạng hạn nộp kèm mức độ khẩn cấp theo mốc ngày Việt Nam (UTC+7):
+ * - critical: Hết hạn hôm nay (đỏ nổi bật)
+ * - soon: Còn 1–3 ngày (vàng cam cảnh báo)
+ * - normal: Còn > 3 ngày
+ * - open: Không giới hạn
  */
 export function getPublicDeadlineMeta(
   deadline: string | null,
@@ -238,8 +275,7 @@ export function getPublicDeadlineMeta(
   if (!deadline) {
     return {
       label: "Không giới hạn",
-      isUrgent: false,
-      isOpenEnded: true,
+      urgency: "open",
     };
   }
 
@@ -250,8 +286,7 @@ export function getPublicDeadlineMeta(
   if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
     return {
       label: `Hạn ${formatDateOnlyVi(clean)}`,
-      isUrgent: false,
-      isOpenEnded: false,
+      urgency: "normal",
     };
   }
 
@@ -259,22 +294,19 @@ export function getPublicDeadlineMeta(
   if (diffDays <= 0) {
     return {
       label: "Hết hạn hôm nay",
-      isUrgent: true,
-      isOpenEnded: false,
+      urgency: "critical",
     };
   }
   if (diffDays <= 3) {
     return {
-      label: `Còn ${diffDays} ngày (${formatDateOnlyVi(clean)})`,
-      isUrgent: true,
-      isOpenEnded: false,
+      label: `Còn ${diffDays} ngày`,
+      urgency: "soon",
     };
   }
 
   return {
     label: `Hạn ${formatDateOnlyVi(clean)}`,
-    isUrgent: false,
-    isOpenEnded: false,
+    urgency: "normal",
   };
 }
 
