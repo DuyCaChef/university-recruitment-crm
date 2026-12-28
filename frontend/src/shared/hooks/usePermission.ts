@@ -63,7 +63,7 @@ const ROLE_PERMISSIONS: Record<UserRole, PermissionCode[]> = {
     "AUDIT_VIEW",
     "AUDIT_LOG_READ",
   ],
-  SYSTEM_ADMIN: ["USER_MANAGE", "AUDIT_VIEW", "AUDIT_LOG_READ"],
+  SYSTEM_ADMIN: ["JOB_SEARCH", "USER_MANAGE", "AUDIT_VIEW", "AUDIT_LOG_READ"],
 };
 
 function normalizeRole(rawRole: string): UserRole | null {

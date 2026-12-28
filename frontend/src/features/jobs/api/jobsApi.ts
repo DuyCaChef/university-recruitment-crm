@@ -7,6 +7,7 @@ import type {
   EmployerJobItem,
   EmployerJobListResponse,
   PublicCompanyListResponse,
+  PublicJobDetail,
   PublicJobListResponse,
   QueryCareerCenterJobsParams,
   QueryEmployerJobsParams,
@@ -236,6 +237,17 @@ export const careerCenterJobsApi = {
 };
 
 export const jobDiscoveryApi = {
+  /**
+   * GET /api/v1/jobs/:id
+   * Lấy chi tiết tin tuyển dụng đang được công khai.
+   */
+  getPublicJobDetail: async (jobId: string): Promise<PublicJobDetail> => {
+    const raw: unknown = await axiosClient.get(
+      `/jobs/${encodeURIComponent(jobId)}`,
+    );
+    return unwrapData<PublicJobDetail>(raw);
+  },
+
   /**
    * GET /api/v1/jobs
    * Tìm kiếm & lọc danh sách việc làm công khai (PUBLISHED, còn hạn UTC+7, công ty APPROVED).

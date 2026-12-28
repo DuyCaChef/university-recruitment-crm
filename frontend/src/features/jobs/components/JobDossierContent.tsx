@@ -89,10 +89,13 @@ function parseDescriptionBlocks(raw: string): DescriptionBlock[] {
 
 export function FormattedJobDescription({
   description,
+  headingLevel = 4,
 }: {
   description: string;
+  headingLevel?: 3 | 4;
 }): ReactElement {
   const blocks = parseDescriptionBlocks(description);
+  const Heading = headingLevel === 3 ? "h3" : "h4";
 
   if (blocks.length === 0) {
     return (
@@ -105,12 +108,12 @@ export function FormattedJobDescription({
       {blocks.map((block, index) => {
         if (block.kind === "heading") {
           return (
-            <h4
+            <Heading
               key={`h-${index}-${block.text.slice(0, 20)}`}
               className="border-l-4 border-l-brand-600 pl-3 pt-1 text-body font-bold text-ink"
             >
               {block.text}
-            </h4>
+            </Heading>
           );
         }
 

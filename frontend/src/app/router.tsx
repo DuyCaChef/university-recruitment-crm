@@ -17,6 +17,7 @@ const UnauthorizedPage       = lazy(() => import("@/features/auth/pages/Unauthor
 const ForbiddenPage          = lazy(() => import("@/features/auth/pages/ForbiddenPage"));
 const ChangePasswordPage     = lazy(() => import("@/features/auth/pages/ChangePasswordPage"));
 const StudentJobsPage        = lazy(() => import("@/features/students/pages/StudentJobsPage"));
+const StudentJobDetailPage   = lazy(() => import("@/features/jobs/pages/StudentJobDetailPage"));
 const StudentProfilePage     = lazy(() => import("@/features/students/pages/StudentProfilePage"));
 const EmployerJobsPage       = lazy(() => import("@/features/jobs/pages/EmployerJobsPage"));
 const EmployerJobCreatePage  = lazy(() => import("@/features/jobs/pages/EmployerJobCreatePage"));
@@ -82,6 +83,7 @@ export function AppRouter() {
             {/* Student — AppLayout role=STUDENT */}
             <Route element={<AppLayout role="STUDENT" userName="Sinh viên AGU" />}>
               <Route path="/student" element={<Navigate to="/student/jobs" replace />} />
+              <Route path="/student/jobs/:jobId" element={<StudentJobDetailPage />} />
               <Route path="/student/jobs"          element={<StudentJobsPage />} />
               <Route path="/student/saved-jobs"    element={<StudentJobsPage />} />
               <Route path="/student/profile"       element={<StudentProfilePage />} />

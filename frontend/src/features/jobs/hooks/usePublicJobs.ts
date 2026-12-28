@@ -3,6 +3,7 @@ import { jobDiscoveryApi } from "../api/jobsApi";
 import { PUBLIC_JOB_QUERY_KEYS } from "../api/queryKeys";
 import type {
   PublicCompanyListResponse,
+  PublicJobDetail,
   PublicJobListResponse,
   QueryPublicCompaniesParams,
   QueryPublicJobsParams,
@@ -14,6 +15,23 @@ export function usePublicJobs(params: QueryPublicJobsParams) {
     queryFn: () => jobDiscoveryApi.searchPublicJobs(params),
     placeholderData: keepPreviousData,
     staleTime: 30 * 1000,
+  });
+}
+
+export function usePublicJobDetail(
+  jobId: string | undefined,
+  options?: { enabled?: boolean },
+) {
+  return useQuery<PublicJobDetail>({
+    queryKey: [...PUBLIC_JOB_QUERY_KEYS.details(), jobId ?? ""],
+    queryFn: () => {
+      if (!jobId) {
+        throw new Error("Không xác định được tin tuyển dụng cần xem.");
+      }
+      return jobDiscoveryApi.getPublicJobDetail(jobId);
+    },
+    staleTime: 60 * 1000,
+    enabled: Boolean(jobId) && (options?.enabled ?? true),
   });
 }
 
