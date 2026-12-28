@@ -9,6 +9,7 @@ import {
   Clock,
   Laptop,
   MapPin,
+  ShieldCheck,
   Wallet,
 } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
@@ -112,9 +113,18 @@ export function JobDiscoveryCard({
           <p className="mt-0.5 truncate text-small font-medium text-ink-2">
             {job.company.name}
           </p>
-          <p className="mt-0.5 min-h-[1rem] truncate text-caption text-ink-3">
-            {companyMetaLine || "Doanh nghiệp xác thực AGU"}
-          </p>
+          <div className="mt-0.5 flex min-h-[1rem] items-center gap-1.5 text-caption">
+            <span className="min-w-0 flex-1 truncate text-ink-3">
+              {companyMetaLine || "Doanh nghiệp đối tác"}
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-pill border border-sage-200 bg-sage-50 px-1.5 py-0.5 font-semibold text-sage-800">
+              <ShieldCheck
+                className="h-3 w-3 shrink-0"
+                aria-hidden="true"
+              />
+              <span>Đã xác thực</span>
+            </span>
+          </div>
         </div>
       </div>
 

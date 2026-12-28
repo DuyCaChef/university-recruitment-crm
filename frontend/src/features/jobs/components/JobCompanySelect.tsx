@@ -92,12 +92,12 @@ export function JobCompanySelect({
 
       <div
         className={cn(
-          "flex h-11 w-full items-center rounded-input border-2 bg-surface transition-all duration-150",
+          "flex h-12 w-full items-center rounded-card border bg-surface shadow-sm transition-all duration-150",
           open
-            ? "border-brand-600 ring-4 ring-brand-100"
+            ? "border-brand-600 bg-brand-50 ring-4 ring-brand-100"
             : value
-              ? "border-brand-400 bg-brand-50"
-              : "border-line-strong hover:border-brand-400",
+              ? "border-brand-300 bg-brand-50"
+              : "border-line-strong bg-subtle hover:border-brand-400 hover:bg-brand-50",
         )}
       >
         <button
@@ -106,30 +106,41 @@ export function JobCompanySelect({
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
           className={cn(
-            "flex h-full min-w-0 flex-1 items-center justify-between gap-2 rounded-l-input pl-3 text-left text-small focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
-            value ? "pr-1" : "rounded-r-input pr-3",
+            "flex h-full min-w-0 flex-1 items-center justify-between gap-3 rounded-l-input pl-2.5 text-left text-small focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+            value ? "pr-1" : "rounded-r-input pr-2.5",
           )}
         >
-          <span className="flex min-w-0 items-center gap-2">
-            <Building2
-              className="h-4 w-4 shrink-0 text-brand-600"
-              aria-hidden="true"
-            />
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-input bg-brand-100 text-brand-700">
+              <Building2 className="h-4 w-4" aria-hidden="true" />
+            </span>
             {displayLabel ? (
-              <span className="truncate font-semibold text-brand-800">
+              <span className="truncate font-semibold text-ink">
                 {displayLabel}
               </span>
             ) : (
-              <span className="truncate text-ink-3">Tất cả doanh nghiệp</span>
+              <span className="truncate font-medium text-ink-2">
+                Tất cả doanh nghiệp
+              </span>
             )}
           </span>
-          <ChevronDown
+          <span
             className={cn(
-              "h-4 w-4 shrink-0 text-ink-3 transition-transform duration-200",
-              open && "rotate-180",
+              "inline-flex shrink-0 items-center gap-1 rounded-pill px-2.5 py-1 text-caption font-semibold transition-colors",
+              open
+                ? "bg-brand-600 text-white"
+                : "bg-brand-100 text-brand-800",
             )}
-            aria-hidden="true"
-          />
+          >
+            <span>Chọn</span>
+            <ChevronDown
+              className={cn(
+                "h-3.5 w-3.5 transition-transform duration-200",
+                open && "rotate-180",
+              )}
+              aria-hidden="true"
+            />
+          </span>
         </button>
 
         {value && (

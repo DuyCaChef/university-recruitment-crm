@@ -627,6 +627,10 @@ export function JobDiscoveryPage(): ReactElement {
             )}
           </div>
 
+          <p className="text-small text-white/80">
+            Tìm theo vị trí, kỹ năng, doanh nghiệp và các tiêu chí bạn quan tâm.
+          </p>
+
           {/* Form tìm kiếm chính */}
           <form
             onSubmit={handleSearchSubmit}
@@ -771,16 +775,16 @@ export function JobDiscoveryPage(): ReactElement {
           {/* Thanh trạng thái kết quả & nút mở lọc mobile/tablet */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 shadow-sm">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <p className="text-small text-ink-2">
+              <p aria-live="polite" className="text-small text-ink-2">
                 {jobsQuery.isPending ? (
-                  "Đang tìm việc làm phù hợp..."
+                  "Đang tải tin tuyển dụng..."
                 ) : (
                   <>
                     Tìm thấy{" "}
                     <span className="font-bold tabular-nums text-ink">
                       {total}
                     </span>{" "}
-                    việc làm phù hợp
+                    tin tuyển dụng
                   </>
                 )}
               </p>
@@ -862,7 +866,7 @@ export function JobDiscoveryPage(): ReactElement {
               <button
                 type="button"
                 onClick={handleResetAll}
-                className="inline-flex items-center gap-1 rounded-pill px-2.5 py-1 text-caption font-semibold text-danger-ink transition-colors hover:bg-danger-bg"
+                className="inline-flex items-center gap-1 rounded-pill px-2.5 py-1 text-caption font-semibold text-danger-ink transition-colors hover:bg-danger-bg hover:underline"
               >
                 <FilterX className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Xóa tất cả</span>
@@ -904,13 +908,13 @@ export function JobDiscoveryPage(): ReactElement {
 
               <h2 className="mt-4 text-h3 font-semibold text-ink">
                 {activeFilterCount > 0
-                  ? "Không tìm thấy việc làm phù hợp với bộ lọc hiện tại"
+                  ? "Không có tin tuyển dụng khớp với bộ lọc hiện tại"
                   : "Hiện chưa có tin tuyển dụng nào đang mở"}
               </h2>
 
               <p className="mx-auto mt-2 max-w-md text-small text-ink-2">
                 {activeFilterCount > 0
-                  ? "Bạn có thể thử bỏ bớt kỹ năng, mở rộng địa điểm hoặc xóa khoảng lương / hạn nộp để xem thêm cơ hội."
+                  ? "Thử gỡ một bộ lọc đang áp dụng hoặc mở rộng địa điểm, mức lương và hạn nộp để xem thêm tin."
                   : "Các doanh nghiệp đối tác AGU đang cập nhật vị trí mới. Vui lòng quay lại sau hoặc nhấn Làm mới."}
               </p>
 
@@ -918,9 +922,10 @@ export function JobDiscoveryPage(): ReactElement {
                 {activeFilterCount > 0 && (
                   <Button
                     type="button"
-                    variant="primary"
+                    variant="outline"
                     size="sm"
                     onClick={handleResetAll}
+                    className="border-danger-border text-danger-ink hover:bg-danger-bg hover:text-danger-ink hover:underline"
                   >
                     <FilterX className="h-4 w-4" aria-hidden="true" />
                     <span>Xóa tất cả bộ lọc</span>
