@@ -95,7 +95,7 @@ export function SavedJobCard({
         <div className="flex min-w-0 flex-1 items-start gap-4">
           <div
             className={cn(
-              "flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line bg-white p-1.5",
+              "flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-white p-1.5",
               !isAvailable && "opacity-70 grayscale-[40%]",
             )}
           >
@@ -105,12 +105,12 @@ export function SavedJobCard({
                 alt={`Logo ${companyName}`}
                 loading="lazy"
                 onError={() => setFailedLogoUrl(job.company.logoUrl)}
-                className="h-full w-full object-contain"
+                className="h-full w-full rounded-full object-contain"
               />
             ) : (
               <span
                 aria-hidden="true"
-                className="flex h-full w-full items-center justify-center rounded-lg bg-brand-50 text-small font-bold tracking-tight text-brand-700"
+                className="flex h-full w-full items-center justify-center rounded-full bg-brand-50 text-small font-bold tracking-tight text-brand-700"
               >
                 {initials}
               </span>

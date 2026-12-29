@@ -7,8 +7,9 @@ import {
   type FormEvent,
   type ReactElement,
 } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { isAxiosError } from "axios";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Briefcase,
   Check,
@@ -26,6 +27,9 @@ import {
 } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
+import { getStoredUser } from "@/features/auth/utils/authSession";
+import { studentProfileApi } from "@/features/students/api/studentProfileApi";
+import { STUDENT_PROFILE_QUERY_KEYS } from "@/features/students/hooks/useStudentProfileQueries";
 import { usePermission } from "@/shared/hooks/usePermission";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import { cn } from "@/shared/lib/cn";
@@ -212,8 +216,23 @@ function PageSizeDropdown({
  */
 export function JobDiscoveryPage(): ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const canBookmark = usePermission("JOB_BOOKMARK");
+  const storedUser = getStoredUser();
+  const isStudent = storedUser?.roles?.includes("STUDENT") ?? false;
+  const hasBookmarkPermission = usePermission("JOB_BOOKMARK");
+  const studentProfileQuery = useQuery({
+    queryKey: STUDENT_PROFILE_QUERY_KEYS.profile,
+    queryFn: studentProfileApi.getProfile,
+    enabled: isStudent,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+  const canBookmark =
+    isStudent &&
+    hasBookmarkPermission &&
+    Boolean(studentProfileQuery.data?.id);
   const resultsTopRef = useRef<HTMLDivElement>(null);
 
   const searchParamsString = searchParams.toString();
@@ -243,9 +262,13 @@ export function JobDiscoveryPage(): ReactElement {
     { id: string; name: string } | undefined
   >(undefined);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
-  const [cardBookmarkError, setCardBookmarkError] = useState<string | null>(
-    null,
-  );
+  const [pendingBookmarkJobIds, setPendingBookmarkJobIds] = useState<
+    Set<string>
+  >(() => new Set());
+  const [cardBookmarkNotice, setCardBookmarkNotice] = useState<{
+    kind: "info" | "danger";
+    message: string;
+  } | null>(null);
 
   const keywordDraft =
     keywordState.synced === externalKeyword
@@ -291,40 +314,21 @@ export function JobDiscoveryPage(): ReactElement {
       ? selectedCompany.name
       : matchedCompanyInResults;
 
-  // Mutation lưu / bỏ lưu nhanh trực tiếp trên từng thẻ
-  const cardBookmarkMutation = useMutation({
-    mutationFn: ({
-      jobId,
-      shouldBookmark,
-    }: {
-      jobId: string;
-      shouldBookmark: boolean;
-    }) =>
-      shouldBookmark
-        ? jobDiscoveryApi.createPublicJobBookmark(jobId)
-        : jobDiscoveryApi.removePublicJobBookmark(jobId),
-    onSuccess: (result) => {
-      setCardBookmarkError(null);
+  const syncCardBookmarkCache = useCallback(
+    (jobId: string, isBookmarked: boolean): void => {
       queryClient.setQueryData<PublicJobDetail>(
-        PUBLIC_JOB_QUERY_KEYS.detail(result.jobId),
-        (current) =>
-          current
-            ? { ...current, isBookmarked: result.isBookmarked }
-            : current,
+        PUBLIC_JOB_QUERY_KEYS.detail(jobId),
+        (current) => (current ? { ...current, isBookmarked } : current),
       );
     },
-    onError: (error) => {
-      setCardBookmarkError(
-        extractApiErrorMessage(
-          error,
-          "Không thể cập nhật trạng thái lưu tin. Vui lòng thử lại.",
-        ),
-      );
-    },
-    onSettled: async (_data, _error, variables) => {
+    [queryClient],
+  );
+
+  const invalidateBookmarkQueries = useCallback(
+    async (jobId: string): Promise<void> => {
       await Promise.all([
         queryClient.invalidateQueries({
-          queryKey: PUBLIC_JOB_QUERY_KEYS.detail(variables.jobId),
+          queryKey: PUBLIC_JOB_QUERY_KEYS.detail(jobId),
         }),
         queryClient.invalidateQueries({
           queryKey: PUBLIC_JOB_QUERY_KEYS.lists(),
@@ -334,17 +338,97 @@ export function JobDiscoveryPage(): ReactElement {
         }),
       ]);
     },
-  });
+    [queryClient],
+  );
 
   const handleToggleCardBookmark = useCallback(
     (job: PublicJobListItem): void => {
-      if (!canBookmark || cardBookmarkMutation.isPending) return;
-      cardBookmarkMutation.mutate({
-        jobId: job.id,
-        shouldBookmark: !job.isBookmarked,
+      if (!canBookmark || pendingBookmarkJobIds.has(job.id)) return;
+
+      const targetJobId = job.id;
+      const shouldBookmark = !job.isBookmarked;
+
+      setCardBookmarkNotice(null);
+      setPendingBookmarkJobIds((prev) => {
+        const next = new Set(prev);
+        next.add(targetJobId);
+        return next;
       });
+
+      const run = async (): Promise<void> => {
+        try {
+          const result = shouldBookmark
+            ? await jobDiscoveryApi.createPublicJobBookmark(targetJobId)
+            : await jobDiscoveryApi.removePublicJobBookmark(targetJobId);
+          syncCardBookmarkCache(result.jobId, result.isBookmarked);
+          await invalidateBookmarkQueries(targetJobId);
+        } catch (error) {
+          const status = isAxiosError(error)
+            ? error.response?.status
+            : undefined;
+
+          if (status === 401) {
+            navigate("/login", { replace: true, state: { from: location } });
+            return;
+          }
+
+          if (status === 409 && shouldBookmark) {
+            syncCardBookmarkCache(targetJobId, true);
+            await invalidateBookmarkQueries(targetJobId);
+            setCardBookmarkNotice({
+              kind: "info",
+              message: "Tin này đã được lưu trước đó.",
+            });
+            return;
+          }
+
+          if (status === 404 && !shouldBookmark) {
+            syncCardBookmarkCache(targetJobId, false);
+            await invalidateBookmarkQueries(targetJobId);
+            setCardBookmarkNotice({
+              kind: "info",
+              message: "Tin này đã được bỏ lưu trước đó.",
+            });
+            return;
+          }
+
+          if (status === 404 && shouldBookmark) {
+            await invalidateBookmarkQueries(targetJobId);
+            setCardBookmarkNotice({
+              kind: "danger",
+              message: "Tin tuyển dụng không còn khả dụng.",
+            });
+            return;
+          }
+
+          setCardBookmarkNotice({
+            kind: "danger",
+            message: extractApiErrorMessage(
+              error,
+              status === 403
+                ? "Tài khoản hiện chưa đủ điều kiện để lưu tin tuyển dụng."
+                : "Không thể cập nhật trạng thái lưu tin. Vui lòng thử lại.",
+            ),
+          });
+        } finally {
+          setPendingBookmarkJobIds((prev) => {
+            const next = new Set(prev);
+            next.delete(targetJobId);
+            return next;
+          });
+        }
+      };
+
+      void run();
     },
-    [canBookmark, cardBookmarkMutation],
+    [
+      canBookmark,
+      invalidateBookmarkQueries,
+      location,
+      navigate,
+      pendingBookmarkJobIds,
+      syncCardBookmarkCache,
+    ],
   );
 
   // Cập nhật URL params giữ đồng bộ & tự động reset về trang 1 khi đổi bộ lọc
@@ -657,9 +741,6 @@ export function JobDiscoveryPage(): ReactElement {
 
   const startIndex = total === 0 ? 0 : (currentPage - 1) * currentLimit + 1;
   const endIndex = Math.min(total, currentPage * currentLimit);
-  const pendingBookmarkJobId = cardBookmarkMutation.isPending
-    ? cardBookmarkMutation.variables?.jobId
-    : undefined;
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
@@ -948,13 +1029,20 @@ export function JobDiscoveryPage(): ReactElement {
             </div>
           )}
 
-          {cardBookmarkError && (
-            <Alert variant="danger" title="Không thể cập nhật lưu tin">
+          {cardBookmarkNotice && (
+            <Alert
+              variant={cardBookmarkNotice.kind}
+              title={
+                cardBookmarkNotice.kind === "info"
+                  ? "Thông báo lưu tin"
+                  : "Không thể cập nhật lưu tin"
+              }
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>{cardBookmarkError}</span>
+                <span>{cardBookmarkNotice.message}</span>
                 <button
                   type="button"
-                  onClick={() => setCardBookmarkError(null)}
+                  onClick={() => setCardBookmarkNotice(null)}
                   className="text-caption font-semibold underline"
                 >
                   Đóng
@@ -1046,7 +1134,7 @@ export function JobDiscoveryPage(): ReactElement {
                     fromUrl={fromUrl}
                     todayVn={todayVn}
                     showBookmarkAction={canBookmark}
-                    isBookmarkPending={pendingBookmarkJobId === job.id}
+                    isBookmarkPending={pendingBookmarkJobIds.has(job.id)}
                     onToggleBookmark={handleToggleCardBookmark}
                   />
                 ))}

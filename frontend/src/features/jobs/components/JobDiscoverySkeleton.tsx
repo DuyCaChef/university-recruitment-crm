@@ -31,7 +31,7 @@ export function JobDiscoverySkeleton({
           </div>
 
           <div className="mt-3.5 flex items-start gap-3">
-            <div className="h-11 w-11 shrink-0 animate-pulse rounded-input bg-subtle" />
+            <div className="h-11 w-11 shrink-0 animate-pulse rounded-full bg-subtle" />
             <div className="min-w-0 flex-1 space-y-2">
               <div className="h-5 w-4/5 animate-pulse rounded-button bg-subtle" />
               <div className="h-4 w-3/5 animate-pulse rounded-button bg-subtle" />

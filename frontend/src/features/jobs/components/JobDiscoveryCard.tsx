@@ -193,14 +193,14 @@ export function JobDiscoveryCard({
 
       {/* Tầng 2: Logo + Tiêu đề (stretched link) + Công ty + icon xác thực */}
       <div className="mt-3.5 flex items-start gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-input border border-line bg-subtle">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-subtle">
           {showLogo ? (
             <img
               src={job.company.logoUrl as string}
               alt={`Logo ${job.company.name}`}
               loading="lazy"
               onError={() => setLogoFailed(true)}
-              className="h-full w-full object-cover"
+              className="h-full w-full rounded-full object-cover"
             />
           ) : (
             <Building2 className="h-5 w-5 text-brand-600" aria-hidden="true" />

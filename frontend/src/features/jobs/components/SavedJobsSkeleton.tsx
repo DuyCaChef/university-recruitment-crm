@@ -24,7 +24,7 @@ export function SavedJobsSkeleton({
           <div className="flex flex-col gap-4 md:flex-row md:items-stretch md:justify-between">
             {/* Cột trái: Logo + thông tin chính */}
             <div className="flex min-w-0 flex-1 items-start gap-4">
-              <div className="h-14 w-14 shrink-0 rounded-xl border border-line bg-subtle" />
+              <div className="h-14 w-14 shrink-0 rounded-full border border-line bg-subtle" />
 
               <div className="min-w-0 flex-1 space-y-2.5">
                 <div className="h-5 w-3/4 rounded-button bg-subtle md:w-2/3" />
