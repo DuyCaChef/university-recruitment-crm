@@ -13,7 +13,7 @@ import {
   BriefcaseBusiness,
   Building2,
   CalendarDays,
-  CheckCircle2,
+  Check,
   Clock3,
   Copy,
   ExternalLink,
@@ -21,6 +21,7 @@ import {
   Globe2,
   Laptop,
   ListChecks,
+  Loader2,
   MapPin,
   RefreshCw,
   ShieldAlert,
@@ -37,10 +38,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import {
-  getCompanyInitials,
-  getSafeExternalUrl,
-} from "@/features/companies/utils/verificationDisplay";
+import { getSafeExternalUrl } from "@/features/companies/utils/verificationDisplay";
 import {
   getDefaultRouteByRole,
   getStoredUser,
@@ -53,10 +51,13 @@ import { cn } from "@/shared/lib/cn";
 import {
   EMPLOYMENT_TYPE_LABELS,
   formatJobSalaryRange,
-  getSkillLevelBadgeClass,
   WORK_MODE_LABELS,
 } from "../constants/jobDisplay";
-import { getPublicDeadlineMeta, formatPostedRelativeVi } from "../constants/jobDiscoveryDisplay";
+import {
+  formatPostedRelativeVi,
+  formatSalaryShortVi,
+  getPublicDeadlineMeta,
+} from "../constants/jobDiscoveryDisplay";
 import { PUBLIC_JOB_QUERY_KEYS } from "../api/queryKeys";
 import { FormattedJobDescription } from "../components/JobDossierContent";
 import { usePublicJobBookmark, usePublicJobDetail } from "../hooks/usePublicJobs";
@@ -74,7 +75,41 @@ const UUID_V4_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const SAND_BOOKMARK_BUTTON_CLASS_NAME =
-  "border border-sand bg-sand text-[var(--c-signature-hero-from)] hover:border-sand-100 hover:bg-sand-100 hover:text-[var(--c-signature-hero-from)]";
+  "border border-[var(--c-sand-600)] bg-[var(--c-sand-600)] text-white shadow-sm hover:border-[var(--c-sand-700)] hover:bg-[var(--c-sand-700)] hover:text-white";
+
+function SavedBookmarkIcon(): ReactElement {
+  return (
+    <span
+      aria-hidden="true"
+      className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center"
+    >
+      <Bookmark
+        className="h-5 w-5 fill-[var(--c-sage-600)] text-[var(--c-sage-600)]"
+        strokeWidth={1.75}
+      />
+      <Check
+        className="absolute h-2.5 w-2.5 -translate-y-[1.5px] text-white"
+        strokeWidth={3.25}
+      />
+    </span>
+  );
+}
+
+function getSkillLevelTextClass(level: string): string {
+  const normalized = level.toLowerCase();
+  if (normalized.includes("chuyên sâu")) return "text-clay-ink";
+  if (normalized.includes("thành thạo")) return "text-sage-ink";
+  if (normalized.includes("khá")) return "text-brand-700";
+  return "text-ink-2";
+}
+
+function getSkillLevelDotClass(level: string): string {
+  const normalized = level.toLowerCase();
+  if (normalized.includes("chuyên sâu")) return "bg-clay-600";
+  if (normalized.includes("thành thạo")) return "bg-[var(--c-sage-600)]";
+  if (normalized.includes("khá")) return "bg-brand-600";
+  return "bg-ink-3";
+}
 
 const VIETNAM_DATE_TIME_FORMAT = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh",
@@ -95,14 +130,10 @@ function formatDateTimeVn(value: string): string {
   return VIETNAM_DATE_TIME_FORMAT.format(new Date(timestamp));
 }
 
-function hasMeaningfulUpdate(createdAt: string, updatedAt: string): boolean {
-  const createdTime = Date.parse(createdAt);
-  const updatedTime = Date.parse(updatedAt);
-  return (
-    Number.isFinite(createdTime) &&
-    Number.isFinite(updatedTime) &&
-    updatedTime - createdTime > 60_000
-  );
+function isDifferentCalendarDayVn(createdAt: string, updatedAt: string): boolean {
+  const createdStr = formatDateTimeVn(createdAt).split(" ")[0];
+  const updatedStr = formatDateTimeVn(updatedAt).split(" ")[0];
+  return Boolean(createdStr && updatedStr && createdStr !== updatedStr);
 }
 
 function JobDetailSkeleton(): ReactElement {
@@ -485,47 +516,23 @@ export default function StudentJobDetailPage(): ReactElement {
     Boolean(job.company.logoUrl) && job.company.logoUrl !== failedLogoUrl;
   const safeWebsiteUrl = getSafeExternalUrl(job.company.website);
   const deadlineMeta = getPublicDeadlineMeta(job.deadline);
-  const deadlineTone =
+  const shortSalary = formatSalaryShortVi(job.salaryMin, job.salaryMax);
+  const fullSalary = formatJobSalaryRange(job.salaryMin, job.salaryMax);
+  const isNegotiableSalary =
+    job.salaryMin === null && job.salaryMax === null;
+  const deadlineBgClass =
     deadlineMeta.urgency === "critical"
-      ? "border-danger-border bg-danger-bg text-danger-ink"
+      ? "bg-danger-bg text-danger-ink"
       : deadlineMeta.urgency === "soon"
-        ? "border-warning-border bg-warning-bg text-warning-ink"
-        : "border-line bg-canvas text-ink-2";
-  const quickFacts = [
-    {
-      label: "Mức lương",
-      value: formatJobSalaryRange(job.salaryMin, job.salaryMax),
-      icon: Banknote,
-      highlighted: true,
-    },
-    {
-      label: "Địa điểm",
-      value: job.location || "Chưa cập nhật",
-      icon: MapPin,
-      highlighted: false,
-    },
-    {
-      label: "Loại hình",
-      value: EMPLOYMENT_TYPE_LABELS[job.employmentType],
-      icon: BriefcaseBusiness,
-      highlighted: false,
-    },
-    {
-      label: "Hình thức",
-      value: job.workMode ? WORK_MODE_LABELS[job.workMode] : "Chưa chỉ định",
-      icon: Laptop,
-      highlighted: false,
-    },
-    {
-      label: "Hạn nộp hồ sơ",
-      value: deadlineMeta.label,
-      icon: CalendarDays,
-      highlighted: false,
-    },
-  ];
+        ? "bg-warning-bg text-warning-ink"
+        : "";
+  const WorkModeIcon = job.workMode === "ONSITE" ? Building2 : Laptop;
+  const postedAtVn = formatDateTimeVn(job.createdAt);
+  const updatedAtVn = formatDateTimeVn(job.updatedAt);
+  const showUpdatedDate = isDifferentCalendarDayVn(job.createdAt, job.updatedAt);
 
   return (
-    <main className="mx-auto max-w-7xl space-y-5 pb-16 md:space-y-6 desktop:pb-0">
+    <main className="mx-auto max-w-7xl space-y-5 pb-20 md:space-y-6 desktop:pb-4">
       <nav aria-label="Đường dẫn trang">
         <ol className="hidden items-center gap-2 text-small desktop:flex">
           <li>
@@ -555,18 +562,27 @@ export default function StudentJobDetailPage(): ReactElement {
         </Link>
       </nav>
 
+      {/* ── Academic Registry Header (§7.2.2) — Nút hành động cùng hàng bên phải tiêu đề ── */}
       <header className="relative border-b border-line pb-5 pt-1">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="inline-flex items-center gap-1.5 rounded-pill border border-line-strong bg-subtle px-2.5 py-1 text-caption font-bold uppercase tracking-wider text-ink-2">
-              <BriefcaseBusiness
-                className="h-3.5 w-3.5 shrink-0 text-brand-600"
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+            <span className="inline-flex items-center gap-1.5">
+              <span
                 aria-hidden="true"
+                className="h-3.5 w-0.5 shrink-0 rounded-pill bg-brand-600"
               />
-              Cơ hội việc làm
+              <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-brand-700">
+                Cơ hội việc làm
+              </span>
             </span>
-            <span className="inline-flex items-center gap-1.5 text-small font-semibold text-success-ink">
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            <span aria-hidden="true" className="text-line-strong">
+              ·
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-caption font-semibold text-sage-ink">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-pill bg-[var(--c-sage-600)]"
+              />
               Đang tuyển
             </span>
           </div>
@@ -583,99 +599,121 @@ export default function StudentJobDetailPage(): ReactElement {
           </Button>
         </div>
 
-        <div className="mt-5 flex items-start gap-4">
-          <span
-            aria-hidden="true"
-            className="mt-1 h-14 w-1 shrink-0 rounded-pill bg-brand-600 md:h-16"
-          />
-          {showLogo && (
-            <img
-              src={job.company.logoUrl ?? ""}
-              alt={`Logo ${companyName}`}
-              onError={() => setFailedLogoUrl(job.company.logoUrl)}
-              className="hidden h-16 w-16 shrink-0 rounded-full border border-line bg-surface object-cover shadow-sm md:block"
+        <div className="mt-4 flex flex-col gap-4 desktop:flex-row desktop:items-start desktop:justify-between desktop:gap-6">
+          <div className="flex min-w-0 flex-1 items-start gap-3.5">
+            <span
+              aria-hidden="true"
+              className="mt-1 hidden h-14 w-1 shrink-0 rounded-pill bg-brand-600 md:block"
             />
-          )}
-          <div className="min-w-0 flex-1">
-            <h1 className="text-display leading-tight text-ink">{job.title}</h1>
-            <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-small">
-              <Building2
-                className="h-4 w-4 shrink-0 text-brand-600"
-                aria-hidden="true"
+            {showLogo && (
+              <img
+                src={job.company.logoUrl ?? ""}
+                alt={`Logo ${companyName}`}
+                onError={() => setFailedLogoUrl(job.company.logoUrl)}
+                className="hidden h-14 w-14 shrink-0 rounded-card border border-line bg-surface object-cover shadow-sm md:block"
               />
-              <Link
-                to={`/student/jobs?companyId=${encodeURIComponent(job.company.id)}`}
-                className="font-semibold text-ink hover:text-brand-700 hover:underline"
-              >
-                {companyName}
-              </Link>
-              {job.company.industry && (
-                <span className="text-ink-2">· {job.company.industry}</span>
-              )}
-              {job.company.companySize && (
-                <span className="text-ink-3">· {job.company.companySize}</span>
-              )}
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-ink-2">
-              <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <Clock3
-                  className="h-3.5 w-3.5 shrink-0 text-ink-3"
+            )}
+            <div className="min-w-0 flex-1">
+              <h1 className="text-display leading-tight text-ink">
+                {job.title}
+              </h1>
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-small">
+                <Building2
+                  className="h-4 w-4 shrink-0 text-brand-600"
                   aria-hidden="true"
                 />
-                Đăng {formatDateTimeVn(job.createdAt)}
-              </span>
-              {hasMeaningfulUpdate(job.createdAt, job.updatedAt) && (
-                <span className="inline-flex items-center gap-1.5 tabular-nums">
-                  <RefreshCw
-                    className="h-3.5 w-3.5 shrink-0 text-ink-3"
-                    aria-hidden="true"
-                  />
-                  Cập nhật {formatDateTimeVn(job.updatedAt)}
+                <Link
+                  to={`/student/jobs?companyId=${encodeURIComponent(job.company.id)}`}
+                  className="font-semibold text-ink hover:text-brand-700 hover:underline"
+                >
+                  {companyName}
+                </Link>
+                <span
+                  title="Doanh nghiệp đối tác đã xác thực AGU"
+                  className="inline-flex shrink-0 items-center text-sage-ink"
+                >
+                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  <span className="sr-only">Doanh nghiệp đã xác thực AGU</span>
                 </span>
-              )}
-              <span className="text-ink-3">
-                {formatPostedRelativeVi(job.createdAt)}
-              </span>
+                {job.company.industry && (
+                  <span className="text-ink-2">· {job.company.industry}</span>
+                )}
+                {job.company.companySize && (
+                  <span className="text-ink-3">· {job.company.companySize}</span>
+                )}
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-ink-3">
+                <span
+                  title={`Đăng lúc ${postedAtVn}`}
+                  className="inline-flex items-center gap-1 tabular-nums"
+                >
+                  <Clock3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    Đăng {formatPostedRelativeVi(job.createdAt)} ·{" "}
+                    {postedAtVn.split(" ")[0]}
+                  </span>
+                </span>
+                {showUpdatedDate && (
+                  <span
+                    title={`Cập nhật lúc ${updatedAtVn}`}
+                    className="inline-flex items-center gap-1 tabular-nums"
+                  >
+                    <RefreshCw
+                      className="h-3 w-3 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>Cập nhật {updatedAtVn.split(" ")[0]}</span>
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-        </div>
 
-        {isStudent && (
-          <div className="mt-5 hidden items-start justify-end gap-3 desktop:flex">
-            <div className="text-right">
-              <Button type="button" disabled aria-describedby="apply-notice">
-                Ứng tuyển ngay
-              </Button>
-              <p className="mt-1 text-caption text-ink-3">
+          {isStudent && (
+            <div className="hidden shrink-0 flex-col items-end gap-1.5 desktop:flex">
+              <div className="flex items-center gap-2.5">
+                {canBookmark && (
+                  <button
+                    type="button"
+                    aria-pressed={job.isBookmarked}
+                    disabled={bookmarkMutation.isPending}
+                    onClick={handleBookmarkToggle}
+                    className={cn(
+                      "inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-button px-3.5 text-small font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60",
+                      job.isBookmarked
+                        ? "border border-transparent text-sage-ink hover:border-success-border hover:bg-sage-100"
+                        : SAND_BOOKMARK_BUTTON_CLASS_NAME,
+                    )}
+                  >
+                    {bookmarkMutation.isPending ? (
+                      <Loader2
+                        className="h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : job.isBookmarked ? (
+                      <>
+                        <SavedBookmarkIcon />
+                        <span>Đã lưu</span>
+                      </>
+                    ) : (
+                      <>
+                        <Bookmark className="h-4 w-4" aria-hidden="true" />
+                        <span>Lưu tin</span>
+                      </>
+                    )}
+                  </button>
+                )}
+
+                <Button type="button" disabled aria-describedby="apply-notice">
+                  Ứng tuyển ngay
+                </Button>
+              </div>
+              <p className="text-caption text-ink-3">
                 Tính năng ứng tuyển sẽ sớm được mở.
               </p>
             </div>
-            {canBookmark && (
-              <Button
-                type="button"
-                variant={job.isBookmarked ? "outline" : "secondary"}
-                aria-pressed={job.isBookmarked}
-                disabled={bookmarkMutation.isPending}
-                isLoading={bookmarkMutation.isPending}
-                onClick={handleBookmarkToggle}
-                className={
-                  job.isBookmarked
-                    ? undefined
-                    : SAND_BOOKMARK_BUTTON_CLASS_NAME
-                }
-              >
-                <Bookmark
-                  className={cn(
-                    "h-4 w-4",
-                    job.isBookmarked && "fill-current",
-                  )}
-                  aria-hidden="true"
-                />
-                <span>{job.isBookmarked ? "Đã lưu" : "Lưu tin"}</span>
-              </Button>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </header>
 
       {actionFeedback && (
@@ -695,47 +733,116 @@ export default function StudentJobDetailPage(): ReactElement {
         </p>
       )}
 
+      {/* ── Dải Key Facts liền mạch (không chia 5 hộp rời, không gãy ký tự ₫) ── */}
       <section
         aria-label="Thông tin nhanh về việc làm"
-        className="grid grid-cols-1 gap-3 sm:grid-cols-2 desktop:grid-cols-5"
+        className="overflow-hidden rounded-panel border border-line bg-surface shadow-sm"
       >
-        {quickFacts.map((fact) => {
-          const Icon = fact.icon;
-          const isDeadline = fact.label === "Hạn nộp hồ sơ";
-          return (
-            <div
-              key={fact.label}
-              className={cn(
-                "flex min-w-0 items-start gap-3 rounded-card border bg-surface p-4 shadow-sm",
-                fact.highlighted
-                  ? "border-brand-200 bg-brand-50/60 text-brand-800"
-                  : isDeadline
-                    ? deadlineTone
-                    : "border-line text-ink",
-              )}
-            >
-              <Icon
+        <div className="grid grid-cols-1 divide-y divide-line md:grid-cols-2 md:divide-y-0 desktop:grid-cols-[1.4fr_1.15fr_0.9fr_0.9fr_1fr] desktop:divide-x">
+          {/* Mức lương */}
+          <div className="flex min-w-0 items-start gap-3 bg-brand-50/50 p-4">
+            <Banknote
+              className="mt-0.5 h-5 w-5 shrink-0 text-brand-600"
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <p className="text-caption font-medium text-ink-2">Mức lương</p>
+              <p
                 className={cn(
-                  "mt-0.5 h-5 w-5 shrink-0",
-                  fact.highlighted
-                    ? "text-brand-600"
-                    : isDeadline
-                      ? "text-current"
-                      : "text-brand-600",
+                  "mt-0.5 whitespace-nowrap tabular-nums",
+                  isNegotiableSalary
+                    ? "text-body font-semibold text-ink-2"
+                    : "text-body-lg font-bold text-brand-700",
                 )}
-                aria-hidden="true"
-              />
-              <div className="min-w-0">
-                <p className="text-caption font-medium opacity-80">
-                  {fact.label}
+              >
+                {shortSalary}
+              </p>
+              {!isNegotiableSalary && (
+                <p className="mt-0.5 whitespace-nowrap text-caption tabular-nums text-ink-3">
+                  {fullSalary}
                 </p>
-                <p className="mt-1 break-words text-small font-semibold">
-                  {fact.value}
-                </p>
-              </div>
+              )}
             </div>
-          );
-        })}
+          </div>
+
+          {/* Địa điểm */}
+          <div className="flex min-w-0 items-start gap-3 p-4 md:border-l md:border-line desktop:border-l-0">
+            <MapPin
+              className="mt-0.5 h-5 w-5 shrink-0 text-brand-600"
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <p className="text-caption font-medium text-ink-2">Địa điểm</p>
+              <p className="mt-0.5 break-words text-small font-semibold text-ink">
+                {job.location || "Chưa cập nhật"}
+              </p>
+            </div>
+          </div>
+
+          {/* Loại hình */}
+          <div className="flex min-w-0 items-start gap-3 p-4 md:border-t md:border-line desktop:border-t-0">
+            <BriefcaseBusiness
+              className="mt-0.5 h-5 w-5 shrink-0 text-brand-600"
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <p className="text-caption font-medium text-ink-2">Loại hình</p>
+              <p className="mt-0.5 text-small font-semibold text-ink">
+                {EMPLOYMENT_TYPE_LABELS[job.employmentType]}
+              </p>
+            </div>
+          </div>
+
+          {/* Hình thức (đúng icon ngữ nghĩa) */}
+          <div className="flex min-w-0 items-start gap-3 p-4 md:border-l md:border-t md:border-line desktop:border-l-0 desktop:border-t-0">
+            <WorkModeIcon
+              className="mt-0.5 h-5 w-5 shrink-0 text-brand-600"
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <p className="text-caption font-medium text-ink-2">Hình thức</p>
+              <p className="mt-0.5 text-small font-semibold text-ink">
+                {job.workMode ? WORK_MODE_LABELS[job.workMode] : "Chưa chỉ định"}
+              </p>
+            </div>
+          </div>
+
+          {/* Hạn nộp hồ sơ */}
+          <div
+            className={cn(
+              "flex min-w-0 items-start gap-3 p-4 md:col-span-2 md:border-t md:border-line desktop:col-span-1 desktop:border-t-0",
+              deadlineBgClass,
+            )}
+          >
+            <CalendarDays
+              className={cn(
+                "mt-0.5 h-5 w-5 shrink-0",
+                deadlineMeta.urgency === "critical" ||
+                  deadlineMeta.urgency === "soon"
+                  ? "text-current"
+                  : "text-brand-600",
+              )}
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <p className="text-caption font-medium opacity-80">
+                Hạn nộp hồ sơ
+              </p>
+              <p
+                className={cn(
+                  "mt-0.5 text-small font-semibold tabular-nums",
+                  deadlineMeta.urgency === "open"
+                    ? "text-ink-3"
+                    : deadlineMeta.urgency === "normal"
+                      ? "text-ink"
+                      : "text-current",
+                )}
+              >
+                {deadlineMeta.label}
+              </p>
+            </div>
+          </div>
+        </div>
       </section>
 
       <div className="grid items-start gap-5 desktop:grid-cols-[minmax(0,1fr)_340px] desktop:gap-6">
@@ -786,28 +893,29 @@ export default function StudentJobDetailPage(): ReactElement {
             </div>
 
             {job.skills.length > 0 ? (
-              <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+              <ul className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
                 {job.skills.map((skill) => (
                   <li
                     key={skill.id}
-                    className="flex min-w-0 items-center justify-between gap-3 rounded-card border border-line bg-canvas/70 px-4 py-3"
+                    className="flex min-w-0 items-center justify-between gap-3 border-b border-line py-3"
                   >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        aria-hidden="true"
-                        className="h-2 w-2 shrink-0 rounded-pill bg-mauve-ink"
-                      />
-                      <span className="truncate text-small font-semibold text-ink">
-                        {skill.skillName}
-                      </span>
+                    <span className="min-w-0 truncate text-small font-semibold text-ink">
+                      {skill.skillName}
                     </span>
                     {skill.requiredLevel && (
                       <span
                         className={cn(
-                          "shrink-0 whitespace-nowrap rounded-pill border px-2.5 py-0.5 text-caption font-semibold",
-                          getSkillLevelBadgeClass(skill.requiredLevel),
+                          "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-caption font-semibold",
+                          getSkillLevelTextClass(skill.requiredLevel),
                         )}
                       >
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "h-1.5 w-1.5 shrink-0 rounded-pill",
+                            getSkillLevelDotClass(skill.requiredLevel),
+                          )}
+                        />
                         {skill.requiredLevel}
                       </span>
                     )}
@@ -822,7 +930,7 @@ export default function StudentJobDetailPage(): ReactElement {
           </section>
         </div>
 
-        <aside className="space-y-5 desktop:sticky desktop:top-24">
+        <aside className="space-y-5 desktop:sticky desktop:top-20">
           <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-sm">
             <div className="border-b border-line bg-canvas px-5 py-4">
               <h2 className="text-body font-bold text-ink">
@@ -830,8 +938,8 @@ export default function StudentJobDetailPage(): ReactElement {
               </h2>
             </div>
             <div className="space-y-4 p-5">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-mist-100 text-small font-bold text-mist-ink">
+              <div className="flex items-start gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-card border border-line bg-subtle text-brand-600">
                   {showLogo ? (
                     <img
                       src={job.company.logoUrl ?? ""}
@@ -841,13 +949,13 @@ export default function StudentJobDetailPage(): ReactElement {
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    getCompanyInitials(companyName)
+                    <Building2 className="h-5 w-5" aria-hidden="true" />
                   )}
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <Link
                     to={`/student/jobs?companyId=${encodeURIComponent(job.company.id)}`}
-                    className="truncate text-small font-bold text-ink hover:text-brand-700 hover:underline"
+                    className="line-clamp-2 text-small font-bold leading-snug text-ink hover:text-brand-700 hover:underline"
                   >
                     {companyName}
                   </Link>
@@ -856,7 +964,7 @@ export default function StudentJobDetailPage(): ReactElement {
                       {job.company.industry}
                     </p>
                   )}
-                  <p className="mt-1 inline-flex items-center gap-1 text-caption font-semibold text-success-ink">
+                  <p className="mt-1 inline-flex items-center gap-1 text-caption font-semibold text-sage-ink">
                     <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                     Doanh nghiệp đã xác thực
                   </p>
@@ -934,8 +1042,11 @@ export default function StudentJobDetailPage(): ReactElement {
           <div className="mx-auto flex max-w-7xl items-center gap-2">
             <div className="min-w-0 flex-1">
               <p className="text-caption text-ink-2">Mức lương</p>
-              <p className="truncate text-small font-bold text-brand-700">
-                {formatJobSalaryRange(job.salaryMin, job.salaryMax)}
+              <p
+                title={fullSalary}
+                className="truncate text-small font-bold tabular-nums text-brand-700"
+              >
+                {shortSalary}
               </p>
             </div>
             <Button
@@ -949,31 +1060,30 @@ export default function StudentJobDetailPage(): ReactElement {
               Ứng tuyển
             </Button>
             {canBookmark && (
-              <Button
+              <button
                 type="button"
-                variant={job.isBookmarked ? "outline" : "secondary"}
-                size="sm"
                 aria-label={job.isBookmarked ? "Bỏ lưu tin" : "Lưu tin"}
                 aria-pressed={job.isBookmarked}
                 disabled={bookmarkMutation.isPending}
-                isLoading={bookmarkMutation.isPending}
                 onClick={handleBookmarkToggle}
                 className={cn(
-                  !job.isBookmarked && SAND_BOOKMARK_BUTTON_CLASS_NAME,
-                  "shrink-0 px-3",
+                  "inline-flex h-9 shrink-0 items-center justify-center rounded-button px-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60",
+                  job.isBookmarked
+                    ? "border border-transparent text-sage-ink hover:border-success-border hover:bg-sage-100"
+                    : SAND_BOOKMARK_BUTTON_CLASS_NAME,
                 )}
               >
-                <Bookmark
-                  className={cn(
-                    "h-4 w-4",
-                    job.isBookmarked && "fill-current",
-                  )}
-                  aria-hidden="true"
-                />
+                {bookmarkMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : job.isBookmarked ? (
+                  <SavedBookmarkIcon />
+                ) : (
+                  <Bookmark className="h-4 w-4" aria-hidden="true" />
+                )}
                 <span className="sr-only">
                   {job.isBookmarked ? "Đã lưu" : "Lưu tin"}
                 </span>
-              </Button>
+              </button>
             )}
           </div>
           <p className="mx-auto mt-1 max-w-7xl text-caption text-ink-3">
