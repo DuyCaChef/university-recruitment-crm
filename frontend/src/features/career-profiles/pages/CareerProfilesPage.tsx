@@ -29,6 +29,8 @@ import {
 } from "../components/CareerProfileFilterBar";
 import { useCareerProfilesQuery } from "../hooks/useCareerProfilesQuery";
 import type {
+  CareerProfileActiveFilter,
+  CareerProfileFilterKey,
   CareerProfileFilterDraft,
   CareerProfileSearchParams,
 } from "../types";
@@ -189,6 +191,91 @@ function getVisiblePages(page: number, totalPages: number): number[] {
   return Array.from({ length: end - start + 1 }, (_, index) => start + index);
 }
 
+function getActiveFilters(
+  params: CareerProfileSearchParams,
+): CareerProfileActiveFilter[] {
+  const filters: CareerProfileActiveFilter[] = [];
+
+  if (params.keyword) filters.push({ key: "keyword", label: `Từ khóa: ${params.keyword}` });
+  if (params.major) filters.push({ key: "major", label: `Ngành: ${params.major}` });
+  if (params.faculty) filters.push({ key: "faculty", label: `Khoa: ${params.faculty}` });
+  if (params.academicYear) {
+    filters.push({
+      key: "academicYear",
+      label: `Khóa tuyển sinh: ${params.academicYear}`,
+    });
+  }
+  if (params.skills?.length) {
+    filters.push({
+      key: "skills",
+      label: `Kỹ năng: ${params.skills.join(", ")}`,
+    });
+  }
+  if (params.hasExperience !== undefined) {
+    filters.push({
+      key: "hasExperience",
+      label: params.hasExperience ? "Có kinh nghiệm" : "Chưa có kinh nghiệm",
+    });
+  }
+  if (params.experienceKeyword) {
+    filters.push({
+      key: "experienceKeyword",
+      label: `Kinh nghiệm: ${params.experienceKeyword}`,
+    });
+  }
+  if (params.hasProject !== undefined) {
+    filters.push({
+      key: "hasProject",
+      label: params.hasProject ? "Có dự án" : "Chưa có dự án",
+    });
+  }
+  if (params.projectKeyword) {
+    filters.push({
+      key: "projectKeyword",
+      label: `Dự án: ${params.projectKeyword}`,
+    });
+  }
+
+  return filters;
+}
+
+function removeCareerProfileFilter(
+  params: CareerProfileSearchParams,
+  key: CareerProfileFilterKey,
+): CareerProfileSearchParams {
+  const next = { ...params, page: 1 };
+  switch (key) {
+    case "keyword":
+      next.keyword = undefined;
+      break;
+    case "major":
+      next.major = undefined;
+      break;
+    case "faculty":
+      next.faculty = undefined;
+      break;
+    case "academicYear":
+      next.academicYear = undefined;
+      break;
+    case "skills":
+      next.skills = undefined;
+      break;
+    case "hasExperience":
+      next.hasExperience = undefined;
+      break;
+    case "experienceKeyword":
+      next.experienceKeyword = undefined;
+      break;
+    case "hasProject":
+      next.hasProject = undefined;
+      break;
+    case "projectKeyword":
+      next.projectKeyword = undefined;
+      break;
+  }
+  return next;
+}
+
 function isApprovalRequiredError(error: unknown): boolean {
   if (!isAxiosError<{ message?: string | string[] }>(error)) return false;
   const message = error.response?.data?.message;
@@ -244,28 +331,22 @@ export function CareerProfilesPage(): ReactElement {
   const totalPages = data?.meta.totalPages ?? 0;
   const page = normalizedQueryParams.page ?? 1;
   const limit = normalizedQueryParams.limit ?? DEFAULT_LIMIT;
-  const hasActiveFilters = Boolean(
-    normalizedQueryParams.keyword ||
-      normalizedQueryParams.major ||
-      normalizedQueryParams.faculty ||
-      normalizedQueryParams.academicYear ||
-      normalizedQueryParams.skills?.length ||
-      normalizedQueryParams.hasExperience !== undefined ||
-      normalizedQueryParams.experienceKeyword ||
-      normalizedQueryParams.hasProject !== undefined ||
-      normalizedQueryParams.projectKeyword,
+  const activeFilters = useMemo(
+    () => getActiveFilters(normalizedQueryParams),
+    [normalizedQueryParams],
   );
-  const activeFilterCount = [
-    normalizedQueryParams.keyword,
-    normalizedQueryParams.major,
-    normalizedQueryParams.faculty,
-    normalizedQueryParams.academicYear,
-    normalizedQueryParams.skills?.length,
-    normalizedQueryParams.hasExperience !== undefined,
-    normalizedQueryParams.experienceKeyword,
-    normalizedQueryParams.hasProject !== undefined,
-    normalizedQueryParams.projectKeyword,
-  ].filter(Boolean).length;
+  const advancedFilterKeys: CareerProfileFilterKey[] = [
+    "faculty",
+    "academicYear",
+    "hasExperience",
+    "experienceKeyword",
+    "hasProject",
+    "projectKeyword",
+  ];
+  const advancedFilterCount = activeFilters.filter((filter) =>
+    advancedFilterKeys.includes(filter.key),
+  ).length;
+  const hasActiveFilters = activeFilters.length > 0;
 
   const employerVerification = getEmployerVerificationInfo(getStoredUser());
   const isApprovalGate =
@@ -322,6 +403,10 @@ export function CareerProfilesPage(): ReactElement {
 
   const updateUrl = (params: CareerProfileSearchParams): void => {
     setSearchParams(serializeCareerProfileParams(params), { replace: true });
+  };
+
+  const handleRemoveActiveFilter = (key: CareerProfileFilterKey): void => {
+    updateUrl(removeCareerProfileFilter(normalizedQueryParams, key));
   };
 
   const handleSearch = (): void => {
@@ -453,11 +538,13 @@ export function CareerProfilesPage(): ReactElement {
       <CareerProfileFilterBar
         draft={draft}
         isFetching={isFetching}
-        activeFilterCount={activeFilterCount}
+        activeFilters={activeFilters}
+        advancedFilterCount={advancedFilterCount}
         validationError={filterValidationError}
         onDraftChange={updateDraft}
         onSubmit={handleSearch}
         onReset={handleReset}
+        onRemoveActiveFilter={handleRemoveActiveFilter}
       />
 
       {isPending && (

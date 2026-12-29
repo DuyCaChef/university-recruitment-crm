@@ -73,6 +73,22 @@ export interface CareerProfileFilterDraft {
   limit: number;
 }
 
+export type CareerProfileFilterKey =
+  | "keyword"
+  | "major"
+  | "faculty"
+  | "academicYear"
+  | "skills"
+  | "hasExperience"
+  | "experienceKeyword"
+  | "hasProject"
+  | "projectKeyword";
+
+export interface CareerProfileActiveFilter {
+  key: CareerProfileFilterKey;
+  label: string;
+}
+
 export interface CareerProfileListResponse {
   total: number;
   items: PublicCareerProfile[];
