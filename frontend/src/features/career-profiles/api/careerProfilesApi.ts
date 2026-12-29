@@ -38,24 +38,85 @@ function unwrapData<T>(raw: unknown): T {
 export function normalizeCareerProfileSearchParams(
   params?: CareerProfileSearchParams,
 ): CareerProfileSearchParams {
-  const trimmedMajor = params?.major?.trim();
-  const trimmedSkill = params?.skill?.trim();
+  const normalizedSkills = Array.from(
+    new Map(
+      (params?.skills ?? [])
+        .map((skill) => skill.trim())
+        .filter((skill) => skill.length > 0)
+        .map((skill) => [skill.toLowerCase(), skill]),
+    ).values(),
+  );
 
   return {
-    major: trimmedMajor ? trimmedMajor : undefined,
-    skill: trimmedSkill ? trimmedSkill : undefined,
+    page: params?.page ?? 1,
+    limit: params?.limit ?? 10,
+    keyword: params?.keyword?.trim() || undefined,
+    major: params?.major?.trim() || undefined,
+    faculty: params?.faculty?.trim() || undefined,
+    academicYear: params?.academicYear,
+    skills: normalizedSkills.length > 0 ? normalizedSkills : undefined,
+    skill: params?.skill?.trim() || undefined,
+    hasExperience: params?.hasExperience,
+    experienceKeyword: params?.experienceKeyword?.trim() || undefined,
+    hasProject: params?.hasProject,
+    projectKeyword: params?.projectKeyword?.trim() || undefined,
+    sortBy: params?.sortBy ?? "updatedAt",
+    sortOrder: params?.sortOrder ?? "desc",
   };
 }
 
 export const careerProfilesApi = {
   searchPublicCareerProfiles: async (
-    params?: CareerProfileSearchParams,
+    params: CareerProfileSearchParams,
+    audience: "employer" | "career-center",
   ): Promise<CareerProfileListResponse> => {
     const normalized = normalizeCareerProfileSearchParams(params);
-    const raw: unknown = await axiosClient.get("/career-profiles", {
-      params: normalized,
-    });
-    return unwrapData<CareerProfileListResponse>(raw);
+    const { skills, ...queryParams } = normalized;
+    const raw: unknown = await axiosClient.get(
+      audience === "employer"
+        ? "/employer/student-profiles"
+        : "/career-profiles",
+      {
+        params: {
+          ...queryParams,
+          skills: skills?.join(","),
+        },
+      },
+    );
+    const response = unwrapData<unknown>(raw);
+
+    if (!isRecord(response) || !Array.isArray(response.items)) {
+      throw new Error("Phản hồi danh sách hồ sơ ứng viên không hợp lệ.");
+    }
+
+    const rawMeta = isRecord(response.meta) ? response.meta : null;
+    const total =
+      rawMeta && typeof rawMeta.total === "number"
+        ? rawMeta.total
+        : typeof response.total === "number"
+          ? response.total
+          : null;
+
+    if (
+      total === null ||
+      !rawMeta ||
+      typeof rawMeta.page !== "number" ||
+      typeof rawMeta.limit !== "number" ||
+      typeof rawMeta.totalPages !== "number"
+    ) {
+      throw new Error("Thông tin phân trang hồ sơ ứng viên không hợp lệ.");
+    }
+
+    return {
+      total,
+      items: response.items as PublicCareerProfile[],
+      meta: {
+        total,
+        page: rawMeta.page,
+        limit: rawMeta.limit,
+        totalPages: rawMeta.totalPages,
+      },
+    };
   },
 
   getPublicCareerProfile: async (

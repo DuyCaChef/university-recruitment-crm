@@ -35,11 +35,46 @@ export interface PublicCareerProfile {
 }
 
 export interface CareerProfileSearchParams {
+  page?: number;
+  limit?: number;
+  keyword?: string;
   major?: string;
+  faculty?: string;
+  academicYear?: number;
+  skills?: string[];
   skill?: string;
+  hasExperience?: boolean;
+  experienceKeyword?: string;
+  hasProject?: boolean;
+  projectKeyword?: string;
+  sortBy?: "updatedAt" | "fullName" | "academicYear";
+  sortOrder?: "asc" | "desc";
+}
+
+export interface CareerProfileSearchMeta {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface CareerProfileFilterDraft {
+  keyword: string;
+  major: string;
+  faculty: string;
+  academicYear: string;
+  skills: string;
+  hasExperience: "any" | "true" | "false";
+  experienceKeyword: string;
+  hasProject: "any" | "true" | "false";
+  projectKeyword: string;
+  sortBy: NonNullable<CareerProfileSearchParams["sortBy"]>;
+  sortOrder: NonNullable<CareerProfileSearchParams["sortOrder"]>;
+  limit: number;
 }
 
 export interface CareerProfileListResponse {
   total: number;
   items: PublicCareerProfile[];
+  meta: CareerProfileSearchMeta;
 }
