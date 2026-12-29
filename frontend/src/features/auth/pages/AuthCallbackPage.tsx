@@ -3,13 +3,27 @@ import { useEffect, type ReactElement } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { getCurrentUser } from "../api/authApi";
-import type { ApiErrorPayload } from "../types";
+import { getDefaultRouteByRole } from "../utils/authSession";
+import type { ApiErrorPayload, AuthUser, UserRole } from "../types";
+import type { CurrentUser } from "@/shared/types/common.types";
+
+const extractUserRoles = (
+  user: CurrentUser | Partial<AuthUser>,
+): UserRole[] | undefined => {
+  if ("roles" in user && Array.isArray(user.roles) && user.roles.length > 0) {
+    return user.roles;
+  }
+  if ("role" in user && user.role) {
+    return [user.role];
+  }
+  return undefined;
+};
 
 /**
  * AuthCallbackPage — Hoàn tất Google SSO và nạp ngữ cảnh người dùng.
  *
- * Luồng: nhận token → lưu access_token → GET /users/me → lưu user_info
- * → chuyển đến danh sách việc làm của sinh viên.
+ * Luồng: nhận token → lưu access_token → GET /auth/current-user → lưu user_info
+ * → điều hướng theo vai trò người dùng.
  */
 const getAuthErrorCode = (error: unknown): string => {
   if (axios.isAxiosError<ApiErrorPayload>(error)) {
@@ -72,7 +86,9 @@ export default function AuthCallbackPage(): ReactElement {
         }
 
         localStorage.setItem("user_info", JSON.stringify(currentUser));
-        navigate("/student/jobs", { replace: true });
+        navigate(getDefaultRouteByRole(extractUserRoles(currentUser)), {
+          replace: true,
+        });
       } catch (error: unknown) {
         localStorage.removeItem("access_token");
         localStorage.removeItem("user_info");

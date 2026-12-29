@@ -26,6 +26,17 @@ export function resolveHeaderPageMeta(
   pathname: string,
   navItems: NavItem[],
 ): HeaderPageMeta {
+  if (matchPath("/student/jobs/:jobId", pathname)) {
+    return {
+      title: "Chi tiết việc làm",
+      breadcrumbs: [
+        { label: "Việc làm", to: "/student/jobs" },
+        { label: "Chi tiết tin" },
+      ],
+      backTo: "/student/jobs",
+    };
+  }
+
   if (matchPath("/career-center/crm/companies/:companyId", pathname)) {
     return {
       title: "Hồ sơ doanh nghiệp 360°",

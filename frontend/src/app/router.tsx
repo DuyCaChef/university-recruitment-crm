@@ -94,12 +94,12 @@ export function AppRouter() {
                   />
                 }
               >
-                <Route path="/student/saved-jobs" element={<StudentSavedJobsPage />} />
+                <Route path="/student/saved-jobs"    element={<StudentSavedJobsPage />} />
+                <Route path="/student/profile"       element={<StudentProfilePage />} />
+                <Route path="/student/applications"  element={<StudentJobsPage />} />
+                <Route path="/student/interviews"    element={<StudentJobsPage />} />
+                <Route path="/student/notifications" element={<StudentJobsPage />} />
               </Route>
-              <Route path="/student/profile"       element={<StudentProfilePage />} />
-              <Route path="/student/applications"  element={<StudentJobsPage />} />
-              <Route path="/student/interviews"    element={<StudentJobsPage />} />
-              <Route path="/student/notifications" element={<StudentJobsPage />} />
             </Route>
 
             {/* Employer — AppLayout role=EMPLOYER (chỉ cho phép vai trò EMPLOYER) */}
@@ -148,32 +148,34 @@ export function AppRouter() {
             </Route>
 
             {/* System Admin — AppLayout role=SYSTEM_ADMIN */}
-            <Route element={<AppLayout role="SYSTEM_ADMIN" userName="Quản trị viên" />}>
-              <Route path="/admin" element={<Navigate to="/admin/users" replace />} />
-              <Route
-                path="/admin/users"
-                element={
-                  <div className="rounded-card bg-surface p-6 text-h3 font-semibold text-ink shadow-sm border border-line">
-                    Quản lý người dùng
-                  </div>
-                }
-              />
-              <Route
-                path="/admin/roles"
-                element={
-                  <div className="rounded-card bg-surface p-6 text-h3 font-semibold text-ink shadow-sm border border-line">
-                    Phân quyền
-                  </div>
-                }
-              />
-              <Route
-                path="/admin/audit"
-                element={
-                  <div className="rounded-card bg-surface p-6 text-h3 font-semibold text-ink shadow-sm border border-line">
-                    Nhật ký kiểm toán
-                  </div>
-                }
-              />
+            <Route element={<ProtectedWorkspaceGuard allowedRoles={["SYSTEM_ADMIN"]} />}>
+              <Route element={<AppLayout role="SYSTEM_ADMIN" userName="Quản trị viên" />}>
+                <Route path="/admin" element={<Navigate to="/admin/users" replace />} />
+                <Route
+                  path="/admin/users"
+                  element={
+                    <div className="rounded-card bg-surface p-6 text-h3 font-semibold text-ink shadow-sm border border-line">
+                      Quản lý người dùng
+                    </div>
+                  }
+                />
+                <Route
+                  path="/admin/roles"
+                  element={
+                    <div className="rounded-card bg-surface p-6 text-h3 font-semibold text-ink shadow-sm border border-line">
+                      Phân quyền
+                    </div>
+                  }
+                />
+                <Route
+                  path="/admin/audit"
+                  element={
+                    <div className="rounded-card bg-surface p-6 text-h3 font-semibold text-ink shadow-sm border border-line">
+                      Nhật ký kiểm toán
+                    </div>
+                  }
+                />
+              </Route>
             </Route>
           </Route>
 
