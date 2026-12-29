@@ -2,15 +2,19 @@ import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  Briefcase,
   Check,
   ChevronDown,
   Filter,
+  FolderGit2,
+  GraduationCap,
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Wrench,
   X,
 } from "lucide-react";
-import { Button, Input } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { cn } from "@/shared/lib/cn";
 import type {
   CareerProfileActiveFilter,
@@ -87,11 +91,18 @@ function FilterSelectDropdown<T extends string>({
           open
             ? "border-brand-500 bg-brand-50 text-brand-800 ring-2 ring-brand-100"
             : "border-line-strong text-ink hover:border-brand-400",
-          compact && "h-11 min-w-36",
+          compact && "h-11 min-w-36 shadow-sm",
         )}
       >
         <span className="truncate">
-          {compact ? `${label}: ${selectedLabel}` : selectedLabel}
+          {compact ? (
+            <>
+              <span className="text-ink-3">{label}: </span>
+              <span className="font-semibold text-ink">{selectedLabel}</span>
+            </>
+          ) : (
+            selectedLabel
+          )}
         </span>
         <ChevronDown
           className={cn(
@@ -145,6 +156,56 @@ function FilterSelectDropdown<T extends string>({
   );
 }
 
+interface SegmentedToggleProps<T extends string> {
+  label: string;
+  value: T;
+  options: readonly FilterOption<T>[];
+  activeClassName: string;
+  onChange: (value: T) => void;
+}
+
+function SegmentedToggle<T extends string>({
+  label,
+  value,
+  options,
+  activeClassName,
+  onChange,
+}: SegmentedToggleProps<T>): ReactElement {
+  return (
+    <div>
+      <span className="mb-1.5 block text-caption font-semibold text-ink-2">
+        {label}
+      </span>
+      <div
+        role="radiogroup"
+        aria-label={label}
+        className="grid grid-cols-3 gap-1 rounded-input border border-line bg-canvas p-1"
+      >
+        {options.map((option) => {
+          const active = option.value === value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onChange(option.value)}
+              className={cn(
+                "h-8 rounded-lg px-2 text-caption font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                active
+                  ? cn("shadow-sm", activeClassName)
+                  : "text-ink-2 hover:bg-surface hover:text-ink",
+              )}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export interface CareerProfileFilterBarProps {
   draft: CareerProfileFilterDraft;
   isFetching: boolean;
@@ -160,22 +221,24 @@ export interface CareerProfileFilterBarProps {
   onRemoveActiveFilter: (key: CareerProfileActiveFilter["key"]) => void;
 }
 
-const EXPERIENCE_OPTIONS: FilterOption<
+const EXPERIENCE_SEGMENT_OPTIONS: FilterOption<
   CareerProfileFilterDraft["hasExperience"]
 >[] = [
-  { value: "any", label: "Không giới hạn" },
-  { value: "true", label: "Có kinh nghiệm" },
-  { value: "false", label: "Chưa có kinh nghiệm" },
+  { value: "any", label: "Tất cả" },
+  { value: "true", label: "Có KN" },
+  { value: "false", label: "Chưa có" },
 ];
 
-const PROJECT_OPTIONS: FilterOption<CareerProfileFilterDraft["hasProject"]>[] = [
-  { value: "any", label: "Không giới hạn" },
-  { value: "true", label: "Có dự án" },
-  { value: "false", label: "Chưa có dự án" },
+const PROJECT_SEGMENT_OPTIONS: FilterOption<
+  CareerProfileFilterDraft["hasProject"]
+>[] = [
+  { value: "any", label: "Tất cả" },
+  { value: "true", label: "Có DA" },
+  { value: "false", label: "Chưa có" },
 ];
 
 const SORT_OPTIONS: FilterOption<CareerProfileFilterDraft["sortBy"]>[] = [
-  { value: "updatedAt", label: "Hồ sơ cập nhật gần đây" },
+  { value: "updatedAt", label: "Cập nhật gần đây" },
   { value: "fullName", label: "Họ và tên" },
   { value: "academicYear", label: "Khóa tuyển sinh" },
 ];
@@ -215,23 +278,55 @@ export function CareerProfileFilterBar({
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const advancedPanelId = useId();
 
+  const academicDraftCount =
+    Number(Boolean(draft.faculty.trim())) +
+    Number(Boolean(draft.academicYear.trim()));
+  const experienceDraftCount =
+    Number(draft.hasExperience !== "any") +
+    Number(Boolean(draft.experienceKeyword.trim()));
+  const projectDraftCount =
+    Number(draft.hasProject !== "any") +
+    Number(Boolean(draft.projectKeyword.trim()));
+  const totalAdvancedDraftCount =
+    academicDraftCount + experienceDraftCount + projectDraftCount;
+
+  const handleClearAdvanced = (): void => {
+    onDraftChange("faculty", "");
+    onDraftChange("academicYear", "");
+    onDraftChange("hasExperience", "any");
+    onDraftChange("experienceKeyword", "");
+    onDraftChange("hasProject", "any");
+    onDraftChange("projectKeyword", "");
+  };
+
   return (
     <section
       aria-label="Tìm kiếm và lọc hồ sơ ứng viên"
-      className="rounded-panel border border-line bg-surface shadow-sm"
+      className="overflow-hidden rounded-panel border border-line bg-surface shadow-sm"
     >
-      <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2 md:px-5 md:pt-5">
-        <div className="flex min-w-0 items-center gap-2">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 md:px-5 md:pt-5">
+        <div className="flex min-w-0 items-center gap-2.5">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-input bg-brand-50 text-brand-600">
             <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
           </span>
-          <h2 className="truncate text-body-lg font-semibold text-ink">
-            Tiêu chí tìm kiếm
-          </h2>
+          <div className="min-w-0">
+            <h2 className="truncate text-body-lg font-bold text-ink">
+              Tiêu chí tìm kiếm
+            </h2>
+            <p className="truncate text-caption text-ink-3">
+              Lọc theo từ khóa, ngành học, kỹ năng và năng lực thực tiễn
+            </p>
+          </div>
         </div>
+
         {activeFilters.length > 0 && (
-          <span className="shrink-0 rounded-pill border border-warning-border bg-sand-100 px-2.5 py-1 text-caption font-semibold text-sand-ink">
-            {activeFilters.length} đang áp dụng
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-warning-border bg-sand-100 px-3 py-1 text-caption font-semibold text-sand-ink">
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-pill bg-sand"
+            />
+            <span>{activeFilters.length} đang áp dụng</span>
           </span>
         )}
       </div>
@@ -241,37 +336,109 @@ export function CareerProfileFilterBar({
           event.preventDefault();
           onSubmit();
         }}
-        className="space-y-3 px-4 pb-4 md:px-5 md:pb-5"
       >
-        <div className="grid gap-3 md:grid-cols-2 desktop:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
-          <Input
-            label="Từ khóa"
-            placeholder="Tên, ngành, kỹ năng..."
-            value={draft.keyword}
-            maxLength={200}
-            onChange={(event) => onDraftChange("keyword", event.target.value)}
-          />
-          <Input
-            label="Ngành đào tạo"
-            placeholder="Ví dụ: Công nghệ thông tin"
-            value={draft.major}
-            maxLength={150}
-            onChange={(event) => onDraftChange("major", event.target.value)}
-          />
-          <Input
-            label="Kỹ năng"
-            placeholder="React, SQL, Tiếng Anh"
-            helperText="Phân tách bằng dấu phẩy; khớp bất kỳ."
-            value={draft.skills}
-            maxLength={500}
-            onChange={(event) => onDraftChange("skills", event.target.value)}
-          />
-          <div className="desktop:pt-7">
+        {/* Hàng tìm kiếm chính — Command Bar thống nhất */}
+        <div className="px-4 pb-3.5 md:px-5">
+          <div className="grid grid-cols-1 gap-2 rounded-card border border-line bg-canvas p-1.5 md:grid-cols-2 desktop:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+            {/* Từ khóa */}
+            <label className="flex h-11 min-w-0 items-center gap-2 rounded-input border border-transparent bg-surface px-3 transition-all focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100">
+              <Search
+                className="h-4 w-4 shrink-0 text-ink-3"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                aria-label="Từ khóa"
+                placeholder="Từ khóa (tên, ngành, kỹ năng...)"
+                value={draft.keyword}
+                maxLength={200}
+                onChange={(event) =>
+                  onDraftChange("keyword", event.target.value)
+                }
+                className="w-full min-w-0 bg-transparent text-small font-medium text-ink placeholder:font-normal placeholder:text-ink-3 focus:outline-none"
+              />
+              {draft.keyword && (
+                <button
+                  type="button"
+                  aria-label="Xóa từ khóa"
+                  onClick={() => onDraftChange("keyword", "")}
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-pill text-ink-3 transition-colors hover:bg-subtle hover:text-ink"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </label>
+
+            {/* Ngành đào tạo */}
+            <label className="flex h-11 min-w-0 items-center gap-2 rounded-input border border-transparent bg-surface px-3 transition-all focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100">
+              <GraduationCap
+                className="h-4 w-4 shrink-0 text-ink-3"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                aria-label="Ngành đào tạo"
+                placeholder="Ngành đào tạo (vd: CNTT)"
+                value={draft.major}
+                maxLength={150}
+                onChange={(event) => onDraftChange("major", event.target.value)}
+                className="w-full min-w-0 bg-transparent text-small font-medium text-ink placeholder:font-normal placeholder:text-ink-3 focus:outline-none"
+              />
+              {draft.major && (
+                <button
+                  type="button"
+                  aria-label="Xóa ngành đào tạo"
+                  onClick={() => onDraftChange("major", "")}
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-pill text-ink-3 transition-colors hover:bg-subtle hover:text-ink"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </label>
+
+            {/* Kỹ năng — icon Wrench phù hợp */}
+            <label className="flex h-11 min-w-0 items-center gap-2 rounded-input border border-transparent bg-surface px-3 transition-all focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100">
+              <Wrench
+                className="h-4 w-4 shrink-0 text-ink-3"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                aria-label="Kỹ năng"
+                placeholder="Kỹ năng: React, SQL, Tiếng Anh"
+                title="Phân tách bằng dấu phẩy; khớp bất kỳ kỹ năng nào."
+                value={draft.skills}
+                maxLength={500}
+                onChange={(event) =>
+                  onDraftChange("skills", event.target.value)
+                }
+                className="w-full min-w-0 bg-transparent text-small font-medium text-ink placeholder:font-normal placeholder:text-ink-3 focus:outline-none"
+              />
+              {draft.skills && (
+                <button
+                  type="button"
+                  aria-label="Xóa kỹ năng"
+                  onClick={() => onDraftChange("skills", "")}
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-pill text-ink-3 transition-colors hover:bg-subtle hover:text-ink"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+              <span
+                title="Phân tách bằng dấu phẩy; khớp bất kỳ kỹ năng nào."
+                aria-label="Phân tách bằng dấu phẩy; khớp bất kỳ kỹ năng nào."
+                className="inline-flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full bg-subtle text-[10px] font-bold text-ink-2"
+              >
+                ?
+              </span>
+            </label>
+
+            {/* Nút tìm ứng viên */}
             <Button
               type="submit"
               variant="primary"
               size="md"
-              className="w-full desktop:min-w-36 desktop:w-auto"
+              className="h-11 w-full rounded-input shadow-sm desktop:w-auto desktop:min-w-36"
               isLoading={isFetching}
             >
               {!isFetching && <Search className="h-4 w-4" aria-hidden="true" />}
@@ -280,43 +447,37 @@ export function CareerProfileFilterBar({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-input bg-subtle/60 px-2 py-2">
-          <Button
+        {/* Thanh điều khiển phụ */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-line bg-subtle px-4 py-2.5 md:px-5">
+          <button
             type="button"
-            variant="ghost"
-            size="md"
-            className={cn(
-              "group h-11 border-0 bg-transparent px-2.5 text-clay-ink shadow-none transition-colors hover:bg-transparent hover:text-clay-600 hover:shadow-none hover:translate-y-0 active:bg-transparent active:translate-y-0 active:shadow-none focus-visible:bg-transparent",
-              advancedOpen && "text-clay-600",
-            )}
             aria-expanded={advancedOpen}
             aria-controls={advancedPanelId}
             onClick={() => setAdvancedOpen((previous) => !previous)}
+            className={cn(
+              "inline-flex h-10 items-center gap-2 rounded-pill border px-3.5 text-small font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+              advancedOpen || advancedFilterCount > 0
+                ? "border-clay-600 bg-clay-100 text-clay-ink"
+                : "border-warning-border bg-clay-100 text-clay-ink hover:border-clay-600",
+            )}
           >
-            <Filter className="h-4 w-4" aria-hidden="true" />
-            <span
-              className={cn(
-                "underline-offset-4 decoration-1",
-                advancedOpen
-                  ? "underline"
-                  : "group-hover:underline group-focus-visible:underline",
-              )}
-            >
+            <Filter className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
               {advancedOpen ? "Ẩn bộ lọc nâng cao" : "Bộ lọc nâng cao"}
             </span>
             {advancedFilterCount > 0 && (
-              <span className="text-caption font-bold text-clay-ink">
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-pill bg-clay-600 px-1.5 text-caption font-bold tabular-nums text-white">
                 {advancedFilterCount}
               </span>
             )}
             <ChevronDown
               className={cn(
-                "h-4 w-4 transition-transform duration-200",
+                "h-4 w-4 shrink-0 transition-transform duration-200",
                 advancedOpen && "rotate-180",
               )}
               aria-hidden="true"
             />
-          </Button>
+          </button>
 
           <div className="flex flex-wrap items-center gap-2">
             <FilterSelectDropdown
@@ -326,6 +487,8 @@ export function CareerProfileFilterBar({
               onChange={(value) => onDraftChange("sortBy", value)}
               compact
             />
+
+            {/* Giữ nguyên thiết kế nút Tăng/Giảm dần theo phiên bản cũ */}
             <Button
               type="button"
               variant="outline"
@@ -355,6 +518,7 @@ export function CareerProfileFilterBar({
                 {draft.sortOrder === "asc" ? "Tăng dần" : "Giảm dần"}
               </span>
             </Button>
+
             <FilterSelectDropdown
               label="Số kết quả"
               value={String(draft.limit)}
@@ -362,6 +526,7 @@ export function CareerProfileFilterBar({
               onChange={(value) => onDraftChange("limit", Number(value))}
               compact
             />
+
             <Button
               type="button"
               variant="outline"
@@ -375,89 +540,250 @@ export function CareerProfileFilterBar({
           </div>
         </div>
 
-        {advancedOpen && (
-          <div
-            id={advancedPanelId}
-            className="grid gap-4 border-t border-line pt-4 md:grid-cols-2 desktop:grid-cols-3"
-          >
-            <section className="space-y-3 border-l-2 border-warning-border pl-3">
-              <h3 className="text-small font-semibold text-sand-ink">
-                Học thuật
-              </h3>
-              <Input
-                label="Khoa"
-                placeholder="Nhập tên khoa"
-                value={draft.faculty}
-                maxLength={150}
-                onChange={(event) =>
-                  onDraftChange("faculty", event.target.value)
-                }
-              />
-              <Input
-                label="Khóa tuyển sinh"
-                type="number"
-                min={1}
-                max={9999}
-                step={1}
-                inputMode="numeric"
-                placeholder="Ví dụ: 23 hoặc 2023"
-                value={draft.academicYear}
-                onChange={(event) =>
-                  onDraftChange("academicYear", event.target.value)
-                }
-              />
-            </section>
-            <section className="space-y-3 border-l-2 border-success-border pl-3">
-              <h3 className="text-small font-semibold text-success-ink">
-                Kinh nghiệm
-              </h3>
-              <FilterSelectDropdown
-                label="Kinh nghiệm"
-                value={draft.hasExperience}
-                options={EXPERIENCE_OPTIONS}
-                onChange={(value) => onDraftChange("hasExperience", value)}
-              />
-              <Input
-                label="Từ khóa kinh nghiệm"
-                placeholder="Công ty hoặc vị trí"
-                value={draft.experienceKeyword}
-                maxLength={150}
-                onChange={(event) =>
-                  onDraftChange("experienceKeyword", event.target.value)
-                }
-              />
-            </section>
-            <section className="space-y-3 border-l-2 border-info-border pl-3">
-              <h3 className="text-small font-semibold text-info-ink">Dự án</h3>
-              <FilterSelectDropdown
-                label="Dự án"
-                value={draft.hasProject}
-                options={PROJECT_OPTIONS}
-                onChange={(value) => onDraftChange("hasProject", value)}
-              />
-              <Input
-                label="Từ khóa dự án"
-                placeholder="Tên, vai trò hoặc công nghệ"
-                value={draft.projectKeyword}
-                maxLength={150}
-                onChange={(event) =>
-                  onDraftChange("projectKeyword", event.target.value)
-                }
-              />
-            </section>
-          </div>
-        )}
+        {/* Panel Bộ lọc nâng cao — 3 thẻ con Tonal mở trượt mượt */}
+        <div
+          id={advancedPanelId}
+          aria-hidden={!advancedOpen}
+          className={cn(
+            "grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none",
+            advancedOpen
+              ? "grid-rows-[1fr] opacity-100"
+              : "pointer-events-none grid-rows-[0fr] opacity-0",
+          )}
+        >
+          <div className="overflow-hidden">
+            <div className="space-y-4 border-t border-line bg-canvas px-4 py-4 pb-5 md:px-5">
+              <div className="grid gap-3.5 md:grid-cols-2 desktop:grid-cols-3">
+                {/* Thẻ 1: Học thuật (Sand) */}
+                <section className="overflow-hidden rounded-card border-[1.5px] border-warning-border bg-surface shadow-sm">
+                  <div className="flex items-center justify-between gap-2 border-b border-warning-border bg-sand-100 px-3.5 py-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-warning-border bg-surface text-sand-ink">
+                        <GraduationCap
+                          className="h-4 w-4"
+                          aria-hidden="true"
+                        />
+                      </span>
+                      <h3 className="text-small font-bold text-sand-ink">
+                        Học thuật
+                      </h3>
+                    </div>
+                    <span
+                      className={cn(
+                        "rounded-pill border px-2 py-0.5 text-caption font-semibold tabular-nums",
+                        academicDraftCount > 0
+                          ? "border-warning-border bg-sand text-ink"
+                          : "border-warning-border bg-surface text-sand-ink",
+                      )}
+                    >
+                      {academicDraftCount > 0
+                        ? `${academicDraftCount} đang chọn`
+                        : "2 trường"}
+                    </span>
+                  </div>
 
+                  <div className="space-y-3 p-3.5">
+                    <div>
+                      <label
+                        htmlFor={`${advancedPanelId}-faculty`}
+                        className="mb-1.5 block text-caption font-semibold text-ink-2"
+                      >
+                        Khoa
+                      </label>
+                      <input
+                        id={`${advancedPanelId}-faculty`}
+                        type="text"
+                        placeholder="Ví dụ: Công nghệ thông tin"
+                        value={draft.faculty}
+                        maxLength={150}
+                        onChange={(event) =>
+                          onDraftChange("faculty", event.target.value)
+                        }
+                        className="h-10 w-full rounded-input border border-line-strong bg-surface px-3 text-small text-ink placeholder:text-ink-3 transition-colors focus:border-warning-border focus:outline-none focus:ring-2 focus:ring-sand-100"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor={`${advancedPanelId}-year`}
+                        className="mb-1.5 block text-caption font-semibold text-ink-2"
+                      >
+                        Khóa tuyển sinh
+                      </label>
+                      <input
+                        id={`${advancedPanelId}-year`}
+                        type="number"
+                        min={1}
+                        max={9999}
+                        step={1}
+                        inputMode="numeric"
+                        placeholder="Ví dụ: 23 hoặc 2023"
+                        value={draft.academicYear}
+                        onChange={(event) =>
+                          onDraftChange("academicYear", event.target.value)
+                        }
+                        className="h-10 w-full rounded-input border border-line-strong bg-surface px-3 text-small tabular-nums text-ink placeholder:text-ink-3 transition-colors focus:border-warning-border focus:outline-none focus:ring-2 focus:ring-sand-100"
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                {/* Thẻ 2: Kinh nghiệm (Sage) */}
+                <section className="overflow-hidden rounded-card border-[1.5px] border-success-border bg-surface shadow-sm">
+                  <div className="flex items-center justify-between gap-2 border-b border-success-border bg-sage-100 px-3.5 py-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-success-border bg-surface text-sage-ink">
+                        <Briefcase className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <h3 className="text-small font-bold text-sage-ink">
+                        Kinh nghiệm
+                      </h3>
+                    </div>
+                    <span
+                      className={cn(
+                        "rounded-pill border px-2 py-0.5 text-caption font-semibold tabular-nums",
+                        experienceDraftCount > 0
+                          ? "border-sage-600 bg-sage-600 text-white"
+                          : "border-success-border bg-surface text-sage-ink",
+                      )}
+                    >
+                      {experienceDraftCount > 0
+                        ? `${experienceDraftCount} đang chọn`
+                        : "2 trường"}
+                    </span>
+                  </div>
+
+                  <div className="space-y-3 p-3.5">
+                    <SegmentedToggle
+                      label="Trạng thái kinh nghiệm"
+                      value={draft.hasExperience}
+                      options={EXPERIENCE_SEGMENT_OPTIONS}
+                      activeClassName="bg-sage-600 text-white"
+                      onChange={(value) =>
+                        onDraftChange("hasExperience", value)
+                      }
+                    />
+
+                    <div>
+                      <label
+                        htmlFor={`${advancedPanelId}-exp-kw`}
+                        className="mb-1.5 block text-caption font-semibold text-ink-2"
+                      >
+                        Từ khóa kinh nghiệm
+                      </label>
+                      <input
+                        id={`${advancedPanelId}-exp-kw`}
+                        type="text"
+                        placeholder="Công ty hoặc vị trí"
+                        value={draft.experienceKeyword}
+                        maxLength={150}
+                        onChange={(event) =>
+                          onDraftChange("experienceKeyword", event.target.value)
+                        }
+                        className="h-10 w-full rounded-input border border-line-strong bg-surface px-3 text-small text-ink placeholder:text-ink-3 transition-colors focus:border-success-border focus:outline-none focus:ring-2 focus:ring-sage-100"
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                {/* Thẻ 3: Dự án (Mist) */}
+                <section className="overflow-hidden rounded-card border-[1.5px] border-info-border bg-surface shadow-sm md:col-span-2 desktop:col-span-1">
+                  <div className="flex items-center justify-between gap-2 border-b border-info-border bg-mist-100 px-3.5 py-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-info-border bg-surface text-mist-ink">
+                        <FolderGit2 className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <h3 className="text-small font-bold text-mist-ink">
+                        Dự án
+                      </h3>
+                    </div>
+                    <span
+                      className={cn(
+                        "rounded-pill border px-2 py-0.5 text-caption font-semibold tabular-nums",
+                        projectDraftCount > 0
+                          ? "border-brand-600 bg-brand-600 text-white"
+                          : "border-info-border bg-surface text-mist-ink",
+                      )}
+                    >
+                      {projectDraftCount > 0
+                        ? `${projectDraftCount} đang chọn`
+                        : "2 trường"}
+                    </span>
+                  </div>
+
+                  <div className="space-y-3 p-3.5">
+                    <SegmentedToggle
+                      label="Trạng thái dự án"
+                      value={draft.hasProject}
+                      options={PROJECT_SEGMENT_OPTIONS}
+                      activeClassName="bg-brand-600 text-white"
+                      onChange={(value) => onDraftChange("hasProject", value)}
+                    />
+
+                    <div>
+                      <label
+                        htmlFor={`${advancedPanelId}-proj-kw`}
+                        className="mb-1.5 block text-caption font-semibold text-ink-2"
+                      >
+                        Từ khóa dự án
+                      </label>
+                      <input
+                        id={`${advancedPanelId}-proj-kw`}
+                        type="text"
+                        placeholder="Tên, vai trò hoặc công nghệ"
+                        value={draft.projectKeyword}
+                        maxLength={150}
+                        onChange={(event) =>
+                          onDraftChange("projectKeyword", event.target.value)
+                        }
+                        className="h-10 w-full rounded-input border border-line-strong bg-surface px-3 text-small text-ink placeholder:text-ink-3 transition-colors focus:border-info-border focus:outline-none focus:ring-2 focus:ring-mist-100"
+                      />
+                    </div>
+                  </div>
+                </section>
+              </div>
+
+              {/* Thanh hành động cuối panel nâng cao */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <p className="text-caption text-ink-2">
+                  {totalAdvancedDraftCount > 0
+                    ? `Đang chọn ${totalAdvancedDraftCount} tiêu chí nâng cao. Nhấn Áp dụng bộ lọc để cập nhật danh sách.`
+                    : "Chọn nhanh trạng thái kinh nghiệm hoặc dự án để thu hẹp hồ sơ phù hợp."}
+                </p>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={totalAdvancedDraftCount === 0}
+                    onClick={handleClearAdvanced}
+                    className="inline-flex h-9 items-center justify-center rounded-button px-3 text-caption font-semibold text-clay-ink transition-colors hover:bg-clay-100 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    Xóa lọc nâng cao
+                  </button>
+                  <Button type="submit" variant="primary" size="sm">
+                    Áp dụng bộ lọc
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Lỗi validate */}
         {validationError && (
-          <p className="text-small text-danger-ink" role="alert">
+          <p
+            className="border-t border-danger-border bg-danger-bg px-4 py-2 text-small text-danger-ink md:px-5"
+            role="alert"
+          >
             {validationError}
           </p>
         )}
 
+        {/* Dải Active Filter Chips */}
         {activeFilters.length > 0 && (
           <div
             aria-label="Tiêu chí đang áp dụng"
-            className="flex flex-wrap items-center gap-2 border-t border-line pt-3"
+            className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 md:px-5"
           >
             <span className="text-caption font-semibold text-ink-2">
               Đang lọc:
@@ -469,7 +795,7 @@ export function CareerProfileFilterBar({
                 onClick={() => onRemoveActiveFilter(filter.key)}
                 aria-label={`Bỏ bộ lọc ${filter.label}`}
                 className={cn(
-                  "inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-pill border px-3 py-1 text-caption font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                  "inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-pill border px-3 py-1 text-caption font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
                   getActiveFilterClassName(filter.key),
                 )}
               >
@@ -479,6 +805,13 @@ export function CareerProfileFilterBar({
                 <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               </button>
             ))}
+            <button
+              type="button"
+              onClick={onReset}
+              className="ml-auto text-caption font-semibold text-danger-ink hover:underline"
+            >
+              Xóa tất cả
+            </button>
           </div>
         )}
 
