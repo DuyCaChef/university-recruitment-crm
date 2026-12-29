@@ -140,14 +140,14 @@ export function parsePublicJobSearchParams(
   const rawSkills = searchParams.get("skills");
   const skills = rawSkills
     ? Array.from(
-        new Set(
-          rawSkills
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean)
-            .slice(0, MAX_PUBLIC_JOB_SKILL_FILTERS),
-        ),
-      )
+      new Set(
+        rawSkills
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, MAX_PUBLIC_JOB_SKILL_FILTERS),
+      ),
+    )
     : undefined;
 
   const rawDeadlineFrom = searchParams.get("deadlineFrom")?.trim();
@@ -314,6 +314,90 @@ export function getPublicDeadlineMeta(
     label: `Hạn ${formatDateOnlyVi(clean)}`,
     urgency: "normal",
   };
+}
+
+export const PUBLIC_JOB_TYPE_BADGE_CLASS: Record<EmploymentType, string> = {
+  INTERNSHIP: "border-warning-border bg-sand-100 text-sand-ink",
+  FULL_TIME: "border-brand-200 bg-brand-50 text-brand-700",
+  PART_TIME: "border-info-border bg-mist-100 text-mist-ink",
+  CONTRACT: "border-line bg-mauve-100 text-mauve-ink",
+};
+
+/**
+ * Kiểu chữ trần + vạch dọc ngữ nghĩa cho dòng meta đầu thẻ (Registry Stamp).
+ * Không dùng nền pastel hay viền pill bo tròn.
+ */
+export const PUBLIC_JOB_TYPE_BAR_STYLE: Record<
+  EmploymentType,
+  { bar: string; text: string }
+> = {
+  FULL_TIME: { bar: "bg-brand-600", text: "text-brand-700" },
+  INTERNSHIP: { bar: "bg-sand", text: "text-sand-ink" },
+  PART_TIME: { bar: "bg-mist-ink", text: "text-mist-ink" },
+  CONTRACT: { bar: "bg-mauve-ink", text: "text-mauve-ink" },
+};
+
+function formatAmountShortVi(amount: number): string {
+  if (amount >= 1_000_000) {
+    const millions = amount / 1_000_000;
+    return Number.isInteger(millions)
+      ? String(millions)
+      : millions.toFixed(1).replace(/\.0$/, "").replace(".", ",");
+  }
+  if (amount >= 1_000) {
+    return `${Math.round(amount / 1_000)} nghìn`;
+  }
+  return String(amount);
+}
+
+/**
+ * Định dạng lương rút gọn để sinh viên quét nhanh trên thẻ danh sách.
+ * VD: 9.000.000 – 14.000.000 -> "9 – 14 triệu", 3.500.000 – 5.000.000 -> "3,5 – 5 triệu".
+ */
+export function formatSalaryShortVi(
+  salaryMin: number | null,
+  salaryMax: number | null,
+): string {
+  if (salaryMin === null && salaryMax === null) {
+    return "Thỏa thuận";
+  }
+  if (salaryMin !== null && salaryMax !== null) {
+    if (salaryMin === salaryMax) {
+      return salaryMin >= 1_000_000
+        ? `${formatAmountShortVi(salaryMin)} triệu`
+        : formatAmountShortVi(salaryMin);
+    }
+    if (salaryMin >= 1_000_000 && salaryMax >= 1_000_000) {
+      return `${formatAmountShortVi(salaryMin)} – ${formatAmountShortVi(salaryMax)} triệu`;
+    }
+    const minStr =
+      salaryMin >= 1_000_000
+        ? `${formatAmountShortVi(salaryMin)} triệu`
+        : formatAmountShortVi(salaryMin);
+    const maxStr =
+      salaryMax >= 1_000_000
+        ? `${formatAmountShortVi(salaryMax)} triệu`
+        : formatAmountShortVi(salaryMax);
+    return `${minStr} – ${maxStr}`;
+  }
+  if (salaryMin !== null) {
+    return salaryMin >= 1_000_000
+      ? `Từ ${formatAmountShortVi(salaryMin)} triệu`
+      : `Từ ${formatAmountShortVi(salaryMin)}`;
+  }
+  const maxVal = salaryMax as number;
+  return maxVal >= 1_000_000
+    ? `Tối đa ${formatAmountShortVi(maxVal)} triệu`
+    : `Tối đa ${formatAmountShortVi(maxVal)}`;
+}
+
+/**
+ * Xác định tin mới đăng (trong vòng 48 giờ) để hiển thị tín hiệu nổi bật.
+ */
+export function isRecentlyPostedJob(isoDate: string): boolean {
+  const createdMs = Date.parse(isoDate);
+  if (Number.isNaN(createdMs)) return false;
+  return Date.now() - createdMs <= 48 * 60 * 60 * 1000;
 }
 
 /**

@@ -253,8 +253,8 @@ export function JobDiscoveryFilterPanel({
 
   const isDeadlineRangeInvalid = Boolean(
     params.deadlineFrom &&
-      params.deadlineTo &&
-      params.deadlineFrom > params.deadlineTo,
+    params.deadlineTo &&
+    params.deadlineFrom > params.deadlineTo,
   );
 
   const applySalaryMillions = (
@@ -529,14 +529,14 @@ export function JobDiscoveryFilterPanel({
               <FilterInfoTip text="Tin ghi “Lương thỏa thuận” sẽ tạm ẩn khi lọc theo mức lương." />
               {(params.salaryMin !== undefined ||
                 params.salaryMax !== undefined) && (
-                <button
-                  type="button"
-                  onClick={() => applySalaryMillions("", "")}
-                  className="text-caption font-semibold text-danger-ink transition-colors hover:underline"
-                >
-                  Xóa
-                </button>
-              )}
+                  <button
+                    type="button"
+                    onClick={() => applySalaryMillions("", "")}
+                    className="text-caption font-semibold text-danger-ink transition-colors hover:underline"
+                  >
+                    Xóa
+                  </button>
+                )}
             </span>
           </div>
 
@@ -554,9 +554,9 @@ export function JobDiscoveryFilterPanel({
                     active
                       ? applySalaryMillions("", "")
                       : applySalaryMillions(
-                          formatVndToMillionsDraft(preset.min),
-                          formatVndToMillionsDraft(preset.max),
-                        )
+                        formatVndToMillionsDraft(preset.min),
+                        formatVndToMillionsDraft(preset.max),
+                      )
                   }
                   className={cn(
                     "rounded-pill border px-2.5 py-1 text-caption font-semibold transition-colors",
@@ -727,9 +727,9 @@ export function JobDiscoveryFilterPanel({
                   onClick={() =>
                     active
                       ? onPatch({
-                          deadlineFrom: undefined,
-                          deadlineTo: undefined,
-                        })
+                        deadlineFrom: undefined,
+                        deadlineTo: undefined,
+                      })
                       : onPatch({ deadlineFrom: todayVn, deadlineTo: presetTo })
                   }
                   className={cn(

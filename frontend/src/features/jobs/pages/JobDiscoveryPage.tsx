@@ -7,6 +7,7 @@ import {
   type FormEvent,
   type ReactElement,
 } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import {
   Briefcase,
@@ -29,6 +30,8 @@ import { usePermission } from "@/shared/hooks/usePermission";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import { cn } from "@/shared/lib/cn";
 import { formatCurrency } from "@/shared/lib/formatCurrency";
+import { jobDiscoveryApi } from "../api/jobsApi";
+import { PUBLIC_JOB_QUERY_KEYS } from "../api/queryKeys";
 import { JobDiscoveryCard } from "../components/JobDiscoveryCard";
 import { JobDiscoveryFilterPanel } from "../components/JobDiscoveryFilterPanel";
 import { JobDiscoverySkeleton } from "../components/JobDiscoverySkeleton";
@@ -48,6 +51,8 @@ import { usePublicJobs } from "../hooks/usePublicJobs";
 import type {
   EmploymentType,
   PublicCompanyItem,
+  PublicJobDetail,
+  PublicJobListItem,
   QueryPublicJobsParams,
   WorkMode,
 } from "../types";
@@ -202,11 +207,12 @@ function PageSizeDropdown({
 
 /**
  * JobDiscoveryPage — Trang Danh sách & Tìm kiếm việc làm công khai (Module 07).
- * Kết nối GET /api/v1/jobs và GET /api/v1/jobs/companies.
- * Dành cho mọi vai trò đã đăng nhập có quyền JOB_SEARCH.
+ * - Phương án B: Sidebar lọc nâng cao gọn (sticky trên desktop) + lưới 2 cột Editorial Clean Card.
+ * - Nút Lưu / Bỏ lưu nhanh trực tiếp trên từng thẻ (dành cho STUDENT có JOB_BOOKMARK).
  */
 export function JobDiscoveryPage(): ReactElement {
   const [searchParams, setSearchParams] = useSearchParams();
+  const queryClient = useQueryClient();
   const canBookmark = usePermission("JOB_BOOKMARK");
   const resultsTopRef = useRef<HTMLDivElement>(null);
 
@@ -225,7 +231,6 @@ export function JobDiscoveryPage(): ReactElement {
   const externalKeyword = params.keyword ?? "";
   const externalLocation = params.location ?? "";
 
-  // Đồng bộ state ô tìm kiếm theo URL mà không gọi setState trong useEffect
   const [keywordState, setKeywordState] = useState<{
     synced: string;
     value: string;
@@ -238,6 +243,9 @@ export function JobDiscoveryPage(): ReactElement {
     { id: string; name: string } | undefined
   >(undefined);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
+  const [cardBookmarkError, setCardBookmarkError] = useState<string | null>(
+    null,
+  );
 
   const keywordDraft =
     keywordState.synced === externalKeyword
@@ -273,7 +281,6 @@ export function JobDiscoveryPage(): ReactElement {
   const todayVn = getTodayVnDateString();
   const activeFilterCount = countActivePublicJobFilters(params);
 
-  // Ghi nhớ tên doanh nghiệp đang lọc nếu có trong kết quả hiện tại
   const matchedCompanyInResults = useMemo(() => {
     if (!params.companyId) return undefined;
     return jobs.find((j) => j.company.id === params.companyId)?.company.name;
@@ -283,6 +290,59 @@ export function JobDiscoveryPage(): ReactElement {
     selectedCompany && selectedCompany.id === params.companyId
       ? selectedCompany.name
       : matchedCompanyInResults;
+
+  // Mutation lưu / bỏ lưu nhanh trực tiếp trên từng thẻ
+  const cardBookmarkMutation = useMutation({
+    mutationFn: ({
+      jobId,
+      shouldBookmark,
+    }: {
+      jobId: string;
+      shouldBookmark: boolean;
+    }) =>
+      shouldBookmark
+        ? jobDiscoveryApi.createPublicJobBookmark(jobId)
+        : jobDiscoveryApi.removePublicJobBookmark(jobId),
+    onSuccess: (result) => {
+      setCardBookmarkError(null);
+      queryClient.setQueryData<PublicJobDetail>(
+        PUBLIC_JOB_QUERY_KEYS.detail(result.jobId),
+        (current) =>
+          current
+            ? { ...current, isBookmarked: result.isBookmarked }
+            : current,
+      );
+    },
+    onError: (error) => {
+      setCardBookmarkError(
+        extractApiErrorMessage(
+          error,
+          "Không thể cập nhật trạng thái lưu tin. Vui lòng thử lại.",
+        ),
+      );
+    },
+    onSettled: async (_data, _error, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: PUBLIC_JOB_QUERY_KEYS.detail(variables.jobId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: PUBLIC_JOB_QUERY_KEYS.lists(),
+        }),
+      ]);
+    },
+  });
+
+  const handleToggleCardBookmark = useCallback(
+    (job: PublicJobListItem): void => {
+      if (!canBookmark || cardBookmarkMutation.isPending) return;
+      cardBookmarkMutation.mutate({
+        jobId: job.id,
+        shouldBookmark: !job.isBookmarked,
+      });
+    },
+    [canBookmark, cardBookmarkMutation],
+  );
 
   // Cập nhật URL params giữ đồng bộ & tự động reset về trang 1 khi đổi bộ lọc
   const patchParams = useCallback(
@@ -382,7 +442,10 @@ export function JobDiscoveryPage(): ReactElement {
       keyword: nextKeyword || undefined,
       location: nextLocation || undefined,
     });
-    resultsTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    resultsTopRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
   };
 
   const handleSelectCompany = useCallback(
@@ -434,24 +497,26 @@ export function JobDiscoveryPage(): ReactElement {
   const goToPage = (nextPage: number): void => {
     if (nextPage < 1 || (totalPages > 0 && nextPage > totalPages)) return;
     patchParams({ page: nextPage }, false);
-    resultsTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    resultsTopRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
   };
 
-  // Xây dựng danh sách chip bộ lọc đang bật để gỡ 1 chạm
   const activeFilterChips = useMemo(() => {
     const chips: Array<{
       id: string;
       label: string;
       kind:
-        | "keyword"
-        | "location"
-        | "companyId"
-        | "industry"
-        | "employmentType"
-        | "workMode"
-        | "skill"
-        | "salary"
-        | "deadline";
+      | "keyword"
+      | "location"
+      | "companyId"
+      | "industry"
+      | "employmentType"
+      | "workMode"
+      | "skill"
+      | "salary"
+      | "deadline";
       value?: string;
     }> = [];
 
@@ -537,7 +602,9 @@ export function JobDiscoveryPage(): ReactElement {
     return chips;
   }, [effectiveCompanyName, params]);
 
-  const handleRemoveChip = (chip: (typeof activeFilterChips)[number]): void => {
+  const handleRemoveChip = (
+    chip: (typeof activeFilterChips)[number],
+  ): void => {
     switch (chip.kind) {
       case "keyword":
         clearKeyword();
@@ -573,7 +640,6 @@ export function JobDiscoveryPage(): ReactElement {
     }
   };
 
-  // Tính dãy số trang hiển thị gọn gàng
   const visiblePageNumbers = useMemo(() => {
     if (totalPages <= 1) return [];
     const delta = 2;
@@ -588,10 +654,13 @@ export function JobDiscoveryPage(): ReactElement {
 
   const startIndex = total === 0 ? 0 : (currentPage - 1) * currentLimit + 1;
   const endIndex = Math.min(total, currentPage * currentLimit);
+  const pendingBookmarkJobId = cardBookmarkMutation.isPending
+    ? cardBookmarkMutation.variables?.jobId
+    : undefined;
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      {/* ── Hero Discovery gọn (đảm bảo thấy trọn hàng thẻ đầu trên laptop) ── */}
+      {/* ── Hero Discovery gọn (tối ưu above-the-fold trên laptop) ── */}
       <section
         aria-label="Tìm kiếm việc làm AGU"
         className="agu-signature-hero relative isolate overflow-hidden rounded-panel border border-brand-700/20 p-4 text-white shadow-md md:p-5"
@@ -612,24 +681,26 @@ export function JobDiscoveryPage(): ReactElement {
                 Khám phá việc làm AGU
               </h1>
               <span className="inline-flex items-center gap-1 rounded-pill border border-white/20 bg-white/10 px-2.5 py-0.5 text-caption font-semibold text-white">
-                <ShieldCheck className="h-3.5 w-3.5 text-sand" aria-hidden="true" />
+                <ShieldCheck
+                  className="h-3.5 w-3.5 text-sand"
+                  aria-hidden="true"
+                />
                 <span>Đã xác thực & còn hạn</span>
               </span>
             </div>
 
             {meta && !jobsQuery.isPending && (
               <div className="inline-flex shrink-0 items-center gap-1.5 rounded-pill border border-white/20 bg-white/10 px-3 py-1 backdrop-blur-sm">
-                <Briefcase className="h-3.5 w-3.5 text-sand" aria-hidden="true" />
+                <Briefcase
+                  className="h-3.5 w-3.5 text-sand"
+                  aria-hidden="true"
+                />
                 <span className="text-caption font-semibold tabular-nums text-white">
                   {total} tin đang tuyển
                 </span>
               </div>
             )}
           </div>
-
-          <p className="text-small text-white/80">
-            Tìm theo vị trí, kỹ năng, doanh nghiệp và các tiêu chí bạn quan tâm.
-          </p>
 
           {/* Form tìm kiếm chính */}
           <form
@@ -648,7 +719,7 @@ export function JobDiscoveryPage(): ReactElement {
                 onChange={(event) => handleKeywordChange(event.target.value)}
                 placeholder="Vị trí, kỹ năng, tên công ty (gõ không dấu OK)..."
                 aria-label="Tìm theo từ khóa việc làm"
-                className="h-10 w-full rounded-input border border-line bg-surface pl-10 pr-9 text-small text-ink placeholder:text-ink-3 transition-colors hover:border-brand-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
+                className="h-10 w-full rounded-input bg-surface pl-10 pr-9 text-small text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-sand"
               />
               {keywordDraft && (
                 <button
@@ -674,7 +745,7 @@ export function JobDiscoveryPage(): ReactElement {
                 onChange={(event) => handleLocationChange(event.target.value)}
                 placeholder="Địa điểm (An Giang, Cần Thơ, TP.HCM...)"
                 aria-label="Lọc theo địa điểm làm việc"
-                className="h-10 w-full rounded-input border border-line bg-surface pl-10 pr-9 text-small text-ink placeholder:text-ink-3 transition-colors hover:border-brand-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
+                className="h-10 w-full rounded-input bg-surface pl-10 pr-9 text-small text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-sand"
               />
               {locationDraft && (
                 <button
@@ -690,9 +761,9 @@ export function JobDiscoveryPage(): ReactElement {
 
             <Button
               type="submit"
-              variant="primary"
+              variant="outline"
               size="sm"
-              className="h-10 w-full border border-sand bg-sand px-4 font-semibold text-[var(--c-signature-hero-from)] shadow-sm hover:border-sand-100 hover:bg-sand-100 hover:text-[var(--c-signature-hero-from)] active:bg-sand md:w-auto"
+              className="h-10 w-full border-sand bg-sand px-4 font-semibold text-[var(--c-signature-hero-from)] hover:border-sand-100 hover:bg-sand-100 hover:text-[var(--c-signature-hero-from)] md:w-auto"
             >
               <Search className="h-4 w-4" aria-hidden="true" />
               <span>Tìm việc</span>
@@ -753,7 +824,7 @@ export function JobDiscoveryPage(): ReactElement {
         </div>
       </section>
 
-      {/* ── Khu vực chính 2 cột (Sidebar gọn sticky + cuộn độc lập trên desktop) ── */}
+      {/* ── Khu vực chính 2 cột (Sidebar lọc sticky + Lưới thẻ 2 cột sạch thoáng) ── */}
       <div className="grid grid-cols-1 gap-5 desktop:grid-cols-[288px_minmax(0,1fr)] desktop:items-start">
         <aside
           aria-label="Bộ lọc tìm kiếm việc làm"
@@ -874,7 +945,22 @@ export function JobDiscoveryPage(): ReactElement {
             </div>
           )}
 
-          {/* Nội dung chính: Loading / Error / Empty / Danh sách */}
+          {cardBookmarkError && (
+            <Alert variant="danger" title="Không thể cập nhật lưu tin">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{cardBookmarkError}</span>
+                <button
+                  type="button"
+                  onClick={() => setCardBookmarkError(null)}
+                  className="text-caption font-semibold underline"
+                >
+                  Đóng
+                </button>
+              </div>
+            </Alert>
+          )}
+
+          {/* Nội dung chính: Loading / Error / Empty / Lưới 2 cột */}
           {jobsQuery.isPending ? (
             <JobDiscoverySkeleton count={6} />
           ) : jobsQuery.isError ? (
@@ -925,7 +1011,7 @@ export function JobDiscoveryPage(): ReactElement {
                     variant="outline"
                     size="sm"
                     onClick={handleResetAll}
-                    className="border-danger-border text-danger-ink hover:bg-danger-bg hover:text-danger-ink hover:underline"
+                    className="border-danger-border text-danger-ink hover:bg-danger-bg hover:text-danger-ink"
                   >
                     <FilterX className="h-4 w-4" aria-hidden="true" />
                     <span>Xóa tất cả bộ lọc</span>
@@ -946,7 +1032,7 @@ export function JobDiscoveryPage(): ReactElement {
             <>
               <div
                 className={cn(
-                  "grid grid-cols-1 gap-4 transition-opacity duration-150 desktop:grid-cols-2",
+                  "grid grid-cols-1 gap-4 transition-opacity duration-150 md:grid-cols-2",
                   jobsQuery.isPlaceholderData && "opacity-65",
                 )}
               >
@@ -956,7 +1042,9 @@ export function JobDiscoveryPage(): ReactElement {
                     job={job}
                     fromUrl={fromUrl}
                     todayVn={todayVn}
-                    showBookmarkIndicator={canBookmark}
+                    showBookmarkAction={canBookmark}
+                    isBookmarkPending={pendingBookmarkJobId === job.id}
+                    onToggleBookmark={handleToggleCardBookmark}
                   />
                 ))}
               </div>
@@ -967,7 +1055,7 @@ export function JobDiscoveryPage(): ReactElement {
                   aria-label="Phân trang danh sách việc làm"
                   className="flex flex-col items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 shadow-sm md:flex-row"
                 >
-                  <p className="text-caption text-ink-2 tabular-nums">
+                  <p className="text-caption tabular-nums text-ink-2">
                     Hiển thị{" "}
                     <span className="font-semibold text-ink">
                       {startIndex}–{endIndex}
@@ -1042,7 +1130,7 @@ export function JobDiscoveryPage(): ReactElement {
 
           <div className="relative z-10 flex h-full w-full max-w-md flex-col bg-surface shadow-2xl">
             <div className="flex items-center justify-between border-b border-line px-5 py-4">
-              <span className="text-h4 font-semibold text-ink">
+              <span className="text-h3 font-semibold text-ink">
                 Bộ lọc việc làm
               </span>
               <button
