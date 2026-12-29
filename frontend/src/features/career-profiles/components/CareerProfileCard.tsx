@@ -7,25 +7,69 @@ import {
   FolderKanban,
   GraduationCap,
 } from "lucide-react";
-import { Badge, buttonVariants } from "@/components/ui";
 import { cn } from "@/shared/lib/cn";
 import { formatMonthYear } from "@/shared/lib/formatDate";
 import type { PublicCareerProfile } from "../types";
 import { getNameInitials } from "../utils/profileUtils";
 
-const MAX_VISIBLE_SKILLS = 4;
-const SKILL_TONES = [
-  "border-brand-200 bg-brand-50 text-brand-700",
-  "border-sage-100 bg-sage-100 text-sage-ink",
-  "border-mist-100 bg-mist-100 text-mist-ink",
-  "border-mauve-100 bg-mauve-100 text-mauve-ink",
-  "border-sand-100 bg-sand-100 text-sand-ink",
-] as const;
+const MAX_VISIBLE_SKILLS = 3;
+
+function getProficiencyDotClass(proficiency: string | null): string {
+  if (!proficiency) return "bg-brand-400";
+  const normalized = proficiency.toLowerCase();
+  if (
+    normalized.includes("expert") ||
+    normalized.includes("chuyên sâu") ||
+    normalized.includes("xuất sắc")
+  ) {
+    return "bg-clay-600";
+  }
+  if (
+    normalized.includes("thành thạo") ||
+    normalized.includes("advanced") ||
+    normalized.includes("giỏi")
+  ) {
+    return "bg-sage-600";
+  }
+  if (
+    normalized.includes("khá") ||
+    normalized.includes("intermediate") ||
+    normalized.includes("trung bình")
+  ) {
+    return "bg-brand-600";
+  }
+  return "bg-sand";
+}
+
+function getLatestProjectMeta(
+  project: PublicCareerProfile["projects"][number],
+): string {
+  const parts: string[] = [];
+  if (project.role?.trim()) {
+    parts.push(`Vai trò: ${project.role.trim()}`);
+  }
+  if (project.technologies?.trim()) {
+    parts.push(`Công nghệ: ${project.technologies.trim()}`);
+  }
+  if (project.startDate) {
+    parts.push(
+      `${formatMonthYear(project.startDate)} – ${formatMonthYear(project.endDate)}`,
+    );
+  }
+  return parts.join(" · ");
+}
 
 export interface CareerProfileCardProps {
   profile: PublicCareerProfile;
 }
 
+/**
+ * CareerProfileCard — Phương án 1: Executive Talent Header.
+ * - Loại bỏ thanh gradient ngang trên cùng.
+ * - Đầu thẻ màu xanh đậm đặc trưng AGU (`--c-signature-hero-from`) tạo tương phản rõ trên nền canvas.
+ * - Dải 3 chỉ số bằng chứng năng lực (`Kinh nghiệm` · `Dự án` · `Kỹ năng`) giúp HR quét nhanh trong 3 giây.
+ * - Khối Dự án gần nhất tách bạch rõ nhãn, tên dự án và siêu dữ liệu riêng (vai trò, công nghệ, thời gian dự án).
+ */
 export function CareerProfileCard({
   profile,
 }: CareerProfileCardProps): ReactElement {
@@ -36,176 +80,208 @@ export function CareerProfileCard({
     0,
     profile.skills.length - MAX_VISIBLE_SKILLS,
   );
-  const latestExperience = profile.experiences[0] ?? null;
-  const extraExperiencesCount = Math.max(0, profile.experiences.length - 1);
+  const experiencesCount = profile.experiences.length;
   const projectsCount = profile.projects.length;
+  const skillsCount = profile.skills.length;
+
+  const latestExperience = profile.experiences[0] ?? null;
   const latestProject = profile.projects[0] ?? null;
+  const projectMeta = latestProject ? getLatestProjectMeta(latestProject) : "";
+  const hasBio = Boolean(profile.bio?.trim());
+
+  const headline = latestExperience
+    ? `${latestExperience.position} · ${latestExperience.companyName}`
+    : profile.faculty
+      ? profile.faculty
+      : "Sinh viên Đại học An Giang";
+
+  const footerLabel = latestExperience
+    ? `Kinh nghiệm từ ${formatMonthYear(latestExperience.startDate)}`
+    : profile.faculty
+      ? profile.faculty
+      : "Hồ sơ công khai AGU";
 
   return (
-    <article className="group relative flex flex-col justify-between gap-4 overflow-hidden rounded-card border border-line bg-surface p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md">
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand-500 via-sage to-sand"
-      />
-      <div className="space-y-4">
-        {/* Header: Avatar + Identity */}
-        <div className="flex items-start gap-3.5">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-pill border-2 border-surface bg-brand-100 text-body-lg font-bold text-brand-700 shadow-sm ring-1 ring-brand-200">
-            {profile.avatarUrl && !avatarFailed ? (
-              <img
-                src={profile.avatarUrl}
-                alt={profile.fullName}
-                onError={() => setAvatarFailed(true)}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <span aria-hidden="true">
-                {getNameInitials(profile.fullName)}
-              </span>
-            )}
-          </div>
-
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="min-w-0 truncate text-h3 text-ink">
-                {profile.fullName}
-              </h2>
-              {profile.academicYear != null && (
-                <Badge
-                  variant="brand"
-                  className="shrink-0 normal-case tracking-normal"
-                >
-                  Khóa {profile.academicYear}
-                </Badge>
+    <article className="group flex h-full flex-col overflow-hidden rounded-card border border-brand-200 bg-surface shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-500 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none">
+      {/* Đầu thẻ xanh đậm AGU (không dùng gradient ngang đại trà) */}
+      <div className="bg-[var(--c-signature-hero-from)] px-5 py-4 text-white">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sand text-small font-extrabold text-[var(--c-signature-hero-from)] ring-2 ring-white/25">
+              {profile.avatarUrl && !avatarFailed ? (
+                <img
+                  src={profile.avatarUrl}
+                  alt={profile.fullName}
+                  loading="lazy"
+                  onError={() => setAvatarFailed(true)}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span aria-hidden="true">
+                  {getNameInitials(profile.fullName)}
+                </span>
               )}
             </div>
 
-            <p className="flex items-center gap-1.5 text-small font-semibold text-brand-text">
-              <GraduationCap className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">{profile.major}</span>
-            </p>
-
-            {profile.faculty && (
-              <p className="flex items-center gap-1.5 text-caption text-ink-2">
-                <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{profile.faculty}</span>
+            <div className="min-w-0">
+              <h2 className="truncate text-body-lg font-bold leading-snug text-white">
+                {profile.fullName}
+              </h2>
+              <p className="mt-0.5 flex items-center gap-1.5 text-caption font-medium text-white/85">
+                <GraduationCap
+                  className="h-3.5 w-3.5 shrink-0 text-sand"
+                  aria-hidden="true"
+                />
+                <span className="truncate">{profile.major}</span>
               </p>
-            )}
+            </div>
           </div>
+
+          {profile.academicYear != null && (
+            <span className="shrink-0 rounded-pill bg-sand-100 px-2.5 py-0.5 text-caption font-bold tabular-nums text-sand-ink">
+              K{profile.academicYear}
+            </span>
+          )}
         </div>
 
-        {/* Bio summary */}
-        {profile.bio?.trim() ? (
-          <p className="line-clamp-2 min-h-[2.5rem] text-small leading-relaxed text-ink-2">
-            {profile.bio.trim()}
+        <p className="mt-3 flex items-center gap-1.5 text-caption text-white/90">
+          {latestExperience ? (
+            <Briefcase
+              className="h-3.5 w-3.5 shrink-0 text-sand"
+              aria-hidden="true"
+            />
+          ) : (
+            <Building2
+              className="h-3.5 w-3.5 shrink-0 text-sand"
+              aria-hidden="true"
+            />
+          )}
+          <span className="truncate font-medium" title={headline}>
+            {headline}
+          </span>
+        </p>
+      </div>
+
+      {/* Dải 3 chỉ số năng lực thực tế */}
+      <div className="grid grid-cols-3 divide-x divide-line border-b border-line bg-brand-50 text-center">
+        <div className="px-2 py-2.5">
+          <p className="text-body font-bold tabular-nums text-ink">
+            {experiencesCount}
+          </p>
+          <p className="text-caption font-medium text-ink-2">Kinh nghiệm</p>
+        </div>
+        <div className="px-2 py-2.5">
+          <p className="text-body font-bold tabular-nums text-ink">
+            {projectsCount}
+          </p>
+          <p className="text-caption font-medium text-ink-2">Dự án</p>
+        </div>
+        <div className="px-2 py-2.5">
+          <p className="text-body font-bold tabular-nums text-ink">
+            {skillsCount}
+          </p>
+          <p className="text-caption font-medium text-ink-2">Kỹ năng</p>
+        </div>
+      </div>
+
+      {/* Thân thẻ */}
+      <div className="flex flex-1 flex-col gap-4 p-5">
+        {/* Dự án gần nhất (diễn đạt rõ ràng cho HR: tên + vai trò / công nghệ / thời gian riêng của dự án) */}
+        {latestProject ? (
+          <div className="rounded-input border border-info-border bg-mist-100 p-3">
+            <p className="flex items-center gap-1.5 text-caption font-bold uppercase tracking-wide text-mist-ink">
+              <FolderKanban className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Dự án gần nhất</span>
+            </p>
+            <p
+              className="mt-1 line-clamp-1 text-small font-semibold text-ink"
+              title={latestProject.name}
+            >
+              {latestProject.name}
+            </p>
+            {projectMeta ? (
+              <p
+                className="mt-0.5 line-clamp-1 text-caption text-ink-2"
+                title={projectMeta}
+              >
+                {projectMeta}
+              </p>
+            ) : (
+              latestProject.description?.trim() && (
+                <p className="mt-0.5 line-clamp-1 text-caption text-ink-2">
+                  {latestProject.description.trim()}
+                </p>
+              )
+            )}
+          </div>
+        ) : hasBio ? (
+          <p className="line-clamp-3 text-small leading-relaxed text-ink-2">
+            {profile.bio?.trim()}
           </p>
         ) : (
-          <p className="line-clamp-2 min-h-[2.5rem] text-small italic text-ink-3">
-            Ứng viên chưa cập nhật giới thiệu mục tiêu nghề nghiệp.
+          <p className="rounded-input border border-dashed border-line bg-canvas px-3 py-2.5 text-caption text-ink-3">
+            Chưa cập nhật mô tả mục tiêu hoặc dự án nổi bật.
           </p>
         )}
 
-        {/* Skills */}
-        <div className="space-y-1.5">
-          <p className="text-caption uppercase tracking-wide text-ink-3">
-            Kỹ năng nổi bật
+        {/* Kỹ năng cốt lõi — đồng nhất nền, phân biệt mức độ bằng chấm màu ngữ nghĩa */}
+        <div className="space-y-2">
+          <p className="text-caption font-bold uppercase tracking-wide text-ink-3">
+            Kỹ năng cốt lõi
           </p>
           {profile.skills.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
-              {visibleSkills.map((skill, index) => (
+              {visibleSkills.map((skill) => (
                 <span
                   key={`${skill.skillName}-${skill.proficiency ?? ""}`}
-                  className={cn(
-                    "inline-flex items-center gap-1 rounded-pill border px-2.5 py-1 text-caption font-semibold",
-                    SKILL_TONES[index % SKILL_TONES.length],
-                  )}
+                  className="inline-flex items-center gap-1.5 rounded-pill border border-line bg-surface px-2.5 py-1 text-caption font-semibold text-ink"
                 >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "h-1.5 w-1.5 shrink-0 rounded-pill",
+                      getProficiencyDotClass(skill.proficiency),
+                    )}
+                  />
                   <span>{skill.skillName}</span>
                   {skill.proficiency && (
-                    <span className="font-medium opacity-75">
+                    <span className="font-normal text-ink-2">
                       · {skill.proficiency}
                     </span>
                   )}
                 </span>
               ))}
               {extraSkillsCount > 0 && (
-                <Badge
-                  variant="info"
-                  className="normal-case tracking-normal"
-                >
-                  +{extraSkillsCount} kỹ năng khác
-                </Badge>
+                <span className="inline-flex items-center rounded-pill border border-brand-200 bg-brand-50 px-2.5 py-1 text-caption font-bold tabular-nums text-brand-700">
+                  +{extraSkillsCount}
+                </span>
               )}
             </div>
           ) : (
-            <p className="text-small text-ink-3">Chưa cập nhật kỹ năng</p>
+            <p className="text-caption text-ink-3">Chưa cập nhật kỹ năng</p>
           )}
         </div>
 
-        {/* Experience & Projects summary */}
-        <div className="space-y-2 rounded-input border border-brand-100 bg-gradient-to-br from-brand-50/80 to-surface p-3 text-small">
-          <div className="flex items-start gap-2">
-            <Briefcase
-              className={cn(
-                "mt-0.5 h-3.5 w-3.5 shrink-0",
-                latestExperience ? "text-brand-600" : "text-ink-3",
-              )}
-              aria-hidden="true"
-            />
-            {latestExperience ? (
-              <div className="min-w-0 flex-1 text-ink-2">
-                <p className="truncate font-semibold text-ink">
-                  {latestExperience.position} · {latestExperience.companyName}
-                </p>
-                <p className="mt-0.5 text-ink-3">
-                  {formatMonthYear(latestExperience.startDate)} –{" "}
-                  {formatMonthYear(latestExperience.endDate)}
-                  {extraExperiencesCount > 0 &&
-                    ` (+${extraExperiencesCount} kinh nghiệm khác)`}
-                </p>
-              </div>
-            ) : (
-              <span className="text-ink-3">Chưa có kinh nghiệm thực tập / làm việc</span>
-            )}
-          </div>
+        {/* Chân thẻ căn đáy đồng đều */}
+        <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3.5">
+          <span
+            className="min-w-0 truncate text-caption font-medium text-ink-2"
+            title={footerLabel}
+          >
+            {footerLabel}
+          </span>
 
-          <div className="flex items-center gap-2">
-            <FolderKanban
-              className={cn(
-                "h-3.5 w-3.5 shrink-0",
-                projectsCount > 0 ? "text-brand-600" : "text-ink-3",
-              )}
+          <Link
+            to={profile.studentId}
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-button bg-brand-600 px-3.5 text-caption font-semibold text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            <span>Xem hồ sơ</span>
+            <ArrowRight
+              className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
               aria-hidden="true"
             />
-            {projectsCount > 0 ? (
-              <p className="min-w-0 flex-1 truncate text-ink-2">
-                <span className="font-semibold text-ink tabular-nums">
-                  {projectsCount} dự án / đề tài
-                </span>
-                {latestProject ? ` · ${latestProject.name}` : ""}
-              </p>
-            ) : (
-              <span className="text-ink-3">Chưa có dự án / đề tài</span>
-            )}
-          </div>
+          </Link>
         </div>
-      </div>
-
-      {/* Footer CTA */}
-      <div className="border-t border-line pt-3">
-        <Link
-          to={profile.studentId}
-          className={cn(
-            buttonVariants({ variant: "outline", size: "sm" }),
-            "w-full justify-between group-hover:border-brand-400 group-hover:bg-brand-50 group-hover:text-brand-700",
-          )}
-        >
-          <span>Xem hồ sơ chi tiết</span>
-          <ArrowRight
-            className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
-            aria-hidden="true"
-          />
-        </Link>
       </div>
     </article>
   );
@@ -215,30 +291,41 @@ export function CareerProfileCardSkeleton(): ReactElement {
   return (
     <div
       aria-hidden="true"
-      className="flex animate-pulse flex-col justify-between gap-4 rounded-card border border-line bg-surface p-5 shadow-sm"
+      className="flex animate-pulse flex-col overflow-hidden rounded-card border border-line bg-surface shadow-sm"
     >
-      <div className="space-y-4">
-        <div className="flex items-start gap-3.5">
-          <div className="h-14 w-14 shrink-0 rounded-pill bg-subtle" />
-          <div className="flex-1 space-y-2 pt-1">
-            <div className="h-4 w-2/3 rounded-xs bg-subtle" />
-            <div className="h-3.5 w-1/2 rounded-xs bg-subtle" />
-            <div className="h-3 w-1/3 rounded-xs bg-subtle" />
+      <div className="bg-brand-100 px-5 py-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="h-12 w-12 shrink-0 rounded-full bg-surface" />
+            <div className="space-y-2">
+              <div className="h-4 w-32 rounded-xs bg-surface" />
+              <div className="h-3 w-24 rounded-xs bg-surface" />
+            </div>
+          </div>
+          <div className="h-5 w-10 rounded-pill bg-surface" />
+        </div>
+        <div className="mt-3 h-3 w-48 rounded-xs bg-surface" />
+      </div>
+
+      <div className="grid grid-cols-3 divide-x divide-line border-b border-line bg-subtle">
+        <div className="h-12" />
+        <div className="h-12" />
+        <div className="h-12" />
+      </div>
+
+      <div className="flex flex-1 flex-col gap-4 p-5">
+        <div className="h-16 w-full rounded-input bg-subtle" />
+        <div className="space-y-2">
+          <div className="h-3 w-24 rounded-xs bg-subtle" />
+          <div className="flex gap-1.5">
+            <div className="h-6 w-20 rounded-pill bg-subtle" />
+            <div className="h-6 w-24 rounded-pill bg-subtle" />
           </div>
         </div>
-        <div className="space-y-1.5">
-          <div className="h-3.5 w-full rounded-xs bg-subtle" />
-          <div className="h-3.5 w-4/5 rounded-xs bg-subtle" />
+        <div className="mt-auto flex items-center justify-between border-t border-line pt-3.5">
+          <div className="h-3.5 w-28 rounded-xs bg-subtle" />
+          <div className="h-9 w-24 rounded-button bg-subtle" />
         </div>
-        <div className="flex gap-1.5">
-          <div className="h-6 w-20 rounded-pill bg-subtle" />
-          <div className="h-6 w-24 rounded-pill bg-subtle" />
-          <div className="h-6 w-16 rounded-pill bg-subtle" />
-        </div>
-        <div className="h-16 w-full rounded-input bg-subtle" />
-      </div>
-      <div className="border-t border-line pt-3">
-        <div className="h-9 w-full rounded-button bg-subtle" />
       </div>
     </div>
   );
