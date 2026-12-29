@@ -539,33 +539,44 @@ export default function StudentJobDetailPage(): ReactElement {
 
   return (
     <main className="mx-auto max-w-7xl space-y-5 pb-20 md:space-y-6 desktop:pb-4">
-      <nav aria-label="Đường dẫn trang">
-        <ol className="hidden items-center gap-2 text-small desktop:flex">
-          <li>
-            <Link
-              to={backTo}
-              className="font-semibold text-brand-700 hover:underline"
-            >
-              {backLabel}
-            </Link>
-          </li>
-          <li aria-hidden="true" className="text-ink-3">
-            /
-          </li>
-          <li
-            aria-current="page"
-            className="max-w-[34rem] truncate text-ink-2"
+      <nav
+        aria-label="Đường dẫn trang"
+        className="flex flex-wrap items-center justify-between gap-3"
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            to={backTo}
+            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-button border border-line-strong bg-surface px-3.5 text-small font-semibold text-ink shadow-sm transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
-            {job.title}
-          </li>
-        </ol>
-        <Link
-          to={backTo}
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-button px-2 text-small font-semibold text-brand-700 transition-colors hover:text-brand-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus desktop:hidden"
-        >
-          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{backMobileLabel}</span>
-        </Link>
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{backMobileLabel}</span>
+          </Link>
+
+          <span
+            aria-hidden="true"
+            className="hidden h-5 w-px shrink-0 bg-line desktop:block"
+          />
+
+          <ol className="hidden min-w-0 items-center gap-2 text-small desktop:flex">
+            <li>
+              <Link
+                to={backTo}
+                className="font-semibold text-brand-700 hover:underline"
+              >
+                {backLabel}
+              </Link>
+            </li>
+            <li aria-hidden="true" className="text-ink-3">
+              /
+            </li>
+            <li
+              aria-current="page"
+              className="max-w-[30rem] truncate text-ink-2"
+            >
+              {job.title}
+            </li>
+          </ol>
+        </div>
       </nav>
 
       {/* ── Academic Registry Header (§7.2.2) — Nút hành động cùng hàng bên phải tiêu đề ── */}
