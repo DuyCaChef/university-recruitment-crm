@@ -13,6 +13,7 @@ import type { PublicCareerProfile } from "../types";
 import { getNameInitials } from "../utils/profileUtils";
 
 const MAX_VISIBLE_SKILLS = 3;
+const MAX_VISIBLE_PROJECTS = 2;
 
 function getProficiencyDotClass(proficiency: string | null): string {
   if (!proficiency) return "bg-brand-400";
@@ -41,22 +42,15 @@ function getProficiencyDotClass(proficiency: string | null): string {
   return "bg-sand";
 }
 
-function getLatestProjectMeta(
+function getProjectSubtitle(
   project: PublicCareerProfile["projects"][number],
-): string {
-  const parts: string[] = [];
-  if (project.role?.trim()) {
-    parts.push(`Vai trò: ${project.role.trim()}`);
-  }
-  if (project.technologies?.trim()) {
-    parts.push(`Công nghệ: ${project.technologies.trim()}`);
-  }
+): string | null {
+  if (project.role?.trim()) return project.role.trim();
+  if (project.technologies?.trim()) return project.technologies.trim();
   if (project.startDate) {
-    parts.push(
-      `${formatMonthYear(project.startDate)} – ${formatMonthYear(project.endDate)}`,
-    );
+    return `${formatMonthYear(project.startDate)} – ${formatMonthYear(project.endDate)}`;
   }
-  return parts.join(" · ");
+  return null;
 }
 
 export interface CareerProfileCardProps {
@@ -85,8 +79,11 @@ export function CareerProfileCard({
   const skillsCount = profile.skills.length;
 
   const latestExperience = profile.experiences[0] ?? null;
-  const latestProject = profile.projects[0] ?? null;
-  const projectMeta = latestProject ? getLatestProjectMeta(latestProject) : "";
+  const visibleProjects = profile.projects.slice(0, MAX_VISIBLE_PROJECTS);
+  const extraProjectsCount = Math.max(
+    0,
+    profile.projects.length - MAX_VISIBLE_PROJECTS,
+  );
   const hasBio = Boolean(profile.bio?.trim());
 
   const headline = latestExperience
@@ -186,33 +183,61 @@ export function CareerProfileCard({
 
       {/* Thân thẻ */}
       <div className="flex flex-1 flex-col gap-4 p-5">
-        {/* Dự án gần nhất (diễn đạt rõ ràng cho HR: tên + vai trò / công nghệ / thời gian riêng của dự án) */}
-        {latestProject ? (
-          <div className="rounded-input border border-info-border bg-mist-100 p-3">
-            <p className="flex items-center gap-1.5 text-caption font-bold uppercase tracking-wide text-mist-ink">
-              <FolderKanban className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Dự án gần nhất</span>
-            </p>
-            <p
-              className="mt-1 line-clamp-1 text-small font-semibold text-ink"
-              title={latestProject.name}
-            >
-              {latestProject.name}
-            </p>
-            {projectMeta ? (
-              <p
-                className="mt-0.5 line-clamp-1 text-caption text-ink-2"
-                title={projectMeta}
-              >
-                {projectMeta}
+        {/* Dự án nổi bật — tối đa 2 dự án theo phương án C */}
+        {visibleProjects.length > 0 ? (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="flex items-center gap-1.5 text-caption font-bold uppercase tracking-wide text-mist-ink">
+                <FolderKanban
+                  className="h-3.5 w-3.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>Dự án nổi bật ({projectsCount})</span>
               </p>
-            ) : (
-              latestProject.description?.trim() && (
-                <p className="mt-0.5 line-clamp-1 text-caption text-ink-2">
-                  {latestProject.description.trim()}
-                </p>
-              )
-            )}
+              {extraProjectsCount > 0 ? (
+                <span className="text-caption font-semibold tabular-nums text-ink-3">
+                  +{extraProjectsCount} khác
+                </span>
+              ) : (
+                <span className="text-caption text-ink-3">Mới nhất</span>
+              )}
+            </div>
+
+            <ul className="space-y-2.5">
+              {visibleProjects.map((project, index) => {
+                const subtitle = getProjectSubtitle(project);
+                return (
+                  <li
+                    key={`${project.name}-${project.startDate ?? index}`}
+                    className="flex items-start gap-2.5 text-caption"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "mt-1.5 h-1.5 w-1.5 shrink-0 rounded-pill",
+                        index === 0 ? "bg-brand-600" : "bg-brand-400",
+                      )}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className="truncate text-small font-semibold text-ink"
+                        title={project.name}
+                      >
+                        {project.name}
+                      </p>
+                      {subtitle && (
+                        <p
+                          className="mt-0.5 truncate text-caption text-ink-2"
+                          title={subtitle}
+                        >
+                          {subtitle}
+                        </p>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         ) : hasBio ? (
           <p className="line-clamp-3 text-small leading-relaxed text-ink-2">
