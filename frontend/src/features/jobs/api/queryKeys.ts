@@ -1,4 +1,5 @@
 import type {
+  QueryBookmarksParams,
   QueryCareerCenterJobsParams,
   QueryEmployerJobsParams,
   QueryPublicCompaniesParams,
@@ -36,4 +37,7 @@ export const PUBLIC_JOB_QUERY_KEYS = {
   companies: () => [...PUBLIC_JOB_QUERY_KEYS.all, "companies"] as const,
   companyList: (params: QueryPublicCompaniesParams) =>
     [...PUBLIC_JOB_QUERY_KEYS.companies(), params] as const,
+  bookmarks: () => [...PUBLIC_JOB_QUERY_KEYS.all, "bookmarks"] as const,
+  bookmarkList: (params: QueryBookmarksParams) =>
+    [...PUBLIC_JOB_QUERY_KEYS.bookmarks(), params] as const,
 };

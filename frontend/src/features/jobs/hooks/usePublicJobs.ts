@@ -67,9 +67,14 @@ export function usePublicJobBookmark(jobId: string | undefined) {
           queryKey: PUBLIC_JOB_QUERY_KEYS.detail(jobId),
         });
       }
-      await queryClient.invalidateQueries({
-        queryKey: PUBLIC_JOB_QUERY_KEYS.lists(),
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: PUBLIC_JOB_QUERY_KEYS.lists(),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: PUBLIC_JOB_QUERY_KEYS.bookmarks(),
+        }),
+      ]);
     },
   });
 }

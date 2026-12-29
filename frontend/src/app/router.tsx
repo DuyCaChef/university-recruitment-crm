@@ -18,6 +18,7 @@ const ForbiddenPage          = lazy(() => import("@/features/auth/pages/Forbidde
 const ChangePasswordPage     = lazy(() => import("@/features/auth/pages/ChangePasswordPage"));
 const StudentJobsPage        = lazy(() => import("@/features/students/pages/StudentJobsPage"));
 const StudentJobDetailPage   = lazy(() => import("@/features/jobs/pages/StudentJobDetailPage"));
+const StudentSavedJobsPage   = lazy(() => import("@/features/jobs/pages/StudentSavedJobsPage"));
 const StudentProfilePage     = lazy(() => import("@/features/students/pages/StudentProfilePage"));
 const EmployerJobsPage       = lazy(() => import("@/features/jobs/pages/EmployerJobsPage"));
 const EmployerJobCreatePage  = lazy(() => import("@/features/jobs/pages/EmployerJobCreatePage"));
@@ -85,7 +86,16 @@ export function AppRouter() {
               <Route path="/student" element={<Navigate to="/student/jobs" replace />} />
               <Route path="/student/jobs/:jobId" element={<StudentJobDetailPage />} />
               <Route path="/student/jobs"          element={<StudentJobsPage />} />
-              <Route path="/student/saved-jobs"    element={<StudentJobsPage />} />
+              <Route
+                element={
+                  <ProtectedWorkspaceGuard
+                    allowedRoles={["STUDENT"]}
+                    redirectTo="/forbidden"
+                  />
+                }
+              >
+                <Route path="/student/saved-jobs" element={<StudentSavedJobsPage />} />
+              </Route>
               <Route path="/student/profile"       element={<StudentProfilePage />} />
               <Route path="/student/applications"  element={<StudentJobsPage />} />
               <Route path="/student/interviews"    element={<StudentJobsPage />} />

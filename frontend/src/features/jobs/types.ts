@@ -305,3 +305,46 @@ export interface QueryPublicCompaniesParams {
   industry?: string;
   hasActiveJobs?: boolean;
 }
+
+/* ── Saved Jobs / Bookmarks (Module 07 — P1) ────────────────── */
+
+export type JobAvailabilityStatus =
+  | "AVAILABLE"
+  | "CLOSED"
+  | "EXPIRED"
+  | "UNAVAILABLE";
+
+export interface SavedJobItem {
+  id: string;
+  jobId: string;
+  /** ISO UTC timestamp */
+  savedAt: string;
+  isAvailable: boolean;
+  availabilityStatus: JobAvailabilityStatus;
+  job: {
+    id: string;
+    title: string;
+    location: string | null;
+    employmentType: EmploymentType;
+    workMode: WorkMode | null;
+    salaryMin: number | null;
+    salaryMax: number | null;
+    /** Chuỗi ngày YYYY-MM-DD hoặc null */
+    deadline: string | null;
+    createdAt: string;
+    updatedAt: string;
+    isBookmarked: boolean;
+    skills: JobSkillItem[];
+    company: PublicJobCompany;
+  };
+}
+
+export interface SavedJobListResponse {
+  items: SavedJobItem[];
+  meta: PaginationMeta;
+}
+
+export interface QueryBookmarksParams {
+  page?: number;
+  limit?: number;
+}

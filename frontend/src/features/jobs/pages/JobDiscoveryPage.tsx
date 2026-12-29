@@ -329,6 +329,9 @@ export function JobDiscoveryPage(): ReactElement {
         queryClient.invalidateQueries({
           queryKey: PUBLIC_JOB_QUERY_KEYS.lists(),
         }),
+        queryClient.invalidateQueries({
+          queryKey: PUBLIC_JOB_QUERY_KEYS.bookmarks(),
+        }),
       ]);
     },
   });

@@ -10,11 +10,13 @@ import type {
   PublicJobBookmarkResult,
   PublicJobDetail,
   PublicJobListResponse,
+  QueryBookmarksParams,
   QueryCareerCenterJobsParams,
   QueryEmployerJobsParams,
   QueryPublicCompaniesParams,
   QueryPublicJobsParams,
   RejectCareerCenterJobPayload,
+  SavedJobListResponse,
   UpdateEmployerJobPayload,
 } from "../types";
 
@@ -349,6 +351,25 @@ export const jobDiscoveryApi = {
       params: cleanParams,
     });
     return unwrapData<PublicJobListResponse>(raw);
+  },
+
+  /**
+   * GET /api/v1/jobs/bookmarks
+   * Lấy danh sách việc làm đã lưu của sinh viên hiện tại (chỉ STUDENT có JOB_BOOKMARK).
+   * Thứ tự cố định từ Backend: created_at DESC, id DESC.
+   */
+  getMyBookmarks: async (
+    params: QueryBookmarksParams = {},
+  ): Promise<SavedJobListResponse> => {
+    const cleanParams: Record<string, number> = {
+      page: params.page ?? 1,
+      limit: params.limit ?? 10,
+    };
+
+    const raw: unknown = await axiosClient.get("/jobs/bookmarks", {
+      params: cleanParams,
+    });
+    return unwrapData<SavedJobListResponse>(raw);
   },
 
   /**

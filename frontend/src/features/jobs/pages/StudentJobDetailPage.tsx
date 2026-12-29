@@ -315,10 +315,16 @@ export default function StudentJobDetailPage(): ReactElement {
     useState<ActionFeedback | null>(null);
 
   const routeState = location.state as JobDetailLocationState | null;
+  const fromPath = routeState?.from?.split("?")[0];
+  const isFromSavedJobs = fromPath === "/student/saved-jobs";
   const backTo =
-    routeState?.from && routeState.from.split("?")[0] === "/student/jobs"
-      ? routeState.from
+    fromPath === "/student/jobs" || isFromSavedJobs
+      ? (routeState?.from as string)
       : "/student/jobs";
+  const backLabel = isFromSavedJobs ? "Việc làm đã lưu" : "Tìm việc làm";
+  const backMobileLabel = isFromSavedJobs
+    ? "Quay lại việc làm đã lưu"
+    : "Quay lại danh sách việc làm";
   const homeRoute = getDefaultRouteByRole(storedUser?.roles);
 
   useEffect(() => {
@@ -540,7 +546,7 @@ export default function StudentJobDetailPage(): ReactElement {
               to={backTo}
               className="font-semibold text-brand-700 hover:underline"
             >
-              Tìm việc làm
+              {backLabel}
             </Link>
           </li>
           <li aria-hidden="true" className="text-ink-3">
@@ -558,7 +564,7 @@ export default function StudentJobDetailPage(): ReactElement {
           className="inline-flex min-h-10 items-center gap-1.5 rounded-button px-2 text-small font-semibold text-brand-700 transition-colors hover:text-brand-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus desktop:hidden"
         >
           <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Quay lại danh sách việc làm</span>
+          <span>{backMobileLabel}</span>
         </Link>
       </nav>
 
