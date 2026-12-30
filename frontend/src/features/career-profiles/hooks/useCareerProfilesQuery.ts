@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 import {
   careerProfilesApi,
   normalizeCareerProfileSearchParams,
@@ -17,5 +18,12 @@ export function useCareerProfilesQuery(
     queryFn: () =>
       careerProfilesApi.searchPublicCareerProfiles(normalizedParams, audience),
     placeholderData: keepPreviousData,
+    retry: (failureCount, error) => {
+      const status = isAxiosError(error) ? error.response?.status : undefined;
+      if (status && status >= 400 && status < 500) {
+        return false;
+      }
+      return failureCount < 2;
+    },
   });
 }
