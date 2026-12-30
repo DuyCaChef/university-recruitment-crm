@@ -100,9 +100,21 @@ export function CareerProfileCard({
 
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-card border border-brand-200 bg-surface shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-500 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none">
-      {/* Đầu thẻ xanh đậm AGU (không dùng gradient ngang đại trà) */}
-      <div className="bg-[var(--c-signature-hero-from)] px-5 py-4 text-white">
-        <div className="flex items-start justify-between gap-3">
+      {/* Đầu thẻ xanh đậm AGU — PA3: Gradient sâu + Watermark GraduationCap chìm */}
+      <div
+        className="relative overflow-hidden px-5 py-4 text-white"
+        style={{
+          background:
+            "radial-gradient(circle at 88% 20%, rgba(214, 169, 100, 0.16), transparent 48%), linear-gradient(130deg, #0f3340 0%, #163c4a 55%, #1d4e5f 100%)",
+        }}
+      >
+        <GraduationCap
+          aria-hidden="true"
+          strokeWidth={1.4}
+          className="pointer-events-none absolute -bottom-3 -right-2 h-24 w-24 -rotate-12 text-white/[0.09]"
+        />
+
+        <div className="relative z-10 flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sand text-small font-extrabold text-[var(--c-signature-hero-from)] ring-2 ring-white/25">
               {profile.avatarUrl && !avatarFailed ? (
@@ -141,7 +153,7 @@ export function CareerProfileCard({
           )}
         </div>
 
-        <p className="mt-3 flex items-center gap-1.5 text-caption text-white/90">
+        <p className="relative z-10 mt-3 flex items-center gap-1.5 text-caption text-white/90">
           {latestExperience ? (
             <Briefcase
               className="h-3.5 w-3.5 shrink-0 text-sand"
