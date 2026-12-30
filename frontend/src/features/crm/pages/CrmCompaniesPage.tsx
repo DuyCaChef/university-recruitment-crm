@@ -82,7 +82,7 @@ function parseEnum<T extends string>(
 }
 
 function crmDetailPath(companyId: string): string {
-  return `/career-center/crm/companies/${companyId}`;
+  return `/career-center/companies/${companyId}`;
 }
 
 /* ── Thành phần nhỏ ──────────────────────────────────────────────────────── */

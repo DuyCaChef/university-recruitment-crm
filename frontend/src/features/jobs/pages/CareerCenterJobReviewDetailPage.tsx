@@ -1477,7 +1477,7 @@ export default function CareerCenterJobReviewDetailPage(): ReactElement {
                 <span>Doanh nghiệp &amp; Nguồn tạo</span>
               </h2>
               <Link
-                to={`/career-center/crm/companies/${job.company.id}`}
+                to={`/career-center/companies/${job.company.id}`}
                 className="inline-flex items-center gap-1 rounded-button border border-info-border bg-surface px-2 py-0.5 text-caption font-semibold text-brand-text transition-colors hover:border-brand-500 hover:bg-brand-50"
               >
                 <span>Company 360</span>

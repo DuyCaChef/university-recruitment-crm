@@ -1,6 +1,6 @@
 // src/app/router.tsx
 import { Suspense, lazy } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { AppLayout } from "@/layouts/AppLayout";
 import { AuthLayout } from "@/layouts/AuthLayout";
 import { FocusLayout } from "@/layouts/FocusLayout";
@@ -51,6 +51,26 @@ function PageLoader() {
       />
     </div>
   );
+}
+
+/* ── Redirect tương thích ngược cho route CRM cũ ── */
+function LegacyCrmCompaniesRedirect() {
+  const location = useLocation();
+  return (
+    <Navigate
+      to={`/career-center/companies${location.search}${location.hash}`}
+      replace
+    />
+  );
+}
+
+function LegacyCrmCompanyDetailRedirect() {
+  const { companyId } = useParams<{ companyId: string }>();
+  const location = useLocation();
+  const target = companyId
+    ? `/career-center/companies/${encodeURIComponent(companyId)}${location.search}${location.hash}`
+    : `/career-center/companies${location.search}${location.hash}`;
+  return <Navigate to={target} replace />;
 }
 
 export function AppRouter() {
@@ -136,10 +156,11 @@ export function AppRouter() {
                   path="/career-center/approvals/jobs/:jobId"
                   element={<CareerCenterJobReviewDetailPage />}
                 />
-                <Route path="/career-center/crm"                         element={<Navigate to="/career-center/crm/companies" replace />} />
-                <Route path="/career-center/crm/companies"               element={<CrmCompaniesPage />} />
-                <Route path="/career-center/crm/companies/:companyId"    element={<CrmCompany360Page />} />
-                <Route path="/career-center/crm/*"                       element={<CareerCenterCrmPage />} />
+                <Route path="/career-center/companies"                  element={<CrmCompaniesPage />} />
+                <Route path="/career-center/companies/:companyId"       element={<CrmCompany360Page />} />
+                <Route path="/career-center/crm"                        element={<Navigate to="/career-center/companies" replace />} />
+                <Route path="/career-center/crm/companies"              element={<LegacyCrmCompaniesRedirect />} />
+                <Route path="/career-center/crm/companies/:companyId"   element={<LegacyCrmCompanyDetailRedirect />} />
                 <Route path="/career-center/students"            element={<CareerProfilesPage />} />
                 <Route path="/career-center/students/:studentId" element={<CareerProfileDetailPage />} />
                 <Route path="/career-center/events"              element={<CareerCenterCrmPage />} />

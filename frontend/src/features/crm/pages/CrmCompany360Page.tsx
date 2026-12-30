@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   Building2,
@@ -49,7 +49,17 @@ const SECTION_LINKS = [
 
 export default function CrmCompany360Page(): ReactElement {
   const { companyId } = useParams<{ companyId: string }>();
+  const navigate = useNavigate();
   const query = useCrmCompany360(companyId);
+
+  const handleBackToList = (): void => {
+    const historyIdx = (window.history.state as { idx?: number } | null)?.idx;
+    if (typeof historyIdx === "number" && historyIdx > 0) {
+      navigate(-1);
+      return;
+    }
+    navigate("/career-center/companies");
+  };
 
   const [selectedContactId, setSelectedContactId] = useState<string | null>(
     null,
@@ -99,7 +109,7 @@ export default function CrmCompany360Page(): ReactElement {
         <Alert variant="danger" title="Thiếu mã doanh nghiệp">
           Đường dẫn không hợp lệ. Vui lòng quay lại danh sách doanh nghiệp CRM.
         </Alert>
-        <Link to="/career-center/crm/companies">
+        <Link to="/career-center/companies">
           <Button type="button" variant="outline" size="sm">
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>Quay lại danh sách</span>
@@ -132,7 +142,7 @@ export default function CrmCompany360Page(): ReactElement {
           )}
         </Alert>
         <div className="flex flex-wrap items-center gap-2.5">
-          <Link to="/career-center/crm/companies">
+          <Link to="/career-center/companies">
             <Button type="button" variant="outline" size="sm">
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               <span>Quay lại danh sách</span>
@@ -196,13 +206,14 @@ export default function CrmCompany360Page(): ReactElement {
     <div className="mx-auto max-w-7xl space-y-5">
       {/* Thanh điều hướng trở về + thao tác làm mới */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          to="/career-center/crm/companies"
+        <button
+          type="button"
+          onClick={handleBackToList}
           className="inline-flex items-center gap-1.5 rounded-button px-2 py-1.5 text-small font-semibold text-ink-2 transition-colors hover:bg-surface hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           <span>Quay lại danh sách doanh nghiệp</span>
-        </Link>
+        </button>
 
         <Button
           type="button"

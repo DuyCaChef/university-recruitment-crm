@@ -37,14 +37,14 @@ export function resolveHeaderPageMeta(
     };
   }
 
-  if (matchPath("/career-center/crm/companies/:companyId", pathname)) {
+  if (matchPath("/career-center/companies/:companyId", pathname)) {
     return {
       title: "Hồ sơ doanh nghiệp 360°",
       breadcrumbs: [
-        { label: "Quan hệ đối tác (CRM)", to: "/career-center/crm/companies" },
+        { label: "Quan hệ đối tác (CRM)", to: "/career-center/companies" },
         { label: "Hồ sơ 360°" },
       ],
-      backTo: "/career-center/crm/companies",
+      backTo: "/career-center/companies",
     };
   }
 
