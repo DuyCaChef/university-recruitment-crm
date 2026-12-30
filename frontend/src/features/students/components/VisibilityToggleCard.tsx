@@ -93,15 +93,20 @@ export function VisibilityToggleCard({
         </div>
 
         <p className="mt-1.5 text-small text-ink-2">
-          {visibility
-            ? "Doanh nghiệp đã xác thực có thể tìm thấy thông tin nghề nghiệp (Ngành, Kỹ năng, Kinh nghiệm, Dự án) của bạn."
-            : "Hồ sơ nghề nghiệp đang ẩn khỏi kết quả tìm kiếm của Nhà tuyển dụng."}
+          {isSuspended
+            ? "Tài khoản đang tạm ngưng hoạt động nên hồ sơ tạm thời không hiển thị trên kết quả tìm kiếm của Doanh nghiệp và Career Center."
+            : visibility
+              ? "Chỉ khi hồ sơ đang hoạt động (ACTIVE), doanh nghiệp đã xác thực và Career Center mới tìm thấy thông tin nghề nghiệp (Ngành, Kỹ năng, Kinh nghiệm, Dự án) của bạn."
+              : "Hồ sơ nghề nghiệp đang ẩn khỏi kết quả tìm kiếm của Doanh nghiệp và Career Center."}
         </p>
       </div>
 
-      <div className="mt-4 flex items-center gap-2 border-t border-line pt-3 text-caption text-ink-3">
-        <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>SĐT, địa chỉ, GPA và CV cá nhân luôn được ẩn</span>
+      <div className="mt-4 flex items-start gap-2 border-t border-line pt-3 text-caption text-ink-3">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>
+          Email, SĐT, địa chỉ, MSSV, GPA và CV cá nhân luôn được ẩn ở chế độ
+          công khai và chỉ mở khóa khi bạn chủ động ứng tuyển.
+        </span>
       </div>
     </div>
   );
