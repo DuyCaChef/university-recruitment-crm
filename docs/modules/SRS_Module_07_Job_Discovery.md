@@ -5,7 +5,7 @@
 **Module:** `07 — Job Discovery`\
 **Phiên bản:** `1.1.0 (BACKEND SYNCHRONIZED)`\
 **Priority:** `P0 (Job Discovery Core) + P1 (Bookmark)`\
-**Trạng thái:** `Backend P0/P1 và unit test service đã triển khai; kiểm thử tích hợp/Postman cuối Sprint 3 và Frontend UI chưa triển khai trong tài liệu này`\
+**Trạng thái:** `Backend P0/P1, unit test service và Frontend UI (/student/jobs, /student/jobs/:jobId, /student/saved-jobs) đã triển khai; kiểm thử tích hợp/Postman, E2E và nút Ứng tuyển (Module 08) chưa triển khai`\
 **CSDL:** PostgreSQL 16\
 **ORM/Data Access:** Prisma
 
@@ -910,23 +910,23 @@ Các thay đổi phải được thực hiện trong transaction để đảm b�
 
 Module 07 được xem là hoàn thành MVP khi:
 
-- [ ] Student có thể xem danh sách Job công khai.
-- [ ] Tìm kiếm theo keyword hoạt động.
-- [ ] Lọc Job theo các tiêu chí P0 hoạt động chính xác.
-- [ ] Sắp xếp và phân trang hoạt động.
-- [ ] Student có thể xem chi tiết Job.
-- [ ] Job DRAFT, PENDING_APPROVAL, REJECTED, CLOSED không xuất hiện công khai.
-- [ ] Job hết deadline bị loại khỏi danh sách dù tác vụ tự động đóng chưa chạy.
-- [ ] Job của Company SUSPENDED không hiển thị.
+- [x] Student có thể xem danh sách Job công khai (`/student/jobs`).
+- [x] Tìm kiếm theo keyword hoạt động.
+- [x] Lọc Job theo các tiêu chí P0 hoạt động chính xác.
+- [x] Sắp xếp và phân trang hoạt động.
+- [x] Student có thể xem chi tiết Job (`/student/jobs/:jobId`).
+- [x] Job DRAFT, PENDING_APPROVAL, REJECTED, CLOSED không xuất hiện công khai.
+- [x] Job hết deadline bị loại khỏi danh sách dù tác vụ tự động đóng chưa chạy.
+- [x] Job của Company không `APPROVED` (`PENDING`/`REJECTED`/`SUSPENDED`) không hiển thị.
 - [ ] Module 08 từ chối Application nếu Job không còn đủ điều kiện.
 - [x] Backend `TASK-S3-08`/`TASK-S3-09` đã triển khai danh sách, chi tiết, Bookmark và danh bạ công ty.
 - [x] Unit test `job-discovery.service.spec.ts` đã triển khai các kịch bản DTO, lương, `isBookmarked`, Bookmark và companies.
-- [ ] Kiểm thử tích hợp/Postman cuối Sprint 3.
-- [ ] Frontend UI và E2E cho Module 07.
+- [x] Frontend UI cho Module 07 (`/student/jobs`, `/student/jobs/:jobId`, `/student/saved-jobs` và Bookmark theo quyền `STUDENT` + `JOB_BOOKMARK`).
+- [ ] Kiểm thử tích hợp/Postman và E2E cho Module 07.
 - [ ] Bookmark không tạo bản ghi trùng (đã enforce DB/unit test; E2E chưa thực hiện).
-- [ ] Student không thể xem/xóa Bookmark của Student khác.
-- [ ] Backend enforce tất cả điều kiện công khai; Frontend chỉ hỗ trợ UX.
-- [ ] Không có chức năng ngoài scope MVP được đưa vào acceptance baseline.
+- [x] Student không thể xem/xóa Bookmark của Student khác (Backend enforce Anti-IDOR).
+- [x] Backend enforce tất cả điều kiện công khai; Frontend chỉ hỗ trợ UX.
+- [x] Không có chức năng ngoài scope MVP được đưa vào acceptance baseline.
 
 ---
 
@@ -989,7 +989,7 @@ Chức năng bổ sung (P1)
 Điều kiện công khai
 ├── Job status = PUBLISHED
 ├── Chưa hết deadline (hoặc deadline = NULL)
-├── Company không SUSPENDED
+├── Company APPROVED (loại PENDING / REJECTED / SUSPENDED)
 └── Không làm lộ dữ liệu nội bộ
 
 Quyết định nghiệp vụ
@@ -1020,4 +1020,4 @@ Module 07 Job Discovery là chức năng khám phá Job công khai dành cho sin
 
 ### Tiếp theo:
 
-Toàn bộ các DECISION POINTS (#1–#9) đã được chốt; Module 07 có thể được triển khai theo SRS này mà không cần giả định thêm. **Trạng thái hiện tại: 100% READY FOR IMPLEMENTATION.**
+Toàn bộ các DECISION POINTS (#1–#9) đã được chốt; Backend P0/P1 và Frontend UI (`/student/jobs`, `/student/jobs/:jobId`, `/student/saved-jobs`) đã triển khai đồng bộ. **Trạng thái hiện tại: P0/P1 IMPLEMENTED (BE + FE) — chờ kiểm thử tích hợp/E2E và luồng Apply (Module 08).**

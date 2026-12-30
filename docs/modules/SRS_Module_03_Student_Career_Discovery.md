@@ -4,7 +4,7 @@
 - **Dự án:** Web CRM Sinh viên – Doanh nghiệp
 - **Phân loại:** SRS – Software Requirements Specification
 - **Phiên bản:** `1.1.0`
-- **Trạng thái:** `Đã triển khai Backend (TASK-S3-10, TASK-S3-10a + nhánh Job tại Module 07 TASK-S3-08/09)` — *Frontend UI bổ sung cho bộ lọc mở rộng & `/employer/student-profiles` chờ hoàn thiện đồng bộ.*
+- **Trạng thái:** `Đã triển khai Backend & Frontend (TASK-S3-10, TASK-S3-10a + nhánh Job tại Module 07 TASK-S3-08/09)` — *Đã hoàn thiện UI bộ lọc mở rộng, `/employer/candidates`, `/career-center/students`, trang chi tiết 2 cột read-only và đồng bộ `/employer/student-profiles`; luồng Apply từ Job Detail chờ Module 08.*
 - **Priority:** `P0/P1`
 
 ## 1. TỔNG QUAN
@@ -581,7 +581,7 @@ Module 3 cung cấp hai nhóm chức năng cốt lõi:
 
 Module tập trung vào **Discovery**, không thay thế Student Profile, Job Management hay Application. Privacy, Data Masking 2 lớp, Authorization và Audit Log là các yêu cầu nền tảng của thiết kế.
 
-*(Lưu ý tiến độ: Phần Backend của cả 2 nhánh đã triển khai hoàn tất kèm unit test `public-student-profile.spec.ts` và `job-discovery.service.spec.ts`; luồng Apply từ Job Detail chờ Module 08; Frontend hiện vẫn dùng `/career-profiles` với bộ lọc cơ bản `major`/`skill` và chờ nâng cấp đồng bộ với `/employer/student-profiles` cùng bộ lọc mở rộng.)*
+*(Lưu ý tiến độ: Phần Backend và Frontend của cả 2 nhánh đã triển khai hoàn tất — gồm `/employer/candidates`, `/career-center/students` kết nối `/employer/student-profiles` & `/career-profiles` với bộ lọc mở rộng, chuẩn hóa đọc `data.items` + `data.meta`, trang chi tiết 2 cột read-only ẩn PII/CV kèm xử lý riêng `400/403/404`, cùng `/student/jobs`, `/student/jobs/:jobId`, `/student/saved-jobs` của Module 07; luồng Apply từ Job Detail chờ Module 08 và kiểm thử tích hợp/E2E thực hiện ở bước nghiệm thu.)*
 
 ## LỊCH SỬ PHIÊN BẢN
 

@@ -936,7 +936,7 @@ async handleGoogleAuth(googleUser: { email: string; fullName: string }) {
   }
 }
 ```
-*(Ghi chú: API `GET /api/v1/career-profiles` trả thêm `"total": 1` ở cấp ngoài `data` cùng `items` và `meta` để tương thích ngược Frontend `CareerProfilesPage` hiện hữu.)*
+*(Ghi chú: API `GET /api/v1/career-profiles` vẫn giữ thêm `"total": 1` ở cấp ngoài `data` cùng `items` và `meta` để tương thích ngược; Frontend `CareerProfilesPage` hiện đã chuẩn hóa đọc `data.items` + `data.meta` và tách endpoint `/employer/student-profiles` cho `EMPLOYER`.)*
 
 ---
 
