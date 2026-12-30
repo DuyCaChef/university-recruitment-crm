@@ -4,6 +4,7 @@ import {
   Building2,
   Eye,
   GraduationCap,
+  LockKeyhole,
 } from "lucide-react";
 import type { PublicCareerProfile } from "../types";
 import { getNameInitials } from "../utils/profileUtils";
@@ -62,6 +63,10 @@ export function CareerProfileDetailHeader({
               <span className="inline-flex items-center gap-1 rounded-pill bg-sage-100 px-2.5 py-0.5 text-caption font-bold text-sage-ink">
                 <Eye className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>Công khai</span>
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-pill border border-white/25 bg-white/10 px-2.5 py-0.5 text-caption font-semibold text-white">
+                <LockKeyhole className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>Chỉ đọc</span>
               </span>
             </div>
 

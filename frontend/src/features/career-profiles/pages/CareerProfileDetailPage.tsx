@@ -1,15 +1,22 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { isAxiosError } from "axios";
 import {
+  AlertCircle,
   ArrowLeft,
   Check,
   Copy,
   Printer,
   RefreshCw,
+  ShieldAlert,
   UserX,
 } from "lucide-react";
-import { Alert, Button } from "@/components/ui";
+import { Alert, Button, buttonVariants } from "@/components/ui";
+import {
+  getEmployerVerificationInfo,
+  getStoredUser,
+} from "@/features/auth/utils/authSession";
+import { cn } from "@/shared/lib/cn";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import { CareerProfileDetailHeader } from "../components/CareerProfileDetailHeader";
 import {
@@ -78,6 +85,8 @@ export function CareerProfileDetailPage(): ReactElement {
   const listPath = location.pathname.startsWith("/career-center")
     ? "/career-center/students"
     : "/employer/candidates";
+  const isEmployer = location.pathname.startsWith("/employer");
+  const employerVerification = getEmployerVerificationInfo(getStoredUser());
 
   const handleBackToList = (): void => {
     const historyIdx = (window.history.state as { idx?: number } | null)?.idx;
@@ -110,11 +119,22 @@ export function CareerProfileDetailPage(): ReactElement {
   const { data: profile, error, isPending, isError, refetch } =
     useCareerProfileDetailQuery(studentId);
 
-  const isNotFoundOrInvalid =
-    !studentId ||
-    (isError &&
-      isAxiosError(error) &&
-      (error.response?.status === 404 || error.response?.status === 400));
+  const errorStatus =
+    isError && isAxiosError(error) ? error.response?.status : undefined;
+  const isInvalidRequest = !studentId || errorStatus === 400;
+  const isForbidden = !isInvalidRequest && errorStatus === 403;
+  const isNotFound = !isInvalidRequest && errorStatus === 404;
+
+  const isApprovalGate =
+    isEmployer &&
+    isForbidden &&
+    (Boolean(
+      employerVerification.verificationStatus &&
+        employerVerification.verificationStatus !== "APPROVED",
+    ) ||
+      /chưa được phê duyệt|chưa được duyệt|APPROVED|tạm ngưng/i.test(
+        extractApiErrorMessage(error, ""),
+      ));
 
   return (
     <div className="mx-auto max-w-7xl space-y-5 pb-8">
@@ -164,8 +184,119 @@ export function CareerProfileDetailPage(): ReactElement {
       {/* Loading State */}
       {isPending && studentId && <CareerProfileDetailSkeleton />}
 
-      {/* 404 / 400 Not Found State */}
-      {!isPending && isNotFoundOrInvalid && (
+      {/* 400 Invalid Request State */}
+      {!isPending && isInvalidRequest && (
+        <div
+          role="alert"
+          className="rounded-card border border-warning-border bg-surface p-8 text-center shadow-sm md:p-12"
+        >
+          <div className="mx-auto flex max-w-lg flex-col items-center gap-3">
+            <div className="flex h-14 w-14 items-center justify-center rounded-pill bg-warning-bg text-warning-ink">
+              <AlertCircle className="h-7 w-7" aria-hidden="true" />
+            </div>
+
+            <h1 className="text-h2 text-ink">
+              Đường dẫn hồ sơ không hợp lệ
+            </h1>
+
+            <p className="text-small text-ink-2">
+              {isError
+                ? extractApiErrorMessage(
+                    error,
+                    "Mã định danh hồ sơ sinh viên không đúng định dạng. Vui lòng quay lại danh sách và chọn lại.",
+                  )
+                : "Mã định danh hồ sơ sinh viên không đúng định dạng. Vui lòng quay lại danh sách và chọn lại."}
+            </p>
+
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={handleBackToList}
+              className="mt-2"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Quay lại danh sách</span>
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* 403 Forbidden State */}
+      {!isPending && isForbidden && (
+        <div
+          role="alert"
+          className={cn(
+            "rounded-card border bg-surface p-8 text-center shadow-sm md:p-12",
+            isApprovalGate && employerVerification.verificationStatus === "REJECTED"
+              ? "border-danger-border"
+              : "border-warning-border",
+          )}
+        >
+          <div className="mx-auto flex max-w-lg flex-col items-center gap-3">
+            <div
+              className={cn(
+                "flex h-14 w-14 items-center justify-center rounded-pill",
+                isApprovalGate &&
+                  employerVerification.verificationStatus === "REJECTED"
+                  ? "bg-danger-bg text-danger-ink"
+                  : "bg-warning-bg text-warning-ink",
+              )}
+            >
+              <ShieldAlert className="h-7 w-7" aria-hidden="true" />
+            </div>
+
+            <h1 className="text-h2 text-ink">
+              {isApprovalGate
+                ? "Doanh nghiệp cần được xác minh để xem hồ sơ ứng viên"
+                : "Bạn không có quyền xem hồ sơ này"}
+            </h1>
+
+            <p className="text-small text-ink-2">
+              {isApprovalGate
+                ? employerVerification.verificationStatus === "PENDING"
+                  ? "Hồ sơ doanh nghiệp đang chờ Career Center thẩm định. Bạn có thể xem chi tiết hồ sơ ứng viên sau khi được phê duyệt."
+                  : employerVerification.verificationStatus === "REJECTED"
+                    ? employerVerification.rejectionReason
+                      ? `Hồ sơ doanh nghiệp bị từ chối: ${employerVerification.rejectionReason}`
+                      : "Hồ sơ doanh nghiệp chưa được phê duyệt. Vui lòng kiểm tra trạng thái và cập nhật hồ sơ."
+                    : employerVerification.verificationStatus === "SUSPENDED"
+                      ? "Doanh nghiệp đang tạm ngưng quyền tra cứu hồ sơ. Vui lòng liên hệ Career Center để được hỗ trợ."
+                      : extractApiErrorMessage(
+                          error,
+                          "Tài khoản doanh nghiệp chưa đủ điều kiện xem hồ sơ công khai.",
+                        )
+                : extractApiErrorMessage(
+                    error,
+                    "Tài khoản hiện tại không có quyền truy cập hồ sơ nghề nghiệp công khai này.",
+                  )}
+            </p>
+
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
+              {isApprovalGate && (
+                <Link
+                  to="/employer/verification-status"
+                  className={buttonVariants({ variant: "primary", size: "sm" })}
+                >
+                  Xem trạng thái xác minh
+                </Link>
+              )}
+              <Button
+                type="button"
+                variant={isApprovalGate ? "outline" : "primary"}
+                size="sm"
+                onClick={handleBackToList}
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span>Quay lại danh sách</span>
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 404 Not Found State */}
+      {!isPending && isNotFound && (
         <div className="rounded-card border border-line bg-surface p-8 text-center shadow-sm md:p-12">
           <div className="mx-auto flex max-w-lg flex-col items-center gap-3">
             <div className="flex h-14 w-14 items-center justify-center rounded-pill bg-warning-bg text-warning-ink">
@@ -195,8 +326,8 @@ export function CareerProfileDetailPage(): ReactElement {
         </div>
       )}
 
-      {/* 403 Forbidden / Network / Other Error State */}
-      {!isPending && isError && !isNotFoundOrInvalid && (
+      {/* Network / 5xx / Other Error State */}
+      {!isPending && isError && !isInvalidRequest && !isForbidden && !isNotFound && (
         <Alert variant="danger" title="Không thể tải hồ sơ ứng viên">
           <div className="space-y-3">
             <p>
