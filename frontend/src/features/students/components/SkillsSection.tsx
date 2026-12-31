@@ -11,6 +11,7 @@ import {
   type SelectOption,
 } from "@/components/ui";
 import { FormDialog } from "@/components/ui/FormDialog";
+import { cn } from "@/shared/lib/cn";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import { PROFICIENCY_OPTIONS } from "../constants/projectDomains";
 import {
@@ -43,6 +44,28 @@ const PROFICIENCY_SELECT_OPTIONS: readonly SelectOption[] = [
   { value: "", label: "Không chỉ định" },
   ...PROFICIENCY_OPTIONS.map((level) => ({ value: level, label: level })),
 ];
+
+function getSkillToneClasses(proficiency: string | null): {
+  chip: string;
+  level: string;
+} {
+  if (proficiency === "Chuyên sâu" || proficiency === "Thành thạo") {
+    return {
+      chip: "border-brand-200 bg-brand-50",
+      level: "text-brand-text font-medium",
+    };
+  }
+  if (proficiency === "Khá") {
+    return {
+      chip: "border-info-border/60 bg-mist-100/70",
+      level: "text-mist-ink font-medium",
+    };
+  }
+  return {
+    chip: "border-line bg-canvas",
+    level: "text-ink-2",
+  };
+}
 
 export function SkillsSection({
   skills,
@@ -193,49 +216,55 @@ export function SkillsSection({
         </div>
       ) : (
         <ul className="flex flex-wrap gap-2.5" aria-label="Danh sách kỹ năng">
-          {skills.map((skill) => (
-            <li
-              key={skill.id}
-              className="inline-flex max-w-full items-center gap-1.5 rounded-pill border border-line bg-canvas py-1 pl-3.5 pr-1.5"
-            >
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 py-1">
-                <span className="truncate text-small font-semibold text-ink">
-                  {skill.skillName}
-                </span>
-                {skill.proficiency && (
-                  <span className="text-caption text-ink-2">
-                    · {skill.proficiency}
-                  </span>
+          {skills.map((skill) => {
+            const tone = getSkillToneClasses(skill.proficiency);
+            return (
+              <li
+                key={skill.id}
+                className={cn(
+                  "inline-flex max-w-full items-center gap-1.5 rounded-pill border py-1 pl-3.5 pr-1.5 transition-colors",
+                  tone.chip,
                 )}
-              </div>
-              <div className="flex shrink-0 items-center">
-                <button
-                  type="button"
-                  disabled={isSuspended}
-                  aria-label={`Sửa kỹ năng ${skill.skillName}`}
-                  onClick={() => openEditModal(skill)}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-pill text-ink-3 transition-colors hover:bg-brand-50 hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-7 desktop:w-7"
-                >
-                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  disabled={isSuspended}
-                  aria-label={`Xóa kỹ năng ${skill.skillName}`}
-                  onClick={() =>
-                    onRequestDelete({
-                      type: "skill",
-                      id: skill.id,
-                      label: skill.skillName,
-                    })
-                  }
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-pill text-ink-3 transition-colors hover:bg-danger-bg hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-7 desktop:w-7"
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            </li>
-          ))}
+              >
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 py-1">
+                  <span className="truncate text-small font-semibold text-ink">
+                    {skill.skillName}
+                  </span>
+                  {skill.proficiency && (
+                    <span className={cn("text-caption", tone.level)}>
+                      · {skill.proficiency}
+                    </span>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center">
+                  <button
+                    type="button"
+                    disabled={isSuspended}
+                    aria-label={`Sửa kỹ năng ${skill.skillName}`}
+                    onClick={() => openEditModal(skill)}
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-pill text-ink-3 transition-colors hover:bg-surface hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-7 desktop:w-7"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSuspended}
+                    aria-label={`Xóa kỹ năng ${skill.skillName}`}
+                    onClick={() =>
+                      onRequestDelete({
+                        type: "skill",
+                        id: skill.id,
+                        label: skill.skillName,
+                      })
+                    }
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-pill text-ink-3 transition-colors hover:bg-danger-bg hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-7 desktop:w-7"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
 

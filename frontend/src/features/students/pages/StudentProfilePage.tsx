@@ -423,12 +423,19 @@ export function StudentProfilePage(): ReactElement {
               className={cn(
                 "flex min-h-11 items-center gap-2 border-b-2 px-3 text-small font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
                 activeTab === id
-                  ? "border-brand-600 text-brand-700"
-                  : "border-transparent text-ink-2 hover:text-brand-600",
+                  ? "border-brand-600 text-brand-text"
+                  : "border-transparent text-ink-2 hover:text-brand-text",
               )}
             >
               {label}
-              <span className="rounded-pill bg-subtle px-2 py-0.5 text-caption text-ink-2 tabular-nums">
+              <span
+                className={cn(
+                  "rounded-pill px-2 py-0.5 text-caption tabular-nums transition-colors",
+                  activeTab === id
+                    ? "bg-brand-100 text-brand-text"
+                    : "bg-subtle text-ink-2",
+                )}
+              >
                 {count}
               </span>
             </button>

@@ -314,7 +314,7 @@ export function ProjectsSection({
                       {methodTokens.map((token) => (
                         <span
                           key={token}
-                          className="rounded-pill bg-brand-50 px-2.5 py-0.5 text-caption font-medium text-brand-700"
+                          className="rounded-pill border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-caption font-medium text-brand-text"
                         >
                           {token}
                         </span>
@@ -326,9 +326,9 @@ export function ProjectsSection({
                       href={item.projectUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-small font-semibold text-brand-600 hover:text-brand-700 hover:underline"
+                      className="inline-flex items-center gap-1.5 text-small font-semibold text-brand-text hover:underline"
                     >
-                      <ExternalLink className="h-3.5 w-3.5" />
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       Xem minh chứng / sản phẩm
                     </a>
                   )}

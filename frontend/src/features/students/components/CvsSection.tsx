@@ -9,6 +9,7 @@ import {
   Check,
   Download,
   Eye,
+  FileCheck2,
   FileText,
   Loader2,
   Pencil,
@@ -18,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { Alert, Badge, Button, Input } from "@/components/ui";
+import { cn } from "@/shared/lib/cn";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import { formatSize } from "@/shared/lib/format";
 import { studentProfileApi } from "../api/studentProfileApi";
@@ -375,9 +377,21 @@ export function CvsSection({
             cvs.map((cv) => (
               <div
                 key={cv.id}
-                className="flex flex-col gap-3 rounded-input border border-line p-4 md:flex-row md:items-center"
+                className={cn(
+                  "flex flex-col gap-3 rounded-input border p-4 transition-colors md:flex-row md:items-center",
+                  cv.isDefault
+                    ? "border-brand-300 bg-brand-50/45"
+                    : "border-line bg-surface",
+                )}
               >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-input bg-brand-50 text-brand-600">
+                <div
+                  className={cn(
+                    "flex h-11 w-11 shrink-0 items-center justify-center rounded-input",
+                    cv.isDefault
+                      ? "bg-brand-600 text-white"
+                      : "bg-subtle text-ink-2",
+                  )}
+                >
                   <FileText className="h-5 w-5" aria-hidden="true" />
                 </div>
 
@@ -544,17 +558,41 @@ export function CvsSection({
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
-              className={`flex w-full flex-col items-center rounded-card border border-dashed px-3 py-5 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${isDraggingFile ? "border-brand-600 bg-brand-50" : "border-line-strong bg-surface hover:border-brand-400"}`}
+              className={cn(
+                "flex w-full flex-col items-center rounded-card border border-dashed px-3 py-5 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+                isDraggingFile
+                  ? "border-brand-600 bg-brand-50"
+                  : selectedFile
+                    ? "border-success-border bg-success-bg/30"
+                    : "border-line-strong bg-surface hover:border-brand-400",
+              )}
             >
-              <Upload
-                className={`h-5 w-5 ${isDraggingFile ? "text-brand-700" : "text-brand-600"}`}
-                aria-hidden="true"
-              />
+              {selectedFile ? (
+                <FileCheck2
+                  className="h-5 w-5 text-success-ink"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Upload
+                  className={cn(
+                    "h-5 w-5",
+                    isDraggingFile ? "text-brand-text" : "text-brand-600",
+                  )}
+                  aria-hidden="true"
+                />
+              )}
               <span className="mt-2 line-clamp-1 text-small font-semibold text-ink">
                 {selectedFile ? selectedFile.name : "Kéo thả hoặc Chọn tệp PDF"}
               </span>
-              <span className="mt-1 text-caption text-ink-3">
-                Định dạng .pdf · Tối đa 5 MB
+              <span
+                className={cn(
+                  "mt-1 text-caption",
+                  selectedFile ? "text-success-ink" : "text-ink-3",
+                )}
+              >
+                {selectedFile
+                  ? "Tệp hợp lệ · Sẵn sàng tải lên"
+                  : "Định dạng .pdf · Tối đa 5 MB"}
               </span>
             </button>
             {selectedFile && (

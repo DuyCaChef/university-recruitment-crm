@@ -10,8 +10,9 @@ import {
   Save,
   Trash2,
 } from "lucide-react";
-import { Alert, Button, Input, Textarea } from "@/components/ui";
+import { Alert, Badge, Button, Input, Textarea } from "@/components/ui";
 import { FormDialog } from "@/components/ui/FormDialog";
+import { cn } from "@/shared/lib/cn";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import {
   formatMonthYear,
@@ -222,61 +223,82 @@ export function ExperiencesSection({
         </div>
       ) : (
         <div className="space-y-3">
-          {experiences.map((item) => (
-            <div
-              key={item.id}
-              className="flex items-start gap-3 rounded-input border border-line p-4"
-            >
-              <BriefcaseBusiness
-                className="mt-0.5 h-5 w-5 shrink-0 text-brand-600"
-                aria-hidden="true"
-              />
-              <div className="min-w-0 flex-1">
-                <h3 className="text-body-lg font-semibold text-ink">
-                  {item.position}
-                </h3>
-                <p className="mt-0.5 text-small text-ink-2">
-                  {item.companyName}
-                </p>
-                <p className="mt-2 flex items-center gap-1.5 text-caption text-ink-3">
-                  <CalendarDays className="h-3.5 w-3.5" />
-                  {formatMonthYear(item.startDate)} —{" "}
-                  {formatMonthYear(item.endDate)}
-                </p>
-                {item.description && (
-                  <p className="mt-2 whitespace-pre-line text-small text-ink-2">
-                    {item.description}
-                  </p>
+          {experiences.map((item) => {
+            const isCurrentRole = item.endDate === null;
+            return (
+              <div
+                key={item.id}
+                className={cn(
+                  "flex items-start gap-3 rounded-input border p-4 transition-colors",
+                  isCurrentRole
+                    ? "border-success-border/60 bg-success-bg/20"
+                    : "border-line bg-surface",
                 )}
+              >
+                <BriefcaseBusiness
+                  className={cn(
+                    "mt-0.5 h-5 w-5 shrink-0",
+                    isCurrentRole ? "text-success-ink" : "text-brand-600",
+                  )}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-body-lg font-semibold text-ink">
+                      {item.position}
+                    </h3>
+                    {isCurrentRole && (
+                      <Badge variant="success">Đang làm việc</Badge>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-small font-medium text-brand-text">
+                    {item.companyName}
+                  </p>
+                  <p
+                    className={cn(
+                      "mt-2 flex items-center gap-1.5 text-caption tabular-nums",
+                      isCurrentRole ? "text-success-ink" : "text-ink-3",
+                    )}
+                  >
+                    <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                    {formatMonthYear(item.startDate)} —{" "}
+                    {formatMonthYear(item.endDate)}
+                  </p>
+                  {item.description && (
+                    <p className="mt-2 whitespace-pre-line text-small text-ink-2">
+                      {item.description}
+                    </p>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={isSuspended}
+                    aria-label={`Sửa kinh nghiệm ${item.position}`}
+                    onClick={() => openEditModal(item)}
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-button text-ink-3 hover:bg-brand-50 hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-9 desktop:w-9"
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSuspended}
+                    aria-label={`Xóa kinh nghiệm ${item.position}`}
+                    onClick={() =>
+                      onRequestDelete({
+                        type: "experience",
+                        id: item.id,
+                        label: `${item.position} tại ${item.companyName}`,
+                      })
+                    }
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-button text-ink-3 hover:bg-danger-bg hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-9 desktop:w-9"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
-              <div className="flex shrink-0 items-center gap-1">
-                <button
-                  type="button"
-                  disabled={isSuspended}
-                  aria-label={`Sửa kinh nghiệm ${item.position}`}
-                  onClick={() => openEditModal(item)}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-button text-ink-3 hover:bg-brand-50 hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-9 desktop:w-9"
-                >
-                  <Pencil className="h-4 w-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  disabled={isSuspended}
-                  aria-label={`Xóa kinh nghiệm ${item.position}`}
-                  onClick={() =>
-                    onRequestDelete({
-                      type: "experience",
-                      id: item.id,
-                      label: `${item.position} tại ${item.companyName}`,
-                    })
-                  }
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-button text-ink-3 hover:bg-danger-bg hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-9 desktop:w-9"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

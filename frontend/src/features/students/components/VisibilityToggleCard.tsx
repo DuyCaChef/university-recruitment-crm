@@ -48,19 +48,37 @@ export function VisibilityToggleCard({
     });
   };
 
+  const isPublicActive = Boolean(visibility) && !isSuspended;
+
   return (
-    <div className="flex flex-col justify-between rounded-card border border-line bg-surface p-5 shadow-sm">
+    <div
+      className={cn(
+        "flex flex-col justify-between rounded-card border p-5 shadow-sm transition-colors",
+        isPublicActive
+          ? "border-success-border/70 bg-success-bg/30"
+          : "border-line bg-surface",
+      )}
+    >
       <div>
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             {visibility ? (
-              <Eye className="h-5 w-5 shrink-0 text-brand-600" aria-hidden="true" />
+              <Eye
+                className={cn(
+                  "h-5 w-5 shrink-0",
+                  isPublicActive ? "text-success-ink" : "text-brand-600",
+                )}
+                aria-hidden="true"
+              />
             ) : (
-              <EyeOff className="h-5 w-5 shrink-0 text-ink-3" aria-hidden="true" />
+              <EyeOff
+                className="h-5 w-5 shrink-0 text-danger-ink"
+                aria-hidden="true"
+              />
             )}
             <h2 className="text-h2 text-ink">Hồ sơ công khai</h2>
             <Badge
-              variant={visibility ? "success" : "neutral"}
+              variant={visibility ? "success" : "danger"}
               className="shrink-0 whitespace-nowrap"
             >
               {visibility ? "Đang bật" : "Riêng tư"}
@@ -75,13 +93,13 @@ export function VisibilityToggleCard({
             className={cn(
               "relative h-7 w-12 shrink-0 rounded-pill border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50",
               visibility
-                ? "border-brand-600 bg-brand-600"
-                : "border-line-strong bg-subtle",
+                ? "border-sage-600 bg-sage-600"
+                : "border-danger-600 bg-danger-600",
             )}
           >
             <span
               className={cn(
-                "absolute top-1 h-5 w-5 rounded-pill bg-surface shadow-sm transition-transform",
+                "absolute top-1 h-5 w-5 rounded-pill bg-white shadow-sm transition-transform",
                 visibility ? "left-6" : "left-1",
               )}
             />
@@ -98,8 +116,21 @@ export function VisibilityToggleCard({
         </p>
       </div>
 
-      <div className="mt-4 flex items-start gap-2 border-t border-line pt-3 text-caption text-ink-3">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <div
+        className={cn(
+          "mt-4 flex items-start gap-2 border-t pt-3 text-caption",
+          isPublicActive
+            ? "border-success-border/40 text-ink-2"
+            : "border-line text-ink-3",
+        )}
+      >
+        <ShieldCheck
+          className={cn(
+            "mt-0.5 h-4 w-4 shrink-0",
+            isPublicActive ? "text-success-ink" : "text-ink-3",
+          )}
+          aria-hidden="true"
+        />
         <span>
           Email, SĐT, địa chỉ, MSSV, GPA và CV cá nhân luôn được ẩn ở chế độ
           công khai và chỉ mở khóa khi bạn chủ động ứng tuyển.
