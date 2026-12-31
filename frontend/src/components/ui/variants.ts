@@ -1,26 +1,37 @@
 import { cva } from "class-variance-authority";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center gap-2 font-semibold rounded-button transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-60 disabled:translate-y-0 disabled:shadow-none select-none",
   {
     variants: {
       variant: {
-        primary: "bg-brand-600 text-white shadow-sm hover:bg-brand-700 active:bg-brand-800",
-        secondary: "bg-clay-600 text-white shadow-sm hover:opacity-90 active:opacity-100",
-        outline: "border border-line-strong bg-transparent text-ink hover:bg-brand-50 hover:border-brand-400 active:bg-brand-100",
-        ghost: "bg-transparent text-brand-text hover:bg-brand-50 active:bg-brand-100",
-        success: "bg-green-600 text-white shadow-sm hover:bg-green-700 active:bg-green-800",
-        danger: "bg-red-600 text-white shadow-sm hover:bg-red-700 active:bg-red-800",
+        primary:
+          "bg-brand-600 text-white shadow-sm hover:bg-brand-700 active:bg-brand-800",
+        secondary:
+          "bg-clay-600 text-white shadow-sm hover:opacity-95 active:opacity-100",
+        outline:
+          "border border-line-strong bg-transparent text-ink hover:border-brand-400 hover:bg-brand-50 active:bg-brand-100",
+        ghost:
+          "bg-transparent text-brand-text hover:bg-brand-50 active:bg-brand-100",
+        success:
+          "bg-sage-600 text-white shadow-sm hover:bg-sage-700 active:bg-sage-700",
+        danger:
+          "bg-danger-600 text-white shadow-sm hover:bg-danger-700 active:bg-danger-700",
       },
       size: {
-        sm: "h-9 px-3 text-small rounded-button",
-        md: "h-11 px-4 text-body rounded-button",
-        lg: "h-13 px-6 text-body-lg rounded-button",
+        sm: "h-9 px-3 text-small",
+        md: "h-11 px-4 text-body",
+        lg: "h-[52px] px-6 text-body-lg font-semibold",
+      },
+      fullWidth: {
+        true: "w-full",
+        false: "",
       },
     },
     defaultVariants: {
       variant: "primary",
       size: "md",
+      fullWidth: false,
     },
   },
 );

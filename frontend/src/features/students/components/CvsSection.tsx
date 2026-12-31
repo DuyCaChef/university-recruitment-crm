@@ -10,12 +10,14 @@ import {
   Download,
   Eye,
   FileText,
+  Loader2,
   Pencil,
+  RefreshCw,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
-import { Badge, Button, Input } from "@/components/ui";
+import { Alert, Badge, Button, Input } from "@/components/ui";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import { formatSize } from "@/shared/lib/format";
 import { studentProfileApi } from "../api/studentProfileApi";
@@ -24,6 +26,9 @@ import type { ConfirmDeleteTarget, StudentCv } from "../types";
 
 export interface CvsSectionProps {
   cvs: StudentCv[];
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
   isSuspended: boolean;
   isUploading: boolean;
   isSettingDefault: boolean;
@@ -56,6 +61,9 @@ export interface CvsSectionProps {
 
 export function CvsSection({
   cvs,
+  isLoading,
+  isError,
+  onRetry,
   isSuspended,
   isUploading,
   isSettingDefault,
@@ -77,6 +85,10 @@ export function CvsSection({
   const [cvUploadError, setCvUploadError] = useState<string | null>(null);
   const [renamingCvId, setRenamingCvId] = useState<string | null>(null);
   const [renamingTitle, setRenamingTitle] = useState<string>("");
+  const [openingCvAction, setOpeningCvAction] = useState<{
+    id: string;
+    mode: "preview" | "download";
+  } | null>(null);
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
     setCvUploadError(null);
@@ -211,17 +223,66 @@ export function CvsSection({
     });
   };
 
-  const handleOpenCv = async (cv: StudentCv): Promise<void> => {
-    if (isSuspended) return;
+  const handlePreviewCv = async (cv: StudentCv): Promise<void> => {
+    if (isSuspended || openingCvAction) return;
+    setOpeningCvAction({ id: cv.id, mode: "preview" });
+    try {
+      const result = await studentProfileApi.getCvDownloadUrl(cv.id);
+      if (!result.url) {
+        onError("Không lấy được đường dẫn xem trước tệp CV.");
+        return;
+      }
+      window.open(result.url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      onError(extractApiErrorMessage(err, "Không thể mở xem trước tệp CV."));
+    } finally {
+      setOpeningCvAction(null);
+    }
+  };
+
+  const handleDownloadCv = async (cv: StudentCv): Promise<void> => {
+    if (isSuspended || openingCvAction) return;
+    setOpeningCvAction({ id: cv.id, mode: "download" });
     try {
       const result = await studentProfileApi.getCvDownloadUrl(cv.id);
       if (!result.url) {
         onError("Không lấy được đường dẫn tải tệp CV.");
         return;
       }
-      window.open(result.url, "_blank", "noopener,noreferrer");
+
+      const fileName =
+        cv.file?.originalName ||
+        `${cv.title.trim().replace(/[\\/:*?"<>|]/g, "_") || "CV"}.pdf`;
+
+      try {
+        const response = await fetch(result.url);
+        if (!response.ok) {
+          throw new Error("Download fetch failed");
+        }
+        const blob = await response.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = objectUrl;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      } catch {
+        // Fallback nếu MinIO presigned URL chặn CORS fetch blob
+        const link = document.createElement("a");
+        link.href = result.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      }
     } catch (err) {
-      onError(extractApiErrorMessage(err, "Không thể mở xem trước tệp CV."));
+      onError(extractApiErrorMessage(err, "Không thể tải xuống tệp CV."));
+    } finally {
+      setOpeningCvAction(null);
     }
   };
 
@@ -252,21 +313,55 @@ export function CvsSection({
   };
 
   return (
-    <section className="rounded-panel border border-line bg-surface p-5 shadow-sm">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-h3 text-ink">Kho lưu trữ CV</h2>
-          <p className="mt-1 text-small text-ink-2">
-            Quản lý nhiều phiên bản CV định dạng PDF cho từng vị trí ứng tuyển.
-          </p>
+    <section
+      id="cvs-section"
+      className="rounded-card border border-line bg-surface p-5 shadow-sm"
+    >
+      <div>
+        <div className="flex items-center gap-2.5">
+          <FileText
+            className="h-5 w-5 shrink-0 text-brand-600"
+            aria-hidden="true"
+          />
+          <h2 className="text-h2 text-ink">Kho lưu trữ CV</h2>
         </div>
-        <FileText className="h-5 w-5 text-brand-600" aria-hidden="true" />
+        <p className="mt-1 text-small text-ink-2">
+          Quản lý nhiều phiên bản CV định dạng PDF cho từng vị trí ứng tuyển.
+        </p>
       </div>
 
-      <div className="mt-5 grid gap-4 md:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="mt-5 grid gap-4 desktop:grid-cols-[minmax(0,1fr)_340px]">
         {/* Danh sách CV hiện có */}
         <div className="space-y-3">
-          {cvs.length === 0 ? (
+          {isLoading ? (
+            <div
+              role="status"
+              aria-busy="true"
+              aria-label="Đang tải kho lưu trữ CV"
+              className="animate-pulse space-y-3"
+            >
+              <div className="h-20 rounded-card bg-subtle" />
+              <div className="h-20 rounded-card bg-subtle" />
+            </div>
+          ) : isError ? (
+            <Alert variant="danger" title="Không thể tải kho lưu trữ CV">
+              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <span>
+                  Đã có lỗi xảy ra khi tải danh sách CV. Vui lòng thử lại.
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={onRetry}
+                  className="shrink-0 bg-surface"
+                >
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  <span>Thử lại</span>
+                </Button>
+              </div>
+            </Alert>
+          ) : cvs.length === 0 ? (
             <div className="rounded-card border border-dashed border-line-strong py-10 text-center">
               <FileText className="mx-auto h-8 w-8 text-ink-3" />
               <p className="mt-3 text-small font-semibold text-ink">
@@ -280,10 +375,10 @@ export function CvsSection({
             cvs.map((cv) => (
               <div
                 key={cv.id}
-                className="flex flex-col gap-3 rounded-card border border-line p-4 md:flex-row md:items-center"
+                className="flex flex-col gap-3 rounded-input border border-line p-4 md:flex-row md:items-center"
               >
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card bg-danger-bg text-danger-ink">
-                  <FileText className="h-5 w-5" />
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-input bg-brand-50 text-brand-600">
+                  <FileText className="h-5 w-5" aria-hidden="true" />
                 </div>
 
                 <div className="min-w-0 flex-1">
@@ -339,7 +434,7 @@ export function CvsSection({
                           <Badge variant="brand">Mặc định</Badge>
                         )}
                       </div>
-                      <p className="mt-1 text-caption text-ink-3">
+                      <p className="mt-1 text-caption text-ink-3 tabular-nums">
                         {cv.file?.originalName ?? "CV.pdf"} ·{" "}
                         {formatSize(cv.file?.sizeBytes ?? 0)}
                       </p>
@@ -356,7 +451,7 @@ export function CvsSection({
                         disabled={isSuspended || isSettingDefault}
                         onClick={() => handleSetDefault(cv.id)}
                       >
-                        <Check className="h-4 w-4" />
+                        <Check className="h-4 w-4" aria-hidden="true" />
                         Đặt mặc định
                       </Button>
                     )}
@@ -364,11 +459,19 @@ export function CvsSection({
                       type="button"
                       title="Xem trước"
                       aria-label={`Xem trước ${cv.title}`}
-                      disabled={isSuspended}
-                      onClick={() => void handleOpenCv(cv)}
-                      className="rounded-button p-2.5 text-ink-2 hover:bg-brand-50 hover:text-brand-600 disabled:pointer-events-none disabled:opacity-40"
+                      disabled={isSuspended || openingCvAction?.id === cv.id}
+                      onClick={() => void handlePreviewCv(cv)}
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-button text-ink-2 hover:bg-brand-50 hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-9 desktop:w-9"
                     >
-                      <Eye className="h-4 w-4" />
+                      {openingCvAction?.id === cv.id &&
+                      openingCvAction.mode === "preview" ? (
+                        <Loader2
+                          className="h-4 w-4 animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      )}
                     </button>
                     <button
                       type="button"
@@ -376,19 +479,27 @@ export function CvsSection({
                       disabled={isSuspended}
                       aria-label={`Đổi tên ${cv.title}`}
                       onClick={() => startRenaming(cv)}
-                      className="rounded-button p-2.5 text-ink-2 hover:bg-brand-50 hover:text-brand-600 disabled:pointer-events-none disabled:opacity-40"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-button text-ink-2 hover:bg-brand-50 hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-9 desktop:w-9"
                     >
-                      <Pencil className="h-4 w-4" />
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       title="Tải xuống"
                       aria-label={`Tải xuống ${cv.title}`}
-                      disabled={isSuspended}
-                      onClick={() => void handleOpenCv(cv)}
-                      className="rounded-button p-2.5 text-ink-2 hover:bg-brand-50 hover:text-brand-600 disabled:pointer-events-none disabled:opacity-40"
+                      disabled={isSuspended || openingCvAction?.id === cv.id}
+                      onClick={() => void handleDownloadCv(cv)}
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-button text-ink-2 hover:bg-brand-50 hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-9 desktop:w-9"
                     >
-                      <Download className="h-4 w-4" />
+                      {openingCvAction?.id === cv.id &&
+                      openingCvAction.mode === "download" ? (
+                        <Loader2
+                          className="h-4 w-4 animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Download className="h-4 w-4" aria-hidden="true" />
+                      )}
                     </button>
                     <button
                       type="button"
@@ -403,9 +514,9 @@ export function CvsSection({
                           isDefaultCv: cv.isDefault,
                         })
                       }
-                      className="rounded-button p-2.5 text-ink-2 hover:bg-danger-bg hover:text-danger-ink disabled:pointer-events-none disabled:opacity-40"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-button text-ink-2 hover:bg-danger-bg hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-9 desktop:w-9"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
                 )}
@@ -415,7 +526,7 @@ export function CvsSection({
         </div>
 
         {/* Form tải lên CV mới */}
-        <div className="rounded-card border border-line bg-canvas p-4">
+        <div className="rounded-input border border-line bg-canvas p-4">
           <h3 className="text-h3 text-ink">Tải CV mới</h3>
           <input
             ref={fileInputRef}
@@ -453,7 +564,7 @@ export function CvsSection({
                 disabled={isSuspended || isUploading}
                 aria-label="Bỏ tệp CV đã chọn"
                 title="Bỏ tệp đã chọn"
-                className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-ink-2 shadow-sm transition-colors hover:bg-danger-bg hover:text-danger-ink disabled:cursor-not-allowed disabled:opacity-60"
+                className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface text-ink-2 shadow-sm transition-colors hover:bg-danger-bg hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60 desktop:h-8 desktop:w-8"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -490,17 +601,17 @@ export function CvsSection({
 
           <Button
             type="button"
-            size="sm"
+            size="md"
             fullWidth
-            className="mt-4 text-white hover:text-white"
+            className="mt-4"
             onClick={handleUploadSubmit}
             isLoading={isUploading}
             disabled={
               !selectedFile || !cvTitle.trim() || isSuspended || isUploading
             }
           >
-            <Upload className="h-4 w-4 text-white" />
-            <span className="text-white">Tải lên CV</span>
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            <span>Tải lên CV</span>
           </Button>
         </div>
       </div>

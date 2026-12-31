@@ -1,8 +1,8 @@
 import type { ReactElement } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Save, UserRound } from "lucide-react";
-import { Button, Input, Textarea } from "@/components/ui";
+import { RotateCcw, Save, UserRound } from "lucide-react";
+import { Button, Input, Select, Textarea, type SelectOption } from "@/components/ui";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import { toDateInputValue } from "@/shared/lib/formatDate";
 import {
@@ -25,6 +25,13 @@ export interface PersonalInfoFormProps {
   onNotice: (message: string) => void;
   onError: (message: string) => void;
 }
+
+const GENDER_OPTIONS: readonly SelectOption[] = [
+  { value: "", label: "Chưa cập nhật" },
+  { value: "Nam", label: "Nam" },
+  { value: "Nữ", label: "Nữ" },
+  { value: "Khác", label: "Khác" },
+];
 
 export function PersonalInfoForm({
   profile,
@@ -50,6 +57,8 @@ export function PersonalInfoForm({
       bio: profile.bio ?? "",
     },
   });
+
+  const { isDirty } = personalForm.formState;
 
   const watchedBio =
     useWatch({ control: personalForm.control, name: "bio" }) ?? "";
@@ -98,6 +107,7 @@ export function PersonalInfoForm({
       },
       {
         onSuccess: () => {
+          personalForm.reset(values);
           onNotice("Đã lưu thay đổi thông tin cá nhân.");
         },
         onError: (err) => {
@@ -113,15 +123,21 @@ export function PersonalInfoForm({
   };
 
   return (
-    <section className="rounded-panel border border-line bg-surface p-5 shadow-sm">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-h3 text-ink">Thông tin cá nhân</h2>
-          <p className="mt-1 text-small text-ink-2">
-            Cập nhật thông tin liên hệ và các nội dung bổ sung cho hồ sơ ứng tuyển.
-          </p>
+    <section
+      id="personal-info-section"
+      className="rounded-card border border-line bg-surface p-5 shadow-sm"
+    >
+      <div>
+        <div className="flex items-center gap-2.5">
+          <UserRound
+            className="h-5 w-5 shrink-0 text-brand-600"
+            aria-hidden="true"
+          />
+          <h2 className="text-h2 text-ink">Thông tin cá nhân</h2>
         </div>
-        <UserRound className="h-5 w-5 text-brand-600" aria-hidden="true" />
+        <p className="mt-1 text-small text-ink-2">
+          Cập nhật thông tin liên hệ và các nội dung bổ sung cho hồ sơ ứng tuyển.
+        </p>
       </div>
 
       <form
@@ -162,25 +178,22 @@ export function PersonalInfoForm({
           {...personalForm.register("dateOfBirth")}
         />
 
-        <div className="flex flex-col gap-1.5">
-          <label
-            className="text-small font-medium text-ink"
-            htmlFor="student-gender"
-          >
-            Giới tính
-          </label>
-          <select
-            id="student-gender"
-            disabled={isSuspended || isPending}
-            className="h-11 w-full rounded-input border-2 border-line-strong bg-surface px-3.5 text-body text-ink transition-all duration-150 hover:border-brand-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:cursor-not-allowed disabled:bg-subtle disabled:text-ink-3"
-            {...personalForm.register("gender")}
-          >
-            <option value="">Chưa cập nhật</option>
-            <option value="Nam">Nam</option>
-            <option value="Nữ">Nữ</option>
-            <option value="Khác">Khác</option>
-          </select>
-        </div>
+        <Controller
+          name="gender"
+          control={personalForm.control}
+          render={({ field, fieldState }) => (
+            <Select
+              id="student-gender"
+              label="Giới tính"
+              value={field.value}
+              options={GENDER_OPTIONS}
+              disabled={isSuspended || isPending}
+              error={fieldState.error?.message}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+            />
+          )}
+        />
 
         <Input
           id="student-gpa"
@@ -190,6 +203,7 @@ export function PersonalInfoForm({
           step="0.01"
           label="GPA tích lũy (Thang 4.00)"
           placeholder="VD: 3.50"
+          className="tabular-nums"
           disabled={isSuspended || isPending}
           error={personalForm.formState.errors.gpa?.message}
           {...personalForm.register("gpa")}
@@ -217,20 +231,32 @@ export function PersonalInfoForm({
             disabled={isSuspended || isPending}
             error={personalForm.formState.errors.bio?.message}
             helperText={`${watchedBio.length}/2000 ký tự`}
+            className="tabular-nums"
             {...personalForm.register("bio")}
           />
         </div>
 
-        <div className="md:col-span-2 flex justify-end">
+        <div className="md:col-span-2 flex flex-wrap items-center justify-end gap-2">
+          {isDirty && (
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              disabled={isSuspended || isPending}
+              onClick={() => personalForm.reset()}
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              <span>Hoàn tác</span>
+            </Button>
+          )}
           <Button
             type="submit"
-            size="sm"
+            size="md"
             isLoading={isPending}
-            disabled={isSuspended || isPending}
-            className="text-white hover:text-white"
+            disabled={isSuspended || isPending || !isDirty}
           >
-            <Save className="h-4 w-4 text-white" />
-            <span className="text-white">Lưu thay đổi</span>
+            <Save className="h-4 w-4" aria-hidden="true" />
+            <span>Lưu thay đổi</span>
           </Button>
         </div>
       </form>

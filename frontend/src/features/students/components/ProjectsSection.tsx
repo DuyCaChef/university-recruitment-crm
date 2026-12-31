@@ -4,12 +4,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   CalendarDays,
   ExternalLink,
+  FolderGit2,
   Pencil,
   Plus,
+  RefreshCw,
   Save,
   Trash2,
 } from "lucide-react";
-import { Button, Input, Textarea } from "@/components/ui";
+import { Alert, Button, Input, Textarea } from "@/components/ui";
 import { FormDialog } from "@/components/ui/FormDialog";
 import { TagInput } from "@/components/ui/TagInput";
 import { cn } from "@/shared/lib/cn";
@@ -37,6 +39,9 @@ import type {
 
 export interface ProjectsSectionProps {
   projects: StudentProject[];
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
   defaultDomainKey: ProjectDomainKey;
   isSuspended: boolean;
   isSaving: boolean;
@@ -54,6 +59,9 @@ export interface ProjectsSectionProps {
 
 export function ProjectsSection({
   projects,
+  isLoading,
+  isError,
+  onRetry,
   defaultDomainKey,
   isSuspended,
   isSaving,
@@ -177,9 +185,59 @@ export function ProjectsSection({
         </Button>
       </div>
 
-      {projects.length === 0 ? (
-        <div className="rounded-card border border-dashed border-line-strong py-8 text-center text-small text-ink-2">
-          Chưa có dự án hoặc đề tài nào trong hồ sơ.
+      {isLoading ? (
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Đang tải danh sách dự án và đề tài"
+          className="grid animate-pulse gap-3 md:grid-cols-2"
+        >
+          <div className="h-32 rounded-card bg-subtle" />
+          <div className="h-32 rounded-card bg-subtle" />
+        </div>
+      ) : isError ? (
+        <Alert variant="danger" title="Không thể tải danh sách dự án">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <span>
+              Đã có lỗi xảy ra khi tải dự án và đề tài. Vui lòng thử lại.
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={onRetry}
+              className="shrink-0 bg-surface"
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              <span>Thử lại</span>
+            </Button>
+          </div>
+        </Alert>
+      ) : projects.length === 0 ? (
+        <div className="rounded-card border border-dashed border-line-strong px-4 py-8 text-center">
+          <FolderGit2
+            className="mx-auto h-8 w-8 text-ink-3"
+            aria-hidden="true"
+          />
+          <p className="mt-3 text-small font-semibold text-ink">
+            Chưa có dự án hoặc đề tài nghiên cứu nào
+          </p>
+          <p className="mt-1 text-small text-ink-2">
+            Bổ sung đồ án môn học, khóa luận hoặc sản phẩm thực tế kèm minh
+            chứng để nổi bật hơn.
+          </p>
+          {!isSuspended && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="mt-4"
+              onClick={openCreateModal}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Thêm dự án đầu tiên
+            </Button>
+          )}
         </div>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
@@ -188,12 +246,12 @@ export function ProjectsSection({
             return (
               <div
                 key={item.id}
-                className="flex flex-col justify-between rounded-card border border-line p-4"
+                className="flex flex-col justify-between rounded-input border border-line p-4"
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <h3 className="text-h3 text-ink">
+                      <h3 className="text-body-lg font-semibold text-ink">
                         {item.name}
                       </h3>
                       {item.role && (
@@ -208,9 +266,9 @@ export function ProjectsSection({
                         disabled={isSuspended}
                         aria-label={`Sửa dự án ${item.name}`}
                         onClick={() => openEditModal(item)}
-                        className="rounded-button p-2 text-ink-3 hover:bg-brand-50 hover:text-brand-600 disabled:pointer-events-none disabled:opacity-40"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-button text-ink-3 hover:bg-brand-50 hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-9 desktop:w-9"
                       >
-                        <Pencil className="h-4 w-4" />
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -223,9 +281,9 @@ export function ProjectsSection({
                             label: item.name,
                           })
                         }
-                        className="rounded-button p-2 text-ink-3 hover:bg-danger-bg hover:text-danger-ink disabled:pointer-events-none disabled:opacity-40"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-button text-ink-3 hover:bg-danger-bg hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-9 desktop:w-9"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -309,10 +367,9 @@ export function ProjectsSection({
                 size="sm"
                 isLoading={isSaving}
                 disabled={isSuspended || isSaving}
-                className="text-white hover:text-white"
               >
-                <Save className="h-4 w-4 text-white" />
-                <span className="text-white">
+                <Save className="h-4 w-4" aria-hidden="true" />
+                <span>
                   {modalState.editing ? "Cập nhật" : "Lưu dự án"}
                 </span>
               </Button>

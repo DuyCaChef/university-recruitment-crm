@@ -67,7 +67,7 @@ export function AcademicInfoCard({
   };
 
   return (
-    <div className="rounded-panel border border-line bg-surface p-5 shadow-sm">
+    <div className="rounded-card border border-line bg-surface p-5 shadow-sm">
       <div className="flex flex-col gap-4 md:flex-row md:items-center">
         {/* Khối Ảnh đại diện có thể thay đổi */}
         <div className="flex shrink-0 flex-col items-start gap-2 md:items-center">
@@ -79,47 +79,57 @@ export function AcademicInfoCard({
             onChange={handleAvatarFileChange}
             className="sr-only"
           />
-          <button
-            type="button"
-            disabled={isSuspended || isUploadingAvatar}
-            onClick={() => avatarInputRef.current?.click()}
-            title="Nhấn để thay đổi ảnh đại diện (JPG, PNG, WebP tối đa 2MB)"
-            aria-label="Thay đổi ảnh đại diện"
-            className="group relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-pill border-2 border-brand-200 bg-brand-100 text-h3 font-bold text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {profile.avatarUrl ? (
-              <img
-                src={profile.avatarUrl}
-                alt={profile.fullName || "Ảnh đại diện sinh viên"}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <span>
-                {(profile.fullName || "SV").trim().charAt(0).toUpperCase()}
-              </span>
-            )}
-            <span className="absolute inset-0 flex items-center justify-center bg-ink/45 text-white opacity-0 transition-opacity group-hover:opacity-100">
-              <Camera className="h-5 w-5" aria-hidden="true" />
-            </span>
-          </button>
-
-          <div className="flex items-center gap-2 text-small">
+          <div className="relative">
             <button
               type="button"
               disabled={isSuspended || isUploadingAvatar}
               onClick={() => avatarInputRef.current?.click()}
-              className="font-semibold text-brand-600 hover:underline disabled:opacity-50"
+              title="Nhấn để thay đổi ảnh đại diện (JPG, PNG, WebP tối đa 2MB)"
+              aria-label="Thay đổi ảnh đại diện"
+              className="group relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-pill border-2 border-brand-200 bg-brand-100 text-h3 font-bold text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {profile.avatarUrl ? (
+                <img
+                  src={profile.avatarUrl}
+                  alt={profile.fullName || "Ảnh đại diện sinh viên"}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span>
+                  {(profile.fullName || "SV").trim().charAt(0).toUpperCase()}
+                </span>
+              )}
+              <span className="absolute inset-0 flex items-center justify-center bg-ink/45 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                <Camera className="h-5 w-5" aria-hidden="true" />
+              </span>
+            </button>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-0.5 -right-0.5 flex h-7 w-7 items-center justify-center rounded-pill border-2 border-surface bg-brand-600 text-white shadow-sm"
+            >
+              <Camera className="h-3.5 w-3.5" />
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1 text-small">
+            <button
+              type="button"
+              disabled={isSuspended || isUploadingAvatar}
+              onClick={() => avatarInputRef.current?.click()}
+              className="inline-flex min-h-11 items-center rounded-button px-2 font-semibold text-brand-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50 desktop:min-h-8"
             >
               {isUploadingAvatar ? "Đang tải..." : "Đổi ảnh"}
             </button>
             {profile.avatarUrl && (
               <>
-                <span className="text-line-strong">·</span>
+                <span className="text-line-strong" aria-hidden="true">
+                  ·
+                </span>
                 <button
                   type="button"
                   disabled={isSuspended || isDeletingAvatar}
                   onClick={onRequestDeleteAvatar}
-                  className="font-semibold text-danger-ink hover:underline disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center rounded-button px-2 font-semibold text-danger-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50 desktop:min-h-8"
                 >
                   Gỡ ảnh
                 </button>
@@ -129,18 +139,9 @@ export function AcademicInfoCard({
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-h3 text-ink">
-              {profile.fullName || "Sinh viên AGU"}
-            </h2>
-            <span
-              title="Thông tin Khoa, Ngành, Khóa và MSSV do Nhà trường quản lý"
-              className="inline-flex items-center gap-1 rounded-pill bg-subtle px-2 py-0.5 text-caption font-medium text-ink-3"
-            >
-              <LockKeyhole className="h-3 w-3" aria-hidden="true" />
-              Dữ liệu gốc AGU
-            </span>
-          </div>
+          <h2 className="text-h3 text-ink">
+            {profile.fullName || "Sinh viên AGU"}
+          </h2>
 
           {profile.originalFullName &&
             profile.displayName &&
@@ -150,7 +151,7 @@ export function AcademicInfoCard({
               </p>
             )}
 
-          <p className="mt-1 text-mono font-mono font-semibold text-brand-600">
+          <p className="mt-1 font-mono text-mono font-semibold text-brand-text tabular-nums">
             {profile.studentCode}
           </p>
           <p className="mt-1 flex items-center gap-2 truncate text-small text-ink-2">
@@ -160,26 +161,37 @@ export function AcademicInfoCard({
         </div>
       </div>
 
-      <div className="mt-5 grid gap-3 border-t border-line pt-5 md:grid-cols-3">
-        <div>
-          <p className="text-caption text-ink-3">Khoa</p>
-          <p className="mt-1 text-small font-semibold text-ink">
-            {profile.faculty || "Chưa cập nhật"}
-          </p>
+      <div className="mt-5 border-t border-line pt-4">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <span
+            title="Thông tin Khoa, Ngành, Khóa và MSSV do Nhà trường quản lý"
+            className="inline-flex items-center gap-1 rounded-pill bg-subtle px-2 py-0.5 text-caption font-medium text-ink-3"
+          >
+            <LockKeyhole className="h-3 w-3" aria-hidden="true" />
+            Dữ liệu gốc AGU
+          </span>
         </div>
-        <div>
-          <p className="text-caption text-ink-3">Ngành đào tạo</p>
-          <p className="mt-1 text-small font-semibold text-ink">
-            {profile.major || "Chưa cập nhật"}
-          </p>
-        </div>
-        <div>
-          <p className="text-caption text-ink-3">Khóa tuyển sinh</p>
-          <p className="mt-1 text-small font-semibold text-ink">
-            {profile.academicYear
-              ? `Khóa ${profile.academicYear}`
-              : "Chưa cập nhật"}
-          </p>
+        <div className="grid gap-3 md:grid-cols-3">
+          <div>
+            <p className="text-caption text-ink-3">Khoa</p>
+            <p className="mt-1 text-small font-semibold text-ink">
+              {profile.faculty || "Chưa cập nhật"}
+            </p>
+          </div>
+          <div>
+            <p className="text-caption text-ink-3">Ngành đào tạo</p>
+            <p className="mt-1 text-small font-semibold text-ink">
+              {profile.major || "Chưa cập nhật"}
+            </p>
+          </div>
+          <div>
+            <p className="text-caption text-ink-3">Khóa tuyển sinh</p>
+            <p className="mt-1 text-small font-semibold text-ink tabular-nums">
+              {profile.academicYear
+                ? `Khóa ${profile.academicYear}`
+                : "Chưa cập nhật"}
+            </p>
+          </div>
         </div>
       </div>
     </div>

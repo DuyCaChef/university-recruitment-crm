@@ -1,6 +1,20 @@
-import { useState, type ReactElement } from "react";
-import { BadgeCheck } from "lucide-react";
-import { Alert, Badge } from "@/components/ui";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactElement,
+} from "react";
+import { BadgeCheck, RefreshCw } from "lucide-react";
+import {
+  Alert,
+  Badge,
+  Banner,
+  Button,
+  Toast,
+  type ToastKind,
+} from "@/components/ui";
 import { cn } from "@/shared/lib/cn";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import { AcademicInfoCard } from "../components/AcademicInfoCard";
@@ -8,8 +22,10 @@ import { CvsSection } from "../components/CvsSection";
 import { DeleteConfirmDialog } from "../components/DeleteConfirmDialog";
 import { ExperiencesSection } from "../components/ExperiencesSection";
 import { PersonalInfoForm } from "../components/PersonalInfoForm";
+import { ProfileCompletenessBar } from "../components/ProfileCompletenessBar";
 import { ProjectsSection } from "../components/ProjectsSection";
 import { SkillsSection } from "../components/SkillsSection";
+import { StudentProfileSkeleton } from "../components/StudentProfileSkeleton";
 import { VisibilityToggleCard } from "../components/VisibilityToggleCard";
 import {
   inferProjectDomain,
@@ -31,10 +47,23 @@ const STATUS_META: Record<
   SUSPENDED: { label: "Bị đình chỉ", variant: "danger" },
 };
 
+const TOAST_AUTO_DISMISS_MS = 5000;
+const CAPABILITY_TAB_ORDER: readonly CapabilityTab[] = [
+  "skills",
+  "experiences",
+  "projects",
+];
+
 export function StudentProfilePage(): ReactElement {
   const [activeTab, setActiveTab] = useState<CapabilityTab>("skills");
-  const [notice, setNotice] = useState<string | null>(null);
-  const [errorNotice, setErrorNotice] = useState<string | null>(null);
+  const tabButtonRefs = useRef<
+    Partial<Record<CapabilityTab, HTMLButtonElement | null>>
+  >({});
+  const [toast, setToast] = useState<{
+    kind: ToastKind;
+    message: string;
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const [confirmDelete, setConfirmDelete] =
     useState<ConfirmDeleteTarget | null>(null);
 
@@ -60,32 +89,88 @@ export function StudentProfilePage(): ReactElement {
     cvDeleteMutation,
   } = useStudentProfileQueries();
 
-  const showSuccess = (message: string): void => {
-    setErrorNotice(null);
-    setNotice(message);
-  };
+  const dismissToast = useCallback((): void => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToast(null);
+  }, []);
 
-  const showError = (message: string): void => {
-    setNotice(null);
-    setErrorNotice(message);
-  };
+  const showToast = useCallback((kind: ToastKind, message: string): void => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ kind, message });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, TOAST_AUTO_DISMISS_MS);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showSuccess = useCallback(
+    (message: string): void => {
+      showToast("success", message);
+    },
+    [showToast],
+  );
+
+  const showError = useCallback(
+    (message: string): void => {
+      showToast("error", message);
+    },
+    [showToast],
+  );
+
+  const handleJumpToSection = useCallback(
+    (sectionId: string, tab?: CapabilityTab): void => {
+      if (tab) {
+        setActiveTab(tab);
+      }
+      window.requestAnimationFrame(() => {
+        document.getElementById(sectionId)?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
+    },
+    [],
+  );
 
   // ── Loading & Fatal Error States ───────────────────────────────────────────
   if (profileQuery.isPending) {
-    return (
-      <div className="rounded-card border border-line bg-surface p-8 text-center text-small text-ink-2">
-        Đang tải hồ sơ sinh viên...
-      </div>
-    );
+    return <StudentProfileSkeleton />;
   }
 
   const profile = profileQuery.data;
 
   if (profileQuery.isError || !profile?.id) {
     return (
-      <Alert variant="danger">
-        Không thể tải hồ sơ sinh viên. Vui lòng thử lại hoặc kiểm tra quyền truy
-        cập.
+      <Alert variant="danger" title="Không thể tải hồ sơ sinh viên">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <span>
+            Không thể tải hồ sơ sinh viên. Vui lòng thử lại hoặc kiểm tra quyền
+            truy cập.
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void profileQuery.refetch()}
+            className="shrink-0 bg-surface"
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            <span>Thử lại</span>
+          </Button>
+        </div>
       </Alert>
     );
   }
@@ -97,9 +182,46 @@ export function StudentProfilePage(): ReactElement {
   const projects = Array.isArray(projectsQuery.data) ? projectsQuery.data : [];
   const cvs = Array.isArray(cvsQuery.data) ? cvsQuery.data : [];
 
+  const skillsCount = skillsQuery.data ? skills.length : profile.skillsCount;
+  const experiencesCount = experiencesQuery.data
+    ? experiences.length
+    : profile.experiencesCount;
+  const projectsCount = projectsQuery.data
+    ? projects.length
+    : profile.projectsCount;
+
+  const isGraduated = profile.status === "GRADUATED";
   const isSuspended = profile.status === "SUSPENDED";
   const defaultDomainKey = inferProjectDomain(profile.major, profile.faculty);
   const defaultDomainPreset = PROJECT_DOMAIN_PRESETS[defaultDomainKey];
+
+  const cvsCount = cvsQuery.data ? cvs.length : profile.cvsCount;
+
+  const handleTabListKeyDown = (
+    event: KeyboardEvent<HTMLDivElement>,
+  ): void => {
+    const currentIndex = CAPABILITY_TAB_ORDER.indexOf(activeTab);
+    if (currentIndex < 0) return;
+
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (currentIndex + 1) % CAPABILITY_TAB_ORDER.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex =
+        (currentIndex - 1 + CAPABILITY_TAB_ORDER.length) %
+        CAPABILITY_TAB_ORDER.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = CAPABILITY_TAB_ORDER.length - 1;
+    }
+
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextTab = CAPABILITY_TAB_ORDER[nextIndex];
+    setActiveTab(nextTab);
+    tabButtonRefs.current[nextTab]?.focus();
+  };
 
   const currentStatusMeta = STATUS_META[profile.status] ?? {
     label: "Đang hoạt động",
@@ -183,10 +305,7 @@ export function StudentProfilePage(): ReactElement {
       {/* ── Header trang ─────────────────────────────────────────────────── */}
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="text-caption uppercase tracking-[0.08em] text-brand-600">
-            Hồ sơ năng lực
-          </p>
-          <h1 className="mt-1 text-h1 text-ink">Hồ sơ sinh viên</h1>
+          <h1 className="text-h1 text-ink">Hồ sơ sinh viên</h1>
           <p className="mt-1 text-small text-ink-2">
             Quản lý thông tin cá nhân, năng lực chuyên môn và các bản CV ứng
             tuyển.
@@ -200,36 +319,34 @@ export function StudentProfilePage(): ReactElement {
         </Badge>
       </div>
 
-      {/* ── Thông báo phản hồi thao tác ──────────────────────────────────── */}
-      {notice && (
-        <Alert
-          variant="success"
-          className="cursor-pointer"
-          onClick={() => setNotice(null)}
-        >
-          {notice}
-        </Alert>
-      )}
-
-      {errorNotice && (
-        <Alert
-          variant="danger"
-          className="cursor-pointer"
-          onClick={() => setErrorNotice(null)}
-        >
-          {errorNotice}
-        </Alert>
-      )}
-
       {isSuspended && (
-        <Alert variant="danger">
+        <Banner variant="danger" className="rounded-card border">
           Tài khoản đang ở trạng thái đình chỉ học tập. Các chức năng cập nhật
           hồ sơ, quản lý CV và ứng tuyển đã bị khóa.
-        </Alert>
+        </Banner>
       )}
 
+      {isGraduated && (
+        <Banner variant="info" className="rounded-card border">
+          Tài khoản đang ở trạng thái Đã tốt nghiệp. Bạn vẫn có thể cập nhật
+          hồ sơ, quản lý CV và theo dõi cơ hội việc làm phù hợp.
+        </Banner>
+      )}
+
+      <ProfileCompletenessBar
+        profile={profile}
+        skillsCount={skillsCount}
+        experiencesCount={experiencesCount}
+        projectsCount={projectsCount}
+        cvsCount={cvsCount}
+        onJumpToSection={handleJumpToSection}
+      />
+
       {/* ── Khối 1: Thông tin học thuật gốc (Read-only) & Visibility ─────── */}
-      <section className="grid gap-4 desktop:grid-cols-[minmax(0,1.55fr)_minmax(280px,.45fr)]">
+      <section
+        id="academic-info-section"
+        className="grid gap-4 desktop:grid-cols-[minmax(0,1.55fr)_minmax(280px,.45fr)]"
+      >
         <AcademicInfoCard
           profile={profile}
           isSuspended={isSuspended}
@@ -274,44 +391,62 @@ export function StudentProfilePage(): ReactElement {
       />
 
       {/* ── Khối 3: Kỹ năng, Kinh nghiệm làm việc & Dự án / Đề tài ───────── */}
-      <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-sm">
+      <section
+        id="capability-section"
+        className="overflow-hidden rounded-card border border-line bg-surface shadow-sm"
+      >
         <div
           className="flex flex-wrap gap-1 border-b border-line px-4 pt-3"
           role="tablist"
           aria-label="Hồ sơ năng lực"
+          onKeyDown={handleTabListKeyDown}
         >
           {(
             [
-              ["skills", "Kỹ năng", skills.length],
-              ["experiences", "Kinh nghiệm", experiences.length],
-              ["projects", "Dự án / Đề tài", projects.length],
+              ["skills", "Kỹ năng", skillsCount],
+              ["experiences", "Kinh nghiệm", experiencesCount],
+              ["projects", "Dự án / Đề tài", projectsCount],
             ] as const
           ).map(([id, label, count]) => (
             <button
               key={id}
+              ref={(el) => {
+                tabButtonRefs.current[id] = el;
+              }}
+              id={`capability-tab-${id}`}
               type="button"
               role="tab"
               aria-selected={activeTab === id}
+              aria-controls={`capability-panel-${id}`}
+              tabIndex={activeTab === id ? 0 : -1}
               onClick={() => setActiveTab(id)}
               className={cn(
-                "flex min-h-11 items-center gap-2 border-b-2 px-3 text-small font-semibold transition-colors",
+                "flex min-h-11 items-center gap-2 border-b-2 px-3 text-small font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
                 activeTab === id
                   ? "border-brand-600 text-brand-700"
                   : "border-transparent text-ink-2 hover:text-brand-600",
               )}
             >
               {label}
-              <span className="rounded-pill bg-subtle px-2 py-0.5 text-caption text-ink-2">
+              <span className="rounded-pill bg-subtle px-2 py-0.5 text-caption text-ink-2 tabular-nums">
                 {count}
               </span>
             </button>
           ))}
         </div>
 
-        <div className="p-5">
+        <div
+          id={`capability-panel-${activeTab}`}
+          role="tabpanel"
+          aria-labelledby={`capability-tab-${activeTab}`}
+          className="p-5"
+        >
           {activeTab === "skills" && (
             <SkillsSection
               skills={skills}
+              isLoading={skillsQuery.isPending}
+              isError={skillsQuery.isError && skillsQuery.data === undefined}
+              onRetry={() => void skillsQuery.refetch()}
               defaultSkillPlaceholder={defaultDomainPreset.skillPlaceholder}
               isSuspended={isSuspended}
               isSaving={saveSkillMutation.isPending}
@@ -327,6 +462,12 @@ export function StudentProfilePage(): ReactElement {
           {activeTab === "experiences" && (
             <ExperiencesSection
               experiences={experiences}
+              isLoading={experiencesQuery.isPending}
+              isError={
+                experiencesQuery.isError &&
+                experiencesQuery.data === undefined
+              }
+              onRetry={() => void experiencesQuery.refetch()}
               defaultCompanyPlaceholder={defaultDomainPreset.companyPlaceholder}
               defaultPositionPlaceholder={
                 defaultDomainPreset.positionPlaceholder
@@ -345,6 +486,11 @@ export function StudentProfilePage(): ReactElement {
           {activeTab === "projects" && (
             <ProjectsSection
               projects={projects}
+              isLoading={projectsQuery.isPending}
+              isError={
+                projectsQuery.isError && projectsQuery.data === undefined
+              }
+              onRetry={() => void projectsQuery.refetch()}
               defaultDomainKey={defaultDomainKey}
               isSuspended={isSuspended}
               isSaving={saveProjectMutation.isPending}
@@ -362,6 +508,9 @@ export function StudentProfilePage(): ReactElement {
       {/* ── Khối 4: Quản lý đa bản CV ─────────────────────────────────────── */}
       <CvsSection
         cvs={cvs}
+        isLoading={cvsQuery.isPending}
+        isError={cvsQuery.isError && cvsQuery.data === undefined}
+        onRetry={() => void cvsQuery.refetch()}
         isSuspended={isSuspended}
         isUploading={cvUploadMutation.isPending}
         isSettingDefault={cvDefaultMutation.isPending}
@@ -388,6 +537,15 @@ export function StudentProfilePage(): ReactElement {
         onClose={() => setConfirmDelete(null)}
         onConfirm={handleExecuteDelete}
       />
+
+      {/* ── Thông báo nổi phản hồi thao tác ───────────────────────────────── */}
+      {toast && (
+        <Toast
+          kind={toast.kind}
+          message={toast.message}
+          onDismiss={dismissToast}
+        />
+      )}
     </div>
   );
 }

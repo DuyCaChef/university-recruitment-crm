@@ -1,9 +1,15 @@
 import { useState, type ReactElement } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { isAxiosError } from "axios";
-import { Pencil, Plus, Save, Trash2 } from "lucide-react";
-import { Button, Input } from "@/components/ui";
+import { Pencil, Plus, RefreshCw, Save, Trash2, Wrench } from "lucide-react";
+import {
+  Alert,
+  Button,
+  Input,
+  Select,
+  type SelectOption,
+} from "@/components/ui";
 import { FormDialog } from "@/components/ui/FormDialog";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import { PROFICIENCY_OPTIONS } from "../constants/projectDomains";
@@ -15,6 +21,9 @@ import type { ConfirmDeleteTarget, SkillPayload, StudentSkill } from "../types";
 
 export interface SkillsSectionProps {
   skills: StudentSkill[];
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
   defaultSkillPlaceholder: string;
   isSuspended: boolean;
   isSaving: boolean;
@@ -30,8 +39,16 @@ export interface SkillsSectionProps {
   onError: (message: string) => void;
 }
 
+const PROFICIENCY_SELECT_OPTIONS: readonly SelectOption[] = [
+  { value: "", label: "Không chỉ định" },
+  ...PROFICIENCY_OPTIONS.map((level) => ({ value: level, label: level })),
+];
+
 export function SkillsSection({
   skills,
+  isLoading,
+  isError,
+  onRetry,
   defaultSkillPlaceholder,
   isSuspended,
   isSaving,
@@ -121,34 +138,85 @@ export function SkillsSection({
         </Button>
       </div>
 
-      {skills.length === 0 ? (
-        <div className="rounded-card border border-dashed border-line-strong py-8 text-center text-small text-ink-2">
-          Chưa có kỹ năng nào trong hồ sơ.
+      {isLoading ? (
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Đang tải danh sách kỹ năng"
+          className="flex animate-pulse flex-wrap gap-2.5"
+        >
+          <div className="h-10 w-36 rounded-pill bg-subtle" />
+          <div className="h-10 w-44 rounded-pill bg-subtle" />
+          <div className="h-10 w-32 rounded-pill bg-subtle" />
+          <div className="h-10 w-40 rounded-pill bg-subtle" />
+        </div>
+      ) : isError ? (
+        <Alert variant="danger" title="Không thể tải danh sách kỹ năng">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <span>
+              Đã có lỗi xảy ra khi tải kỹ năng chuyên môn. Vui lòng thử lại.
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={onRetry}
+              className="shrink-0 bg-surface"
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              <span>Thử lại</span>
+            </Button>
+          </div>
+        </Alert>
+      ) : skills.length === 0 ? (
+        <div className="rounded-card border border-dashed border-line-strong px-4 py-8 text-center">
+          <Wrench className="mx-auto h-8 w-8 text-ink-3" aria-hidden="true" />
+          <p className="mt-3 text-small font-semibold text-ink">
+            Chưa có kỹ năng chuyên môn nào
+          </p>
+          <p className="mt-1 text-small text-ink-2">
+            Thêm kỹ năng chuyên môn hoặc công cụ làm việc để Nhà tuyển dụng dễ
+            tìm thấy hồ sơ của bạn.
+          </p>
+          {!isSuspended && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="mt-4"
+              onClick={openCreateModal}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Thêm kỹ năng đầu tiên
+            </Button>
+          )}
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 desktop:grid-cols-3">
+        <ul className="flex flex-wrap gap-2.5" aria-label="Danh sách kỹ năng">
           {skills.map((skill) => (
-            <div
+            <li
               key={skill.id}
-              className="flex items-center justify-between gap-3 rounded-card border border-line bg-canvas p-3"
+              className="inline-flex max-w-full items-center gap-1.5 rounded-pill border border-line bg-canvas py-1 pl-3.5 pr-1.5"
             >
-              <div className="min-w-0">
-                <p className="truncate text-small font-bold text-ink">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 py-1">
+                <span className="truncate text-small font-semibold text-ink">
                   {skill.skillName}
-                </p>
-                <p className="mt-1 text-caption text-ink-3">
-                  {skill.proficiency || "Chưa chọn mức độ"}
-                </p>
+                </span>
+                {skill.proficiency && (
+                  <span className="text-caption text-ink-2">
+                    · {skill.proficiency}
+                  </span>
+                )}
               </div>
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center">
                 <button
                   type="button"
                   disabled={isSuspended}
                   aria-label={`Sửa kỹ năng ${skill.skillName}`}
                   onClick={() => openEditModal(skill)}
-                  className="rounded-button p-2 text-ink-3 hover:bg-brand-50 hover:text-brand-600 disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-pill text-ink-3 transition-colors hover:bg-brand-50 hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-7 desktop:w-7"
                 >
-                  <Pencil className="h-4 w-4" />
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -161,14 +229,14 @@ export function SkillsSection({
                       label: skill.skillName,
                     })
                   }
-                  className="rounded-button p-2 text-ink-3 hover:bg-danger-bg hover:text-danger-ink disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-pill text-ink-3 transition-colors hover:bg-danger-bg hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-7 desktop:w-7"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
       {/* Modal Thêm / Sửa Kỹ năng */}
@@ -198,10 +266,9 @@ export function SkillsSection({
                 size="sm"
                 isLoading={isSaving}
                 disabled={isSuspended || isSaving}
-                className="text-white hover:text-white"
               >
-                <Save className="h-4 w-4 text-white" />
-                <span className="text-white">
+                <Save className="h-4 w-4" aria-hidden="true" />
+                <span>
                   {modalState.editing ? "Cập nhật" : "Thêm kỹ năng"}
                 </span>
               </Button>
@@ -225,27 +292,22 @@ export function SkillsSection({
             {...skillForm.register("skillName")}
           />
 
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="skill-proficiency"
-              className="text-small font-medium text-ink"
-            >
-              Mức độ thành thạo
-            </label>
-            <select
-              id="skill-proficiency"
-              disabled={isSuspended || isSaving}
-              className="h-11 w-full rounded-input border-2 border-line-strong bg-surface px-3.5 text-body text-ink transition-all duration-150 hover:border-brand-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100"
-              {...skillForm.register("proficiency")}
-            >
-              <option value="">Không chỉ định</option>
-              {PROFICIENCY_OPTIONS.map((level) => (
-                <option key={level} value={level}>
-                  {level}
-                </option>
-              ))}
-            </select>
-          </div>
+          <Controller
+            name="proficiency"
+            control={skillForm.control}
+            render={({ field, fieldState }) => (
+              <Select
+                id="skill-proficiency"
+                label="Mức độ thành thạo"
+                value={field.value}
+                options={PROFICIENCY_SELECT_OPTIONS}
+                disabled={isSuspended || isSaving}
+                error={fieldState.error?.message}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+              />
+            )}
+          />
         </form>
       </FormDialog>
     </>

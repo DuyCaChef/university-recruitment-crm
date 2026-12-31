@@ -49,15 +49,22 @@ export function VisibilityToggleCard({
   };
 
   return (
-    <div className="flex flex-col justify-between rounded-panel border border-line bg-surface p-5 shadow-sm">
+    <div className="flex flex-col justify-between rounded-card border border-line bg-surface p-5 shadow-sm">
       <div>
         <div className="flex items-start justify-between gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-card bg-brand-50">
+          <div className="flex flex-wrap items-center gap-2">
             {visibility ? (
-              <Eye className="h-5 w-5 text-brand-600" />
+              <Eye className="h-5 w-5 shrink-0 text-brand-600" aria-hidden="true" />
             ) : (
-              <EyeOff className="h-5 w-5 text-ink-2" />
+              <EyeOff className="h-5 w-5 shrink-0 text-ink-3" aria-hidden="true" />
             )}
+            <h2 className="text-h2 text-ink">Hồ sơ công khai</h2>
+            <Badge
+              variant={visibility ? "success" : "neutral"}
+              className="shrink-0 whitespace-nowrap"
+            >
+              {visibility ? "Đang bật" : "Riêng tư"}
+            </Badge>
           </div>
           <button
             type="button"
@@ -66,10 +73,10 @@ export function VisibilityToggleCard({
             onClick={handleToggle}
             disabled={isSuspended || isPending}
             className={cn(
-              "relative h-7 w-12 rounded-pill border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50",
+              "relative h-7 w-12 shrink-0 rounded-pill border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50",
               visibility
                 ? "border-brand-600 bg-brand-600"
-                : "border-danger-border bg-danger-border",
+                : "border-line-strong bg-subtle",
             )}
           >
             <span
@@ -82,17 +89,7 @@ export function VisibilityToggleCard({
           </button>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <h3 className="text-h3 text-ink">Hồ sơ công khai</h3>
-          <Badge
-            variant={visibility ? "success" : "danger"}
-            className="shrink-0 whitespace-nowrap rounded-lg px-2 py-0.5 text-[11px] leading-tight tracking-normal"
-          >
-            {visibility ? "Đang bật" : "Riêng tư"}
-          </Badge>
-        </div>
-
-        <p className="mt-1.5 text-small text-ink-2">
+        <p className="mt-2.5 text-small text-ink-2">
           {isSuspended
             ? "Tài khoản đang tạm ngưng hoạt động nên hồ sơ tạm thời không hiển thị trên kết quả tìm kiếm của Doanh nghiệp và Career Center."
             : visibility

@@ -6,10 +6,11 @@ import {
   CalendarDays,
   Pencil,
   Plus,
+  RefreshCw,
   Save,
   Trash2,
 } from "lucide-react";
-import { Button, Input, Textarea } from "@/components/ui";
+import { Alert, Button, Input, Textarea } from "@/components/ui";
 import { FormDialog } from "@/components/ui/FormDialog";
 import { extractApiErrorMessage } from "@/shared/lib/apiError";
 import {
@@ -29,6 +30,9 @@ import type {
 
 export interface ExperiencesSectionProps {
   experiences: StudentExperience[];
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
   defaultCompanyPlaceholder: string;
   defaultPositionPlaceholder: string;
   isSuspended: boolean;
@@ -47,6 +51,9 @@ export interface ExperiencesSectionProps {
 
 export function ExperiencesSection({
   experiences,
+  isLoading,
+  isError,
+  onRetry,
   defaultCompanyPlaceholder,
   defaultPositionPlaceholder,
   isSuspended,
@@ -159,22 +166,73 @@ export function ExperiencesSection({
         </Button>
       </div>
 
-      {experiences.length === 0 ? (
-        <div className="rounded-card border border-dashed border-line-strong py-8 text-center text-small text-ink-2">
-          Chưa có kinh nghiệm làm việc nào.
+      {isLoading ? (
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label="Đang tải danh sách kinh nghiệm làm việc"
+          className="animate-pulse space-y-3"
+        >
+          <div className="h-24 rounded-card bg-subtle" />
+          <div className="h-24 rounded-card bg-subtle" />
+        </div>
+      ) : isError ? (
+        <Alert variant="danger" title="Không thể tải kinh nghiệm làm việc">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <span>
+              Đã có lỗi xảy ra khi tải kinh nghiệm làm việc. Vui lòng thử lại.
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={onRetry}
+              className="shrink-0 bg-surface"
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              <span>Thử lại</span>
+            </Button>
+          </div>
+        </Alert>
+      ) : experiences.length === 0 ? (
+        <div className="rounded-card border border-dashed border-line-strong px-4 py-8 text-center">
+          <BriefcaseBusiness
+            className="mx-auto h-8 w-8 text-ink-3"
+            aria-hidden="true"
+          />
+          <p className="mt-3 text-small font-semibold text-ink">
+            Chưa có kinh nghiệm làm việc hoặc thực tập
+          </p>
+          <p className="mt-1 text-small text-ink-2">
+            Ghi nhận quá trình thực tập, kiến tập hoặc làm thêm để tăng độ tin
+            cậy cho hồ sơ.
+          </p>
+          {!isSuspended && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="mt-4"
+              onClick={openCreateModal}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Thêm kinh nghiệm đầu tiên
+            </Button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
           {experiences.map((item) => (
             <div
               key={item.id}
-              className="flex items-start gap-3 rounded-card border border-line p-4"
+              className="flex items-start gap-3 rounded-input border border-line p-4"
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-card bg-brand-50">
-                <BriefcaseBusiness className="h-5 w-5 text-brand-600" />
-              </div>
+              <BriefcaseBusiness
+                className="mt-0.5 h-5 w-5 shrink-0 text-brand-600"
+                aria-hidden="true"
+              />
               <div className="min-w-0 flex-1">
-                <h3 className="text-h3 text-ink">
+                <h3 className="text-body-lg font-semibold text-ink">
                   {item.position}
                 </h3>
                 <p className="mt-0.5 text-small text-ink-2">
@@ -197,9 +255,9 @@ export function ExperiencesSection({
                   disabled={isSuspended}
                   aria-label={`Sửa kinh nghiệm ${item.position}`}
                   onClick={() => openEditModal(item)}
-                  className="rounded-button p-2 text-ink-3 hover:bg-brand-50 hover:text-brand-600 disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-button text-ink-3 hover:bg-brand-50 hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-9 desktop:w-9"
                 >
-                  <Pencil className="h-4 w-4" />
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -212,9 +270,9 @@ export function ExperiencesSection({
                       label: `${item.position} tại ${item.companyName}`,
                     })
                   }
-                  className="rounded-button p-2 text-ink-3 hover:bg-danger-bg hover:text-danger-ink disabled:pointer-events-none disabled:opacity-40"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-button text-ink-3 hover:bg-danger-bg hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:pointer-events-none disabled:opacity-40 desktop:h-9 desktop:w-9"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -252,10 +310,9 @@ export function ExperiencesSection({
                 size="sm"
                 isLoading={isSaving}
                 disabled={isSuspended || isSaving}
-                className="text-white hover:text-white"
               >
-                <Save className="h-4 w-4 text-white" />
-                <span className="text-white">
+                <Save className="h-4 w-4" aria-hidden="true" />
+                <span>
                   {modalState.editing ? "Cập nhật" : "Lưu kinh nghiệm"}
                 </span>
               </Button>
