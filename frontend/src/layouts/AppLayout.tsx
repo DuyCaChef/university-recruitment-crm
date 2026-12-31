@@ -205,7 +205,7 @@ export function AppLayout({
             />
             <div>
               <p className="font-semibold">
-                Hồ sơ doanh nghiệp chưa đạt yêu cầu xác thực (REJECTED).
+                Hồ sơ doanh nghiệp chưa đạt yêu cầu xác thực.
               </p>
               {rejectionReason ? (
                 <p className="mt-0.5 text-small opacity-95">
@@ -256,8 +256,7 @@ export function AppLayout({
           />
           <div>
             <p className="font-semibold">
-              Tài khoản tuyển dụng của doanh nghiệp đang tạm ngưng hoạt động
-              (SUSPENDED).
+              Tài khoản tuyển dụng của doanh nghiệp đang tạm ngưng hoạt động.
             </p>
             <p className="mt-0.5 text-small opacity-90">
               Chức năng tạo và đăng tin tuyển dụng mới tạm thời bị khóa. Vui

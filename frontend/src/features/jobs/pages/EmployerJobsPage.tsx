@@ -287,7 +287,7 @@ export default function EmployerJobsPage(): ReactElement {
   const createLockHint = companyQuery.isPending
     ? "Đang kiểm tra trạng thái xác thực doanh nghiệp..."
     : !canCreatePermission
-      ? "Tài khoản hiện tại không có quyền tạo tin tuyển dụng (JOB_CREATE)."
+      ? "Tài khoản hiện tại không có quyền tạo tin tuyển dụng."
       : gateCopy.lockHint;
 
   const isForbiddenError =
@@ -528,7 +528,7 @@ export default function EmployerJobsPage(): ReactElement {
                   </Link>
                 </>
               ) : (
-                <span>Yêu cầu quyền tạo tin tuyển dụng (JOB_CREATE).</span>
+                <span>Tài khoản hiện tại chưa được cấp quyền tạo tin tuyển dụng.</span>
               )}
             </p>
           )}

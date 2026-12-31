@@ -303,7 +303,7 @@ export function evaluateJobEditAccess(
       mode: "locked",
       actionLabel: "Chỉnh sửa",
       lockReason:
-        "Chỉ doanh nghiệp đã được xác thực (APPROVED) mới có thể chỉnh sửa tin tuyển dụng.",
+        "Chỉ doanh nghiệp đã được xác thực mới có thể chỉnh sửa tin tuyển dụng.",
     };
   }
 
@@ -415,13 +415,13 @@ export function evaluateJobLifecycleActions(
     } else if (!options.canUpdatePermission) {
       submit = {
         ...submit,
-        reason: "Tài khoản không có quyền gửi duyệt tin tuyển dụng (JOB_UPDATE).",
+        reason: "Tài khoản không có quyền gửi duyệt tin tuyển dụng.",
       };
     } else if (!options.isCompanyApproved) {
       submit = {
         ...submit,
         reason:
-          "Chỉ doanh nghiệp đã được xác thực (APPROVED) mới có thể gửi duyệt tin tuyển dụng.",
+          "Chỉ doanh nghiệp đã được xác thực mới có thể gửi duyệt tin tuyển dụng.",
       };
     } else if (needsDeadlineRenewal) {
       submit = {
@@ -446,7 +446,7 @@ export function evaluateJobLifecycleActions(
     if (!options.canUpdatePermission) {
       close = {
         ...close,
-        reason: "Tài khoản không có quyền đóng tin tuyển dụng (JOB_UPDATE).",
+        reason: "Tài khoản không có quyền đóng tin tuyển dụng.",
       };
     } else {
       // Cố ý cho phép đóng tin ngay cả khi công ty đang SUSPENDED hoặc tin vừa quá hạn chờ auto-close
@@ -497,7 +497,7 @@ export function getEmployerOnboardingGateCopy(
         badgeLabel: "Đang chờ thẩm định",
         title: "Hồ sơ doanh nghiệp đang chờ Career Center AGU thẩm định",
         description:
-          "Yêu cầu xác thực của bạn đã được tiếp nhận. Ngay sau khi cán bộ Career Center phê duyệt (APPROVED), nút tạo và gửi tin tuyển dụng sẽ tự động mở khóa.",
+          "Yêu cầu xác thực của bạn đã được tiếp nhận. Ngay sau khi cán bộ Career Center phê duyệt, nút tạo và gửi tin tuyển dụng sẽ tự động mở khóa.",
         lockHint:
           "Hồ sơ doanh nghiệp đang chờ Career Center thẩm định. Tạm khóa tạo tin tuyển dụng mới.",
         primaryCtaLabel: "Theo dõi trạng thái thẩm định",
@@ -514,7 +514,7 @@ export function getEmployerOnboardingGateCopy(
         description:
           "Career Center AGU đã phản hồi yêu cầu bổ sung/điều chỉnh hồ sơ doanh nghiệp. Vui lòng cập nhật thông tin theo lý do bên dưới và nộp lại để mở khóa quyền tuyển dụng.",
         lockHint:
-          "Hồ sơ doanh nghiệp chưa đạt yêu cầu xác thực (REJECTED). Vui lòng chỉnh sửa và nộp lại hồ sơ.",
+          "Hồ sơ doanh nghiệp chưa đạt yêu cầu xác thực. Vui lòng chỉnh sửa và nộp lại hồ sơ.",
         primaryCtaLabel: "Chỉnh sửa & nộp lại hồ sơ",
         primaryCtaTo: "/employer/profile",
         secondaryCtaLabel: "Xem lịch sử xét duyệt",
@@ -527,9 +527,9 @@ export function getEmployerOnboardingGateCopy(
         badgeLabel: "Tạm ngưng tuyển dụng",
         title: "Tài khoản doanh nghiệp đang tạm ngưng hoạt động tuyển dụng",
         description:
-          "Bạn vẫn có thể tra cứu lại các tin tuyển dụng cũ và chủ động đóng các tin đang tuyển (PUBLISHED), nhưng thao tác tạo mới, chỉnh sửa và gửi duyệt tin hiện bị khóa. Vui lòng liên hệ Career Center AGU để được hỗ trợ.",
+          "Bạn vẫn có thể tra cứu lại các tin tuyển dụng cũ và chủ động đóng các tin đang tuyển, nhưng thao tác tạo mới, chỉnh sửa và gửi duyệt tin hiện bị khóa. Vui lòng liên hệ Career Center AGU để được hỗ trợ.",
         lockHint:
-          "Tài khoản doanh nghiệp đang tạm ngưng (SUSPENDED). Không thể tạo, chỉnh sửa hoặc gửi duyệt tin tuyển dụng.",
+          "Tài khoản doanh nghiệp đang tạm ngưng. Không thể tạo, chỉnh sửa hoặc gửi duyệt tin tuyển dụng.",
         primaryCtaLabel: "Xem chi tiết trạng thái",
         primaryCtaTo: "/employer/verification-status",
         secondaryCtaLabel: "Xem hồ sơ công ty",
@@ -542,9 +542,9 @@ export function getEmployerOnboardingGateCopy(
         badgeLabel: "Chưa mở khóa tuyển dụng",
         title: "Chức năng đăng tin tuyển dụng yêu cầu xác thực doanh nghiệp",
         description:
-          "Chỉ doanh nghiệp đã đạt trạng thái Đã xác thực (APPROVED) mới được phép tạo và gửi duyệt tin tuyển dụng trên Cổng Việc làm AGU.",
+          "Chỉ doanh nghiệp đã đạt trạng thái Đã xác thực mới được phép tạo và gửi duyệt tin tuyển dụng trên Cổng Việc làm AGU.",
         lockHint:
-          "Chỉ doanh nghiệp đã được xác thực (APPROVED) mới có thể tạo tin tuyển dụng mới.",
+          "Chỉ doanh nghiệp đã được xác thực mới có thể tạo tin tuyển dụng mới.",
         primaryCtaLabel: "Kiểm tra trạng thái xác thực",
         primaryCtaTo: "/employer/verification-status",
       };

@@ -98,7 +98,7 @@ export function EmployerOnboardingGateBanner({
                 className="bg-surface normal-case tracking-normal"
                 icon={<Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
               >
-                Onboarding Gate • {copy.badgeLabel}
+                Điều kiện đăng tin • {copy.badgeLabel}
               </Badge>
               <span
                 className={cn(

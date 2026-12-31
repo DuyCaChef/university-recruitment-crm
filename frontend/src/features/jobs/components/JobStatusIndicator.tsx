@@ -181,7 +181,7 @@ export function JobDeadlineInfo({
 
       {isExpired && (
         <p className="text-caption font-medium text-warning-ink">
-          Chờ đóng tự động
+          Hệ thống sẽ tự đóng tin
         </p>
       )}
 
