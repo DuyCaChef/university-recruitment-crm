@@ -6,7 +6,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "bg-brand-600 text-white shadow-sm hover:bg-brand-700 active:bg-brand-800",
+          "bg-brand-600 text-white shadow-sm hover:bg-brand-solid-hover active:bg-brand-solid-active",
         secondary:
           "bg-clay-600 text-white shadow-sm hover:opacity-95 active:opacity-100",
         outline:
@@ -46,7 +46,7 @@ export const badgeVariants = cva(
         danger:  "bg-danger-bg text-danger-ink border border-danger-border",
         info:    "bg-info-bg text-info-ink border border-info-border",
         neutral: "bg-neutral-bg text-neutral-ink border border-neutral-border",
-        brand:   "bg-brand-100 text-brand-700 border border-brand-200",
+        brand:   "bg-brand-100 text-brand-text border border-brand-200",
         clay:    "bg-clay-100 text-clay-ink border border-clay-600/20",
       },
     },

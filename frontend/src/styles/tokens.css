@@ -19,6 +19,8 @@
   --c-brand-800: #10303c;
   --c-brand-900: #0f3340;
   --c-brand-text: #1d4e5f;
+  --c-brand-solid-hover: #163c4a;
+  --c-brand-solid-active: #10303c;
 
   /* ── AGU Career signature hero (stable across themes) ── */
   --c-signature-hero-from: #10303c;
@@ -117,6 +119,8 @@
   --c-brand-800: #4a94ae;
   --c-brand-900: #6ab0c8;
   --c-brand-text: #8cc2d2;
+  --c-brand-solid-hover: #255a6c;
+  --c-brand-solid-active: #1d4a59;
 
   /* Clay */
   --c-clay-600: #d98e6e;

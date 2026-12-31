@@ -22,20 +22,20 @@ export const AVAILABILITY_META: Record<
 > = {
   AVAILABLE: {
     label: "Đang mở tuyển",
-    badgeClass: "border-emerald-200 bg-emerald-50 text-emerald-700",
-    dotClass: "bg-emerald-500",
+    badgeClass: "border-success-border bg-success-bg text-success-ink",
+    dotClass: "bg-success-ink",
   },
   CLOSED: {
     label: "Đã đóng tuyển",
-    badgeClass: "border-slate-200 bg-slate-100 text-slate-600",
+    badgeClass: "border-neutral-border bg-neutral-bg text-neutral-ink",
   },
   EXPIRED: {
     label: "Đã hết hạn nộp",
-    badgeClass: "border-amber-200 bg-amber-50 text-amber-800",
+    badgeClass: "border-warning-border bg-warning-bg text-warning-ink",
   },
   UNAVAILABLE: {
     label: "Không còn tuyển",
-    badgeClass: "border-slate-200 bg-slate-100 text-slate-500",
+    badgeClass: "border-neutral-border bg-subtle text-ink-2",
   },
 };
 

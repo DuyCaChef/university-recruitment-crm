@@ -127,6 +127,8 @@ export default {
           800: "var(--c-brand-800)",
           900: "var(--c-brand-900)",
           text: "var(--c-brand-text)",
+          "solid-hover": "var(--c-brand-solid-hover)",
+          "solid-active": "var(--c-brand-solid-active)",
         },
 
         // Clay

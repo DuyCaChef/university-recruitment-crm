@@ -15,11 +15,9 @@ import {
   ChevronRight,
   Compass,
   Info,
-  Loader2,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
-  X,
 } from "lucide-react";
 import {
   Link,
@@ -30,6 +28,7 @@ import {
 } from "react-router-dom";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
+import { Toast } from "@/components/ui/Toast";
 import {
   getDefaultRouteByRole,
   getStoredUser,
@@ -49,6 +48,11 @@ import {
 import { useSavedJobs } from "../hooks/useSavedJobs";
 import type { SavedJobItem } from "../types";
 
+interface UndoEntry {
+  jobId: string;
+  title: string;
+}
+
 interface ToastState {
   id: number;
   kind: "success" | "info" | "error";
@@ -57,6 +61,7 @@ interface ToastState {
 }
 
 const TOAST_AUTO_DISMISS_MS = 6000;
+const ERROR_TOAST_AUTO_DISMISS_MS = 0;
 
 function getVisiblePageNumbers(
   currentPage: number,
@@ -109,42 +114,101 @@ export default function StudentSavedJobsPage(): ReactElement {
   const [pendingJobIds, setPendingJobIds] = useState<Set<string>>(
     () => new Set(),
   );
-  const [isUndoing, setIsUndoing] = useState(false);
+  const [undoingJobId, setUndoingJobId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const undoQueueRef = useRef<UndoEntry[]>([]);
+  const pendingJobIdsRef = useRef<Set<string>>(new Set());
+  const liveRemainingIdsRef = useRef<Set<string>>(new Set());
+  const undoingJobIdRef = useRef<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const toastStartedAtRef = useRef<number | null>(null);
+  const toastRemainingMsRef = useRef<number>(0);
+  const toastPausedRef = useRef<boolean>(false);
   const toastSeqRef = useRef(0);
   const resultsTopRef = useRef<HTMLDivElement>(null);
 
-  const dismissToast = useCallback((): void => {
+  const clearToastTimer = useCallback((): void => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
       toastTimerRef.current = null;
     }
-    setToast(null);
+    toastStartedAtRef.current = null;
   }, []);
 
-  const showToast = useCallback(
-    (next: Omit<ToastState, "id">): void => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
+  const scheduleToastTimer = useCallback(
+    (durationMs: number): void => {
+      clearToastTimer();
+      toastRemainingMsRef.current = durationMs;
+      if (durationMs <= 0 || toastPausedRef.current || undoingJobIdRef.current) {
+        return;
       }
-      toastSeqRef.current += 1;
-      setToast({ ...next, id: toastSeqRef.current });
+      toastStartedAtRef.current = Date.now();
       toastTimerRef.current = window.setTimeout(() => {
-        setToast(null);
         toastTimerRef.current = null;
-      }, TOAST_AUTO_DISMISS_MS);
+        toastStartedAtRef.current = null;
+        toastRemainingMsRef.current = 0;
+        undoQueueRef.current = [];
+        setToast(null);
+      }, durationMs);
     },
-    [],
+    [clearToastTimer],
+  );
+
+  const pauseToastTimer = useCallback((): void => {
+    toastPausedRef.current = true;
+    if (toastTimerRef.current !== null && toastStartedAtRef.current !== null) {
+      const elapsed = Date.now() - toastStartedAtRef.current;
+      toastRemainingMsRef.current = Math.max(
+        1500,
+        toastRemainingMsRef.current - elapsed,
+      );
+    }
+    clearToastTimer();
+  }, [clearToastTimer]);
+
+  const resumeToastTimer = useCallback((): void => {
+    toastPausedRef.current = false;
+    if (toastRemainingMsRef.current > 0 && !undoingJobIdRef.current) {
+      scheduleToastTimer(toastRemainingMsRef.current);
+    }
+  }, [scheduleToastTimer]);
+
+  const dismissToast = useCallback((): void => {
+    clearToastTimer();
+    toastRemainingMsRef.current = 0;
+    toastPausedRef.current = false;
+    undoQueueRef.current = [];
+    setToast(null);
+  }, [clearToastTimer]);
+
+  const showToast = useCallback(
+    (next: Omit<ToastState, "id">, durationMs = TOAST_AUTO_DISMISS_MS): void => {
+      toastSeqRef.current += 1;
+      toastPausedRef.current = false;
+      setToast({ ...next, id: toastSeqRef.current });
+      scheduleToastTimer(
+        next.kind === "error" ? ERROR_TOAST_AUTO_DISMISS_MS : durationMs,
+      );
+    },
+    [scheduleToastTimer],
   );
 
   useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
+    if (!toast) return;
+    const handleEscape = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        dismissToast();
       }
     };
-  }, []);
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [dismissToast, toast]);
+
+  useEffect(() => {
+    return () => {
+      clearToastTimer();
+    };
+  }, [clearToastTimer]);
 
   useEffect(() => {
     const previousTitle = document.title;
@@ -207,38 +271,58 @@ export default function StudentSavedJobsPage(): ReactElement {
   const meta = savedJobsQuery.data?.meta;
   const total = meta?.total ?? 0;
   const totalPages = meta?.totalPages ?? 0;
-  const hasUnavailableInPage = useMemo(
-    () => items.some((entry) => !entry.isAvailable),
+  const availableOnPage = useMemo(
+    () => items.filter((entry) => entry.isAvailable).length,
     [items],
   );
+  const unavailableOnPage = Math.max(0, items.length - availableOnPage);
+  const hasUnavailableInPage = unavailableOnPage > 0;
   const todayVn = getTodayVnDateString();
+
+  // Đồng bộ tập ID còn lại trên trang hiện tại để tránh stale closure khi bỏ lưu đồng thời nhiều tin cuối trang
+  useEffect(() => {
+    liveRemainingIdsRef.current = new Set(items.map((entry) => entry.jobId));
+  }, [items]);
 
   const handleRemoveBookmark = useCallback(
     async (item: SavedJobItem): Promise<void> => {
       const targetJobId = item.jobId;
-      if (pendingJobIds.has(targetJobId)) return;
+      if (pendingJobIdsRef.current.has(targetJobId)) return;
 
-      setPendingJobIds((prev) => {
-        const next = new Set(prev);
-        next.add(targetJobId);
-        return next;
-      });
-
-      const isLastItemOnCurrentPage = items.length === 1 && currentPage > 1;
+      pendingJobIdsRef.current.add(targetJobId);
+      setPendingJobIds(new Set(pendingJobIdsRef.current));
 
       try {
         await jobDiscoveryApi.removePublicJobBookmark(targetJobId);
-        await invalidateRelatedQueries(targetJobId);
 
-        if (isLastItemOnCurrentPage) {
+        liveRemainingIdsRef.current.delete(targetJobId);
+        const shouldStepBack =
+          liveRemainingIdsRef.current.size === 0 && currentPage > 1;
+        if (shouldStepBack) {
           goToPage(currentPage - 1);
         }
+        await invalidateRelatedQueries(targetJobId);
 
-        showToast({
-          kind: "success",
-          message: `Đã bỏ lưu "${item.job.title}".`,
-          undoJobId: item.isAvailable ? targetJobId : undefined,
-        });
+        if (item.isAvailable) {
+          const nextQueue = [
+            ...undoQueueRef.current.filter((entry) => entry.jobId !== targetJobId),
+            { jobId: targetJobId, title: item.job.title },
+          ].slice(-5);
+          undoQueueRef.current = nextQueue;
+          showToast({
+            kind: "success",
+            message:
+              nextQueue.length > 1
+                ? `Đã bỏ lưu "${item.job.title}" (${nextQueue.length} tin có thể hoàn tác).`
+                : `Đã bỏ lưu "${item.job.title}".`,
+            undoJobId: targetJobId,
+          });
+        } else {
+          showToast({
+            kind: "success",
+            message: `Đã bỏ lưu "${item.job.title}".`,
+          });
+        }
       } catch (error) {
         const status = isAxiosError(error)
           ? error.response?.status
@@ -250,10 +334,13 @@ export default function StudentSavedJobsPage(): ReactElement {
         }
 
         if (status === 404) {
-          await invalidateRelatedQueries(targetJobId);
-          if (isLastItemOnCurrentPage) {
+          liveRemainingIdsRef.current.delete(targetJobId);
+          const shouldStepBack =
+            liveRemainingIdsRef.current.size === 0 && currentPage > 1;
+          if (shouldStepBack) {
             goToPage(currentPage - 1);
           }
+          await invalidateRelatedQueries(targetJobId);
           showToast({
             kind: "info",
             message: "Tin này đã được bỏ lưu trước đó.",
@@ -269,37 +356,42 @@ export default function StudentSavedJobsPage(): ReactElement {
           ),
         });
       } finally {
-        setPendingJobIds((prev) => {
-          const next = new Set(prev);
-          next.delete(targetJobId);
-          return next;
-        });
+        pendingJobIdsRef.current.delete(targetJobId);
+        setPendingJobIds(new Set(pendingJobIdsRef.current));
       }
     },
-    [
-      currentPage,
-      goToPage,
-      invalidateRelatedQueries,
-      items.length,
-      location,
-      navigate,
-      pendingJobIds,
-      showToast,
-    ],
+    [currentPage, goToPage, invalidateRelatedQueries, location, navigate, showToast],
   );
 
   const handleUndoRemove = useCallback(
     async (jobId: string): Promise<void> => {
-      if (isUndoing) return;
-      setIsUndoing(true);
+      if (undoingJobIdRef.current) return;
+      undoingJobIdRef.current = jobId;
+      setUndoingJobId(jobId);
+      clearToastTimer();
 
       try {
         await jobDiscoveryApi.createPublicJobBookmark(jobId);
         await invalidateRelatedQueries(jobId);
-        showToast({
-          kind: "success",
-          message: "Đã lưu lại tin tuyển dụng.",
-        });
+
+        const nextQueue = undoQueueRef.current.filter(
+          (entry) => entry.jobId !== jobId,
+        );
+        undoQueueRef.current = nextQueue;
+        const remainingUndo = nextQueue[nextQueue.length - 1];
+
+        showToast(
+          remainingUndo
+            ? {
+                kind: "success",
+                message: `Đã lưu lại tin. Bạn vẫn có thể hoàn tác "${remainingUndo.title}".`,
+                undoJobId: remainingUndo.jobId,
+              }
+            : {
+                kind: "success",
+                message: "Đã lưu lại tin tuyển dụng.",
+              },
+        );
       } catch (error) {
         const status = isAxiosError(error)
           ? error.response?.status
@@ -312,6 +404,9 @@ export default function StudentSavedJobsPage(): ReactElement {
 
         if (status === 409) {
           await invalidateRelatedQueries(jobId);
+          undoQueueRef.current = undoQueueRef.current.filter(
+            (entry) => entry.jobId !== jobId,
+          );
           showToast({
             kind: "info",
             message: "Tin này đã có trong danh sách đã lưu.",
@@ -321,6 +416,9 @@ export default function StudentSavedJobsPage(): ReactElement {
 
         if (status === 404) {
           await invalidateRelatedQueries(jobId);
+          undoQueueRef.current = undoQueueRef.current.filter(
+            (entry) => entry.jobId !== jobId,
+          );
           showToast({
             kind: "info",
             message: "Tin tuyển dụng không còn khả dụng để lưu lại.",
@@ -336,16 +434,17 @@ export default function StudentSavedJobsPage(): ReactElement {
           ),
         });
       } finally {
-        setIsUndoing(false);
+        undoingJobIdRef.current = null;
+        setUndoingJobId(null);
       }
     },
-    [invalidateRelatedQueries, isUndoing, location, navigate, showToast],
+    [clearToastTimer, invalidateRelatedQueries, location, navigate, showToast],
   );
 
   // ── RBAC guard 403 trên tầng giao diện ──
   if (!canAccess) {
     return (
-      <main className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-3xl">
         <section
           role="alert"
           className="rounded-panel border border-warning-border bg-surface px-6 py-12 text-center shadow-sm"
@@ -353,9 +452,9 @@ export default function StudentSavedJobsPage(): ReactElement {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-pill bg-warning-bg text-warning-ink">
             <ShieldAlert className="h-6 w-6" aria-hidden="true" />
           </div>
-          <h1 className="mt-4 text-h3 font-bold text-ink">
+          <h2 className="mt-4 text-h3 font-bold text-ink">
             Không có quyền truy cập danh sách việc làm đã lưu
-          </h1>
+          </h2>
           <p className="mx-auto mt-2 max-w-md text-small text-ink-2">
             Tính năng Việc làm đã lưu chỉ dành cho tài khoản sinh viên có quyền
             lưu tin tuyển dụng. Vui lòng quay về không gian làm việc của bạn.
@@ -363,13 +462,13 @@ export default function StudentSavedJobsPage(): ReactElement {
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link
               to={homeRoute}
-              className="inline-flex h-10 items-center justify-center rounded-button bg-brand-600 px-4 text-small font-semibold text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="inline-flex h-11 items-center justify-center rounded-button bg-brand-600 px-4 text-small font-semibold text-white transition-colors hover:bg-brand-solid-hover active:bg-brand-solid-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus desktop:h-10"
             >
               Về trang chính
             </Link>
           </div>
         </section>
-      </main>
+      </div>
     );
   }
 
@@ -382,23 +481,21 @@ export default function StudentSavedJobsPage(): ReactElement {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
-  const startIndex = total > 0 ? (currentPage - 1) * currentLimit + 1 : 0;
+  const displayPage = meta?.page ?? currentPage;
+  const startIndex = total > 0 ? (displayPage - 1) * currentLimit + 1 : 0;
   const endIndex =
     total > 0 ? Math.min(total, startIndex + Math.max(0, items.length - 1)) : 0;
   const visiblePageNumbers = getVisiblePageNumbers(currentPage, totalPages);
 
   return (
-    <main className="mx-auto max-w-5xl space-y-5 pb-12">
-      {/* ── A. Header trang ── */}
-      <header
-        ref={resultsTopRef}
-        className="border-b border-line pb-5"
-      >
-        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <div className="mx-auto max-w-5xl space-y-5 pb-12">
+      {/* ── A. Thanh tóm tắt & điều hướng (không lặp thẻ <h1> "Việc làm đã lưu" của AppHeader) ── */}
+      <header ref={resultsTopRef} className="border-b border-line pb-5">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <h1 className="text-h1 font-bold tracking-tight text-ink">
-              Việc làm đã lưu
-            </h1>
+            <h2 className="text-h1 font-bold tracking-tight text-ink">
+              Theo dõi các cơ hội đã đánh dấu
+            </h2>
             <p className="mt-1 text-small text-ink-2">
               Quản lý các cơ hội việc làm bạn đã đánh dấu để theo dõi và ứng
               tuyển sau
@@ -407,19 +504,19 @@ export default function StudentSavedJobsPage(): ReactElement {
 
           <Link
             to="/student/jobs"
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 self-start rounded-button border border-line-strong bg-surface px-4 text-small font-semibold text-ink transition-colors hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:self-auto"
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 self-start rounded-button border border-line-strong bg-surface px-4 text-small font-semibold text-ink transition-colors hover:border-brand-400 hover:bg-brand-50 hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:self-auto desktop:h-10"
           >
             <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Tìm thêm việc làm</span>
           </Link>
         </div>
 
-        {/* Hàng metadata tĩnh */}
+        {/* Hàng metadata & tóm tắt số tin đang mở / không còn tuyển */}
         {!parsedQuery.isInvalid && !savedJobsQuery.isError && (
-          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-small text-ink-2">
+          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-small text-ink-2">
             <span className="inline-flex items-center gap-1.5 font-semibold tabular-nums text-ink">
               <Bookmark
-                className="h-4 w-4 shrink-0 text-brand-600"
+                className="h-4 w-4 shrink-0 text-brand-text"
                 aria-hidden="true"
               />
               {savedJobsQuery.isPending ? (
@@ -428,6 +525,33 @@ export default function StudentSavedJobsPage(): ReactElement {
                 <span>{total} việc làm đã lưu</span>
               )}
             </span>
+
+            {!savedJobsQuery.isPending && items.length > 0 && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="hidden h-3.5 w-px bg-line-strong md:inline-block"
+                />
+                <span className="inline-flex items-center gap-1.5 rounded-pill border border-success-border bg-success-bg px-2.5 py-0.5 text-caption font-semibold tabular-nums text-success-ink">
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-pill bg-success-ink"
+                  />
+                  <span>
+                    {availableOnPage} đang mở
+                    {totalPages > 1 ? " (trang này)" : ""}
+                  </span>
+                </span>
+                {unavailableOnPage > 0 && (
+                  <span className="inline-flex items-center gap-1.5 rounded-pill border border-neutral-border bg-neutral-bg px-2.5 py-0.5 text-caption font-semibold tabular-nums text-neutral-ink">
+                    <span>
+                      {unavailableOnPage} không còn tuyển
+                      {totalPages > 1 ? " (trang này)" : ""}
+                    </span>
+                  </span>
+                )}
+              </>
+            )}
 
             <span aria-hidden="true" className="text-line-strong">
               ·
@@ -445,10 +569,10 @@ export default function StudentSavedJobsPage(): ReactElement {
         hasUnavailableInPage && (
           <div
             role="note"
-            className="flex items-start gap-2.5 rounded-card border border-line bg-subtle px-4 py-2.5 text-xs text-ink-2"
+            className="flex items-start gap-2.5 rounded-card border border-line bg-subtle px-4 py-2.5 text-caption text-ink-2"
           >
             <Info
-              className="mt-0.5 h-4 w-4 shrink-0 text-ink-3"
+              className="mt-0.5 h-4 w-4 shrink-0 text-ink-2"
               aria-hidden="true"
             />
             <p>
@@ -505,13 +629,13 @@ export default function StudentSavedJobsPage(): ReactElement {
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link
               to="/student/profile"
-              className="inline-flex h-10 items-center justify-center rounded-button bg-brand-600 px-4 text-small font-semibold text-white transition-colors hover:bg-brand-700"
+              className="inline-flex h-11 items-center justify-center rounded-button bg-brand-600 px-4 text-small font-semibold text-white transition-colors hover:bg-brand-solid-hover active:bg-brand-solid-active desktop:h-10"
             >
               Kiểm tra hồ sơ sinh viên
             </Link>
             <Link
               to={homeRoute}
-              className="inline-flex h-10 items-center justify-center rounded-button border border-line-strong bg-surface px-4 text-small font-semibold text-ink transition-colors hover:border-brand-400 hover:bg-brand-50"
+              className="inline-flex h-11 items-center justify-center rounded-button border border-line-strong bg-surface px-4 text-small font-semibold text-ink transition-colors hover:border-brand-400 hover:bg-brand-50 desktop:h-10"
             >
               Về trang chính
             </Link>
@@ -544,7 +668,7 @@ export default function StudentSavedJobsPage(): ReactElement {
         </div>
       ) : items.length === 0 && total === 0 ? (
         <section className="rounded-panel border border-line bg-surface px-6 py-14 text-center shadow-sm">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-pill bg-brand-50 text-brand-600">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-pill bg-brand-50 text-brand-text">
             <Bookmark className="h-7 w-7" aria-hidden="true" />
           </div>
           <h2 className="mt-4 text-h3 font-semibold text-ink">
@@ -557,7 +681,7 @@ export default function StudentSavedJobsPage(): ReactElement {
           <div className="mt-6">
             <Link
               to="/student/jobs"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-button bg-brand-600 px-5 text-small font-semibold text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-button bg-brand-600 px-5 text-small font-semibold text-white transition-colors hover:bg-brand-solid-hover active:bg-brand-solid-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               <Compass className="h-4 w-4" aria-hidden="true" />
               <span>Khám phá việc làm</span>
@@ -624,10 +748,10 @@ export default function StudentSavedJobsPage(): ReactElement {
               >
                 <button
                   type="button"
-                  disabled={currentPage <= 1}
+                  disabled={currentPage <= 1 || savedJobsQuery.isFetching}
                   onClick={() => goToPage(currentPage - 1)}
                   aria-label="Trang trước"
-                  className="inline-flex h-9 items-center gap-1 rounded-input border border-line-strong bg-surface px-2.5 text-caption font-semibold text-ink transition-colors hover:border-brand-400 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-45"
+                  className="inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-input border border-line-strong bg-surface px-2.5 text-caption font-semibold text-ink transition-colors hover:border-brand-400 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-45 desktop:h-9 desktop:min-w-9"
                 >
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                   <span className="hidden md:inline">Trước</span>
@@ -640,9 +764,10 @@ export default function StudentSavedJobsPage(): ReactElement {
                       key={pageNum}
                       type="button"
                       aria-current={active ? "page" : undefined}
+                      disabled={savedJobsQuery.isFetching}
                       onClick={() => goToPage(pageNum)}
                       className={cn(
-                        "inline-flex h-9 min-w-9 items-center justify-center rounded-input border px-2.5 text-caption font-semibold tabular-nums transition-colors",
+                        "inline-flex h-11 min-w-11 items-center justify-center rounded-input border px-2.5 text-caption font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60 desktop:h-9 desktop:min-w-9",
                         active
                           ? "border-brand-600 bg-brand-600 text-white"
                           : "border-line-strong bg-surface text-ink hover:border-brand-400 hover:bg-brand-50",
@@ -655,10 +780,12 @@ export default function StudentSavedJobsPage(): ReactElement {
 
                 <button
                   type="button"
-                  disabled={currentPage >= totalPages}
+                  disabled={
+                    currentPage >= totalPages || savedJobsQuery.isFetching
+                  }
                   onClick={() => goToPage(currentPage + 1)}
                   aria-label="Trang tiếp theo"
-                  className="inline-flex h-9 items-center gap-1 rounded-input border border-line-strong bg-surface px-2.5 text-caption font-semibold text-ink transition-colors hover:border-brand-400 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-45"
+                  className="inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-input border border-line-strong bg-surface px-2.5 text-caption font-semibold text-ink transition-colors hover:border-brand-400 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-45 desktop:h-9 desktop:min-w-9"
                 >
                   <span className="hidden md:inline">Sau</span>
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -669,52 +796,45 @@ export default function StudentSavedJobsPage(): ReactElement {
         </>
       )}
 
-      {/* ── D. Toast phản hồi (kèm nút Hoàn tác chỉ khi tin vừa bỏ lưu còn khả dụng) ── */}
+      {/* ── D. Toast phản hồi (tái sử dụng components/ui/Toast.tsx, tạm dừng khi hover/focus & hỗ trợ Hoàn tác) ── */}
       {toast && (
-        <div
-          role={toast.kind === "error" ? "alert" : "status"}
-          aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 flex max-w-sm items-center gap-3 rounded-card border border-line-strong bg-surface px-4 py-3 shadow-lg"
-        >
-          <p
-            className={cn(
-              "min-w-0 flex-1 text-small font-medium",
-              toast.kind === "error"
-                ? "text-danger-ink"
-                : toast.kind === "info"
-                  ? "text-ink-2"
-                  : "text-ink",
-            )}
-          >
-            {toast.message}
-          </p>
-
-          {toast.undoJobId && (
-            <button
-              type="button"
-              disabled={isUndoing}
-              onClick={() => void handleUndoRemove(toast.undoJobId as string)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-button border border-brand-200 bg-brand-50 px-2.5 py-1 text-caption font-semibold text-brand-700 transition-colors hover:border-brand-400 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60"
-            >
-              {isUndoing ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              <span>Hoàn tác</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={dismissToast}
-            aria-label="Đóng thông báo"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-button text-ink-3 transition-colors hover:bg-subtle hover:text-ink"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
+        <Toast
+          key={toast.id}
+          kind={toast.kind}
+          message={toast.message}
+          onDismiss={dismissToast}
+          actionLabel={toast.undoJobId ? "Hoàn tác" : undefined}
+          actionIcon={
+            toast.undoJobId ? (
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : undefined
+          }
+          actionLoading={
+            Boolean(toast.undoJobId) && undoingJobId === toast.undoJobId
+          }
+          actionDisabled={
+            Boolean(toast.undoJobId) &&
+            undoingJobId !== null &&
+            undoingJobId !== toast.undoJobId
+          }
+          onAction={
+            toast.undoJobId
+              ? () => void handleUndoRemove(toast.undoJobId as string)
+              : undefined
+          }
+          onMouseEnter={pauseToastTimer}
+          onMouseLeave={resumeToastTimer}
+          onFocusCapture={pauseToastTimer}
+          onBlurCapture={(event) => {
+            // Chỉ tiếp tục đếm giờ khi focus thực sự rời khỏi toàn bộ Toast
+            if (
+              !event.currentTarget.contains(event.relatedTarget as Node | null)
+            ) {
+              resumeToastTimer();
+            }
+          }}
+        />
       )}
-    </main>
+    </div>
   );
 }
