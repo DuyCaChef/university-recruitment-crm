@@ -727,17 +727,32 @@ export function JobDiscoveryPage(): ReactElement {
     }
   };
 
-  const visiblePageNumbers = useMemo(() => {
-    if (totalPages <= 1) return [];
-    const delta = 2;
-    const start = Math.max(1, currentPage - delta);
-    const end = Math.min(totalPages, currentPage + delta);
-    const pages: number[] = [];
-    for (let i = start; i <= end; i += 1) {
-      pages.push(i);
+  const effectiveTotalPages = Math.max(totalPages, 1);
+
+  const visiblePageNumbers = useMemo((): Array<
+    number | "ellipsis-left" | "ellipsis-right"
+  > => {
+    if (effectiveTotalPages <= 7) {
+      return Array.from({ length: effectiveTotalPages }, (_, idx) => idx + 1);
     }
+
+    const pages: Array<number | "ellipsis-left" | "ellipsis-right"> = [1];
+    const start = Math.max(2, currentPage - 1);
+    const end = Math.min(effectiveTotalPages - 1, currentPage + 1);
+
+    if (start > 2) {
+      pages.push("ellipsis-left");
+    }
+    for (let p = start; p <= end; p += 1) {
+      pages.push(p);
+    }
+    if (end < effectiveTotalPages - 1) {
+      pages.push("ellipsis-right");
+    }
+
+    pages.push(effectiveTotalPages);
     return pages;
-  }, [currentPage, totalPages]);
+  }, [currentPage, effectiveTotalPages]);
 
   const startIndex = total === 0 ? 0 : (currentPage - 1) * currentLimit + 1;
   const endIndex = Math.min(total, currentPage * currentLimit);
@@ -1140,8 +1155,8 @@ export function JobDiscoveryPage(): ReactElement {
                 ))}
               </div>
 
-              {/* Phân trang */}
-              {totalPages > 1 && (
+              {/* Phân trang (luôn hiển thị khi có kết quả, kể cả chỉ có 1 trang) */}
+              {meta && (
                 <nav
                   aria-label="Phân trang danh sách việc làm"
                   className="flex flex-col items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 shadow-sm md:flex-row"
@@ -1155,44 +1170,60 @@ export function JobDiscoveryPage(): ReactElement {
                     <span className="font-semibold text-ink">{total}</span> tin
                   </p>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
                     <button
                       type="button"
-                      disabled={currentPage <= 1}
+                      disabled={currentPage <= 1 || jobsQuery.isFetching}
                       onClick={() => goToPage(currentPage - 1)}
                       aria-label="Trang trước"
-                      className="inline-flex h-9 items-center gap-1 rounded-input border border-line-strong bg-surface px-2.5 text-caption font-semibold text-ink transition-colors hover:border-brand-400 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-45"
+                      className="inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-input border border-line-strong bg-surface px-2.5 text-caption font-semibold text-ink transition-colors hover:border-brand-400 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-45 desktop:h-9 desktop:min-w-9"
                     >
                       <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                       <span className="hidden md:inline">Trước</span>
                     </button>
 
-                    {visiblePageNumbers.map((pageNum) => {
-                      const active = pageNum === currentPage;
+                    {visiblePageNumbers.map((entry) => {
+                      if (typeof entry !== "number") {
+                        return (
+                          <span
+                            key={entry}
+                            aria-hidden="true"
+                            className="px-1 text-caption text-ink-2"
+                          >
+                            …
+                          </span>
+                        );
+                      }
+
+                      const active = entry === currentPage;
                       return (
                         <button
-                          key={pageNum}
+                          key={entry}
                           type="button"
                           aria-current={active ? "page" : undefined}
-                          onClick={() => goToPage(pageNum)}
+                          disabled={jobsQuery.isFetching}
+                          onClick={() => goToPage(entry)}
                           className={cn(
-                            "inline-flex h-9 min-w-9 items-center justify-center rounded-input border px-2.5 text-caption font-semibold tabular-nums transition-colors",
+                            "inline-flex h-11 min-w-11 items-center justify-center rounded-input border px-2.5 text-caption font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-60 desktop:h-9 desktop:min-w-9",
                             active
                               ? "border-brand-600 bg-brand-600 text-white"
                               : "border-line-strong bg-surface text-ink hover:border-brand-400 hover:bg-brand-50",
                           )}
                         >
-                          {pageNum}
+                          {entry}
                         </button>
                       );
                     })}
 
                     <button
                       type="button"
-                      disabled={currentPage >= totalPages}
+                      disabled={
+                        currentPage >= effectiveTotalPages ||
+                        jobsQuery.isFetching
+                      }
                       onClick={() => goToPage(currentPage + 1)}
                       aria-label="Trang tiếp theo"
-                      className="inline-flex h-9 items-center gap-1 rounded-input border border-line-strong bg-surface px-2.5 text-caption font-semibold text-ink transition-colors hover:border-brand-400 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-45"
+                      className="inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-input border border-line-strong bg-surface px-2.5 text-caption font-semibold text-ink transition-colors hover:border-brand-400 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-45 desktop:h-9 desktop:min-w-9"
                     >
                       <span className="hidden md:inline">Sau</span>
                       <ChevronRight className="h-4 w-4" aria-hidden="true" />

@@ -111,7 +111,7 @@ export function VisibilityToggleCard({
           {isSuspended
             ? "Tài khoản đang tạm ngưng hoạt động nên hồ sơ tạm thời không hiển thị trên kết quả tìm kiếm của Doanh nghiệp và Career Center."
             : visibility
-              ? "Chỉ khi hồ sơ đang hoạt động (ACTIVE), doanh nghiệp đã xác thực và Career Center mới tìm thấy thông tin nghề nghiệp (Ngành, Kỹ năng, Kinh nghiệm, Dự án) của bạn."
+              ? "Chỉ khi hồ sơ đang hoạt động, doanh nghiệp đã xác thực và Career Center mới tìm thấy thông tin nghề nghiệp (Ngành, Kỹ năng, Kinh nghiệm, Dự án) của bạn."
               : "Hồ sơ nghề nghiệp đang ẩn khỏi kết quả tìm kiếm của Doanh nghiệp và Career Center."}
         </p>
       </div>
