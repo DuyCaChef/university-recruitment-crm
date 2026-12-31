@@ -72,7 +72,7 @@ export function AppHeader({
             <Link
               to={backTo}
               aria-label="Quay lại trang trước"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-button border border-white/20 bg-white/10 text-white transition-all duration-150 hover:border-sand/70 hover:bg-white/20 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand motion-reduce:transition-none"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-button border border-white/20 bg-white/10 text-white transition-all duration-150 hover:border-sand/70 hover:bg-white/20 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand motion-reduce:transition-none"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </Link>
@@ -81,7 +81,7 @@ export function AppHeader({
               type="button"
               onClick={onOpenMobileDrawer}
               aria-label="Mở menu điều hướng"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-button border border-white/20 bg-white/10 text-white transition-all duration-150 hover:border-sand/70 hover:bg-white/20 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand motion-reduce:transition-none"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-button border border-white/20 bg-white/10 text-white transition-all duration-150 hover:border-sand/70 hover:bg-white/20 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand motion-reduce:transition-none"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -104,7 +104,7 @@ export function AppHeader({
                 ? "Mở rộng menu (Ctrl+B)"
                 : "Thu gọn menu (Ctrl+B)"
             }
-            className="inline-flex h-9 w-9 items-center justify-center rounded-button border border-white/20 bg-white/10 text-white transition-all duration-150 hover:border-sand/80 hover:bg-white/20 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand motion-reduce:transition-none"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-button border border-white/20 bg-white/10 text-white transition-all duration-150 hover:border-sand/80 hover:bg-white/20 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand motion-reduce:transition-none desktop:h-9 desktop:w-9"
           >
             {sidebarCollapsed ? (
               <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />

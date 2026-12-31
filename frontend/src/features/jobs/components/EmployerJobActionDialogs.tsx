@@ -1,4 +1,4 @@
-import { useEffect, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -38,6 +38,7 @@ export interface LifecycleDialogError {
 interface LifecycleDialogShellProps {
   open: boolean;
   titleId: string;
+  descriptionId?: string;
   isBusy: boolean;
   onClose: () => void;
   header: ReactNode;
@@ -45,19 +46,61 @@ interface LifecycleDialogShellProps {
   footer: ReactNode;
 }
 
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(",");
+
 /**
  * Khung hộp thoại điều phối vòng đời tin tuyển dụng với lớp nền mờ chuẩn,
- * khóa cuộn nền, hỗ trợ phím Escape và bố cục phân tầng rõ ràng.
+ * khóa cuộn nền, focus trap, tự khôi phục focus khi đóng và hỗ trợ phím Escape.
  */
 function LifecycleDialogShell({
   open,
   titleId,
+  descriptionId,
   isBusy,
   onClose,
   header,
   children,
   footer,
 }: LifecycleDialogShellProps): ReactElement | null {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const mouseDownOnBackdropRef = useRef(false);
+
+  // Chuyển focus vào hộp thoại khi mở & khôi phục về nút kích hoạt khi đóng
+  useEffect(() => {
+    if (!open) return;
+
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+
+    const frame = window.requestAnimationFrame(() => {
+      const root = dialogRef.current;
+      if (!root) return;
+      const preferred = root.querySelector<HTMLElement>(
+        '[data-dialog-initial-focus="true"]:not([disabled])',
+      );
+      const firstFocusable =
+        preferred ?? root.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+      (firstFocusable ?? root).focus();
+    });
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      const prev = previousFocusRef.current;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
+      previousFocusRef.current = null;
+    };
+  }, [open]);
+
+  // Khóa cuộn nền, xử lý Escape & giữ Tab quay vòng bên trong hộp thoại
   useEffect(() => {
     if (!open) return;
 
@@ -66,7 +109,37 @@ function LifecycleDialogShell({
 
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === "Escape" && !isBusy) {
+        event.stopPropagation();
         onClose();
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+      const root = dialogRef.current;
+      if (!root) return;
+
+      const focusables = Array.from(
+        root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ).filter((el) => el.offsetParent !== null);
+
+      if (focusables.length === 0) {
+        event.preventDefault();
+        root.focus();
+        return;
+      }
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+
+      if (event.shiftKey) {
+        if (!active || !root.contains(active) || active === first) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (!active || !root.contains(active) || active === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
 
@@ -81,17 +154,27 @@ function LifecycleDialogShell({
 
   return (
     <div
-      className="animate-agu-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-hero-from/60 p-4 backdrop-blur-[2px]"
-      onClick={() => {
-        if (!isBusy) onClose();
+      className="animate-agu-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-hero-from/60 p-0 backdrop-blur-[2px] md:items-center md:p-4"
+      onMouseDown={(event) => {
+        mouseDownOnBackdropRef.current = event.target === event.currentTarget;
+      }}
+      onClick={(event) => {
+        const startedOutside = mouseDownOnBackdropRef.current;
+        mouseDownOnBackdropRef.current = false;
+        if (startedOutside && event.target === event.currentTarget && !isBusy) {
+          onClose();
+        }
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={descriptionId}
         onClick={(event) => event.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-[540px] flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-lg"
+        className="flex h-dvh w-full flex-col overflow-hidden rounded-none border-0 bg-surface shadow-lg focus:outline-none md:h-auto md:max-h-[92vh] md:max-w-[540px] md:rounded-panel md:border md:border-line"
       >
         {header}
 
@@ -217,6 +300,7 @@ export function SubmitJobConfirmDialog({
     <LifecycleDialogShell
       open={open}
       titleId="submit-job-dialog-title"
+      descriptionId="submit-job-dialog-desc"
       isBusy={isSubmitting}
       onClose={onClose}
       header={
@@ -249,13 +333,16 @@ export function SubmitJobConfirmDialog({
               disabled={isSubmitting}
               onClick={onClose}
               aria-label="Đóng hộp thoại"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-button border border-white/30 bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-button border border-white/30 bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-50 md:h-9 md:w-9"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
-          <p className="mt-3 text-small leading-relaxed text-white/90">
+          <p
+            id="submit-job-dialog-desc"
+            className="mt-3 text-small leading-relaxed text-white/90"
+          >
             {isResubmit
               ? "Hồ sơ tin tuyển dụng sau khi cập nhật sẽ được chuyển về hàng đợi Chờ duyệt của Trung tâm Hướng nghiệp AGU."
               : "Hồ sơ tin tuyển dụng sẽ được chuyển tới Trung tâm Hướng nghiệp AGU thẩm định trước khi hiển thị cho sinh viên."}
@@ -268,7 +355,7 @@ export function SubmitJobConfirmDialog({
             <Link
               to={editTo}
               onClick={onClose}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-button border border-transparent px-3 text-small font-semibold text-brand-text transition-colors hover:border-brand-200 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:justify-start"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-button border border-transparent px-3 text-small font-semibold text-brand-text transition-colors hover:border-brand-200 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:min-h-[40px] md:justify-start"
             >
               <PencilLine className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Rà soát / sửa thêm</span>
@@ -282,9 +369,10 @@ export function SubmitJobConfirmDialog({
               type="button"
               variant="outline"
               size="md"
+              data-dialog-initial-focus="true"
               disabled={isSubmitting}
               onClick={onClose}
-              className="h-10 min-w-[92px] bg-surface px-4 text-small font-semibold"
+              className="h-11 min-w-[92px] bg-surface px-4 text-small font-semibold md:h-10"
             >
               Hủy
             </Button>
@@ -294,7 +382,7 @@ export function SubmitJobConfirmDialog({
               size="md"
               disabled={isSubmitting}
               onClick={onConfirm}
-              className="h-10 px-5 text-small font-semibold"
+              className="h-11 px-5 text-small font-semibold md:h-10"
             >
               {isSubmitting ? (
                 <>
@@ -466,6 +554,8 @@ export interface CloseJobConfirmDialogProps {
   job: EmployerJobItem | null;
   isCompanySuspended: boolean;
   isClosing: boolean;
+  /** Số lượng hồ sơ đã nộp hiện tại (nếu API trả về) */
+  activeApplicantCount?: number | null;
   error?: LifecycleDialogError | null;
   onClose: () => void;
   onConfirm: () => void;
@@ -480,6 +570,7 @@ export function CloseJobConfirmDialog({
   job,
   isCompanySuspended,
   isClosing,
+  activeApplicantCount = null,
   error,
   onClose,
   onConfirm,
@@ -490,6 +581,7 @@ export function CloseJobConfirmDialog({
     <LifecycleDialogShell
       open={open}
       titleId="close-job-dialog-title"
+      descriptionId="close-job-dialog-desc"
       isBusy={isClosing}
       onClose={onClose}
       header={
@@ -518,13 +610,16 @@ export function CloseJobConfirmDialog({
               disabled={isClosing}
               onClick={onClose}
               aria-label="Đóng hộp thoại"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-button border border-white/30 bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-button border border-white/30 bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-50 md:h-9 md:w-9"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
-          <p className="mt-2.5 text-small leading-relaxed text-white/90">
+          <p
+            id="close-job-dialog-desc"
+            className="mt-2.5 text-small leading-relaxed text-white/90"
+          >
             Tin sẽ ngừng hiển thị công khai trên Cổng Việc làm AGU và dừng tiếp
             nhận hồ sơ ứng tuyển mới ngay lập tức.
           </p>
@@ -536,9 +631,10 @@ export function CloseJobConfirmDialog({
             type="button"
             variant="outline"
             size="md"
+            data-dialog-initial-focus="true"
             disabled={isClosing}
             onClick={onClose}
-            className="h-10 bg-surface px-4 text-small font-semibold"
+            className="h-11 bg-surface px-4 text-small font-semibold md:h-10"
           >
             Giữ tin đang mở
           </Button>
@@ -548,7 +644,7 @@ export function CloseJobConfirmDialog({
             size="md"
             disabled={isClosing}
             onClick={onConfirm}
-            className="h-10 px-5 text-small font-semibold shadow-sm"
+            className="h-11 px-5 text-small font-semibold shadow-sm md:h-10"
           >
             {isClosing ? (
               <>
@@ -651,6 +747,27 @@ export function CloseJobConfirmDialog({
           Phiên bản hiện tại không hỗ trợ mở lại tin đã đóng. Nếu cần tuyển đợt
           mới sau này, bạn vui lòng tạo bản nháp tin tuyển dụng mới.
         </span>
+      </div>
+
+      {/* 6. Trấn an về an toàn hồ sơ ứng viên đã nộp trong phễu Kanban */}
+      <div className="flex items-start gap-2.5 rounded-card border border-brand-200 bg-brand-50 p-3.5 text-caption text-ink-2">
+        <ShieldCheck
+          className="mt-0.5 h-4 w-4 shrink-0 text-brand-text"
+          aria-hidden="true"
+        />
+        <div className="space-y-1">
+          <p className="font-semibold text-ink">
+            {typeof activeApplicantCount === "number"
+              ? `Hồ sơ đã nộp (${activeApplicantCount}) vẫn được giữ an toàn`
+              : "Hồ sơ đã ứng tuyển vẫn được giữ an toàn"}
+          </p>
+          <p className="leading-relaxed">
+            Toàn bộ hồ sơ và bản chụp CV mà sinh viên đã nộp trước khi đóng tin
+            vẫn được bảo toàn nguyên vẹn trong{" "}
+            <strong className="font-semibold text-ink">Phễu ứng viên</strong> để
+            bạn tiếp tục sàng lọc, phỏng vấn và cập nhật kết quả.
+          </p>
+        </div>
       </div>
 
       {isCompanySuspended && (

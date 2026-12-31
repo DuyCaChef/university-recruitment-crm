@@ -41,7 +41,7 @@ export function NotificationPopover({
         }
         title="Thông báo"
         className={cn(
-          "relative inline-flex h-9 w-9 items-center justify-center rounded-button border transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand",
+          "relative inline-flex h-11 w-11 items-center justify-center rounded-button border transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand desktop:h-9 desktop:w-9",
           isOpen
             ? "border-sand bg-white text-hero-from shadow-sm"
             : "border-white/20 bg-white/10 text-white hover:border-sand/80 hover:bg-white/20",

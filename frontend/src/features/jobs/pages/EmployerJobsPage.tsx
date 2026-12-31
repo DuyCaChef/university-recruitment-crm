@@ -26,6 +26,8 @@ import {
 } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
+import { Toast } from "@/components/ui/Toast";
+import { buttonVariants } from "@/components/ui/variants";
 import {
   COMPANY_QUERY_KEYS,
   useMyCompany,
@@ -208,6 +210,17 @@ export default function EmployerJobsPage(): ReactElement {
   const [lifecycleFeedback, setLifecycleFeedback] =
     useState<JobLifecycleFeedbackState | null>(null);
   const [conflictJobId, setConflictJobId] = useState<string | null>(null);
+  const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [toastPaused, setToastPaused] = useState(false);
+
+  // Tự ẩn toast thông báo thành công sau 6 giây (tạm dừng khi rê chuột / focus)
+  useEffect(() => {
+    if (!successToast || toastPaused) return;
+    const timer = window.setTimeout(() => {
+      setSuccessToast(null);
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [successToast, toastPaused]);
 
   const jobsQuery = useMyJobs({
     page,
@@ -318,18 +331,12 @@ export default function EmployerJobsPage(): ReactElement {
     submitMutation.mutate(target.id, {
       onSuccess: (updatedJob) => {
         setSubmitTargetJob(null);
-        setLifecycleFeedback({
-          kind: "success",
-          action: actionKind,
-          jobTitle: updatedJob.title,
-          previousStatus: attemptedStatus,
-          nextStatus: updatedJob.status,
-          message: wasResubmit
+        setToastPaused(false);
+        setSuccessToast(
+          wasResubmit
             ? `Đã gửi duyệt lại tin “${updatedJob.title}” tới Career Center AGU.`
             : `Đã gửi tin “${updatedJob.title}” chờ Career Center AGU xét duyệt.`,
-          nextStepHint:
-            "Tin đã chuyển sang trạng thái Chờ duyệt và tạm khóa chỉnh sửa trong khi thẩm định.",
-        });
+        );
       },
       onError: (error) => {
         const errStatus = isAxiosError(error)
@@ -391,16 +398,10 @@ export default function EmployerJobsPage(): ReactElement {
     closeMutation.mutate(target.id, {
       onSuccess: (closedJob) => {
         setCloseTargetJob(null);
-        setLifecycleFeedback({
-          kind: "success",
-          action: "close",
-          jobTitle: closedJob.title,
-          previousStatus: attemptedStatus,
-          nextStatus: closedJob.status,
-          message: `Đã đóng tin “${closedJob.title}” thành công. Tin đã ngừng hiển thị công khai.`,
-          nextStepHint:
-            "Phiên bản hiện tại không hỗ trợ mở lại tin đã đóng (vui lòng tạo tin mới khi cần tuyển đợt mới).",
-        });
+        setToastPaused(false);
+        setSuccessToast(
+          `Đã đóng tin “${closedJob.title}”. Tin đã ngừng nhận hồ sơ mới.`,
+        );
       },
       onError: (error) => {
         const errStatus = isAxiosError(error)
@@ -583,11 +584,12 @@ export default function EmployerJobsPage(): ReactElement {
                 "Tài khoản của bạn chưa được liên kết với doanh nghiệp hợp lệ hoặc không có quyền xem dữ liệu này.",
               )}
             </p>
-            <Link to="/employer/profile">
-              <Button type="button" variant="outline" size="md">
-                <span>Kiểm tra hồ sơ công ty</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Button>
+            <Link
+              to="/employer/profile"
+              className={buttonVariants({ variant: "outline", size: "md" })}
+            >
+              <span>Kiểm tra hồ sơ công ty</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
         ) : jobsQuery.isError ? (
@@ -661,11 +663,15 @@ export default function EmployerJobsPage(): ReactElement {
                 <span>Tạo tin tuyển dụng đầu tiên</span>
               </Button>
             ) : !isCompanyApproved && !companyQuery.isPending ? (
-              <Link to={gateCopy.primaryCtaTo} className="mt-2">
-                <Button type="button" variant="outline" size="md">
-                  <span>{gateCopy.primaryCtaLabel}</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Button>
+              <Link
+                to={gateCopy.primaryCtaTo}
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "md" }),
+                  "mt-2",
+                )}
+              >
+                <span>{gateCopy.primaryCtaLabel}</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             ) : null}
           </div>
@@ -710,131 +716,131 @@ export default function EmployerJobsPage(): ReactElement {
             {meta &&
               (meta.total > EMPLOYER_JOB_PAGE_SIZES[0] ||
                 meta.totalPages > 1) && (
-              <div className="flex flex-col gap-3 border-t border-line bg-canvas px-4 py-3.5 text-small text-ink-2 md:flex-row md:items-center md:justify-between md:px-5">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <p className="tabular-nums">
-                    Hiển thị{" "}
-                    <strong className="font-semibold text-ink">
-                      {meta.total === 0 ? 0 : (meta.page - 1) * limit + 1}–
-                      {Math.min(meta.page * limit, meta.total)}
-                    </strong>{" "}
-                    trong{" "}
-                    <strong className="font-semibold text-ink">
-                      {meta.total}
-                    </strong>{" "}
-                    tin tuyển dụng
-                  </p>
+                <div className="flex flex-col gap-3 border-t border-line bg-canvas px-4 py-3.5 text-small text-ink-2 md:flex-row md:items-center md:justify-between md:px-5">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <p className="tabular-nums">
+                      Hiển thị{" "}
+                      <strong className="font-semibold text-ink">
+                        {meta.total === 0 ? 0 : (meta.page - 1) * limit + 1}–
+                        {Math.min(meta.page * limit, meta.total)}
+                      </strong>{" "}
+                      trong{" "}
+                      <strong className="font-semibold text-ink">
+                        {meta.total}
+                      </strong>{" "}
+                      tin tuyển dụng
+                    </p>
 
-                  <div
-                    role="group"
-                    aria-label="Số tin hiển thị mỗi trang"
-                    className="inline-flex items-center gap-1.5"
+                    <div
+                      role="group"
+                      aria-label="Số tin hiển thị mỗi trang"
+                      className="inline-flex items-center gap-1.5"
+                    >
+                      <span className="text-caption text-ink-2">Mỗi trang</span>
+                      <div className="inline-flex items-center rounded-pill border border-line bg-surface p-0.5 shadow-sm">
+                        {EMPLOYER_JOB_PAGE_SIZES.map((size) => {
+                          const active = limit === size;
+                          return (
+                            <button
+                              key={size}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() =>
+                                updateParams({ limit: String(size) })
+                              }
+                              className={cn(
+                                "min-h-[44px] min-w-[44px] rounded-pill px-2.5 py-1 text-caption font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus desktop:min-h-[30px] desktop:min-w-0",
+                                active
+                                  ? "bg-brand-600 text-white shadow-sm"
+                                  : "text-ink-2 hover:bg-brand-50 hover:text-brand-text",
+                              )}
+                            >
+                              {size}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  <nav
+                    aria-label="Phân trang danh sách tin tuyển dụng"
+                    className="flex items-center justify-between gap-2 md:justify-end"
                   >
-                    <span className="text-caption text-ink-2">Mỗi trang</span>
-                    <div className="inline-flex items-center rounded-pill border border-line bg-surface p-0.5 shadow-sm">
-                      {EMPLOYER_JOB_PAGE_SIZES.map((size) => {
-                        const active = limit === size;
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="min-h-[44px] bg-surface desktop:min-h-[36px]"
+                      disabled={meta.page <= 1 || jobsQuery.isFetching}
+                      onClick={() =>
+                        updateParams(
+                          { page: String(Math.max(1, meta.page - 1)) },
+                          true,
+                        )
+                      }
+                    >
+                      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                      <span>Trước</span>
+                    </Button>
+
+                    <div className="hidden items-center gap-1 md:flex">
+                      {pageNumbers.map((entry) => {
+                        if (typeof entry !== "number") {
+                          return (
+                            <span
+                              key={entry}
+                              aria-hidden="true"
+                              className="px-1.5 text-small text-ink-3"
+                            >
+                              …
+                            </span>
+                          );
+                        }
+
+                        const isCurrent = entry === meta.page;
                         return (
                           <button
-                            key={size}
+                            key={entry}
                             type="button"
-                            aria-pressed={active}
+                            aria-current={isCurrent ? "page" : undefined}
+                            disabled={jobsQuery.isFetching}
                             onClick={() =>
-                              updateParams({ limit: String(size) })
+                              updateParams({ page: String(entry) }, true)
                             }
                             className={cn(
-                              "min-h-[30px] rounded-pill px-2.5 py-1 text-caption font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
-                              active
-                                ? "bg-brand-600 text-white shadow-sm"
-                                : "text-ink-2 hover:bg-brand-50 hover:text-brand-text",
+                              "inline-flex h-11 min-w-[44px] items-center justify-center rounded-button border px-2.5 text-small font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60 desktop:h-9 desktop:min-w-[36px]",
+                              isCurrent
+                                ? "border-brand-600 bg-brand-600 text-white shadow-sm"
+                                : "border-line bg-surface text-ink-2 hover:border-brand-400 hover:bg-brand-50 hover:text-brand-text",
                             )}
                           >
-                            {size}
+                            {entry}
                           </button>
                         );
                       })}
                     </div>
-                  </div>
-                </div>
 
-                <nav
-                  aria-label="Phân trang danh sách tin tuyển dụng"
-                  className="flex items-center justify-between gap-2 md:justify-end"
-                >
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="min-h-[44px] bg-surface md:min-h-[36px]"
-                    disabled={meta.page <= 1 || jobsQuery.isFetching}
-                    onClick={() =>
-                      updateParams(
-                        { page: String(Math.max(1, meta.page - 1)) },
-                        true,
-                      )
-                    }
-                  >
-                    <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                    <span>Trước</span>
-                  </Button>
+                    <span className="text-caption font-semibold tabular-nums text-ink-2 md:hidden">
+                      Trang {meta.page} / {totalPages}
+                    </span>
 
-                  <div className="hidden items-center gap-1 md:flex">
-                    {pageNumbers.map((entry) => {
-                      if (typeof entry !== "number") {
-                        return (
-                          <span
-                            key={entry}
-                            aria-hidden="true"
-                            className="px-1.5 text-small text-ink-3"
-                          >
-                            …
-                          </span>
-                        );
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="min-h-[44px] bg-surface desktop:min-h-[36px]"
+                      disabled={meta.page >= totalPages || jobsQuery.isFetching}
+                      onClick={() =>
+                        updateParams({ page: String(meta.page + 1) }, true)
                       }
-
-                      const isCurrent = entry === meta.page;
-                      return (
-                        <button
-                          key={entry}
-                          type="button"
-                          aria-current={isCurrent ? "page" : undefined}
-                          disabled={jobsQuery.isFetching}
-                          onClick={() =>
-                            updateParams({ page: String(entry) }, true)
-                          }
-                          className={cn(
-                            "inline-flex h-9 min-w-[36px] items-center justify-center rounded-button border px-2.5 text-small font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60",
-                            isCurrent
-                              ? "border-brand-600 bg-brand-600 text-white shadow-sm"
-                              : "border-line bg-surface text-ink-2 hover:border-brand-400 hover:bg-brand-50 hover:text-brand-text",
-                          )}
-                        >
-                          {entry}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <span className="text-caption font-semibold tabular-nums text-ink-2 md:hidden">
-                    Trang {meta.page} / {totalPages}
-                  </span>
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="min-h-[44px] bg-surface md:min-h-[36px]"
-                    disabled={meta.page >= totalPages || jobsQuery.isFetching}
-                    onClick={() =>
-                      updateParams({ page: String(meta.page + 1) }, true)
-                    }
-                  >
-                    <span>Sau</span>
-                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                </nav>
-              </div>
-            )}
+                    >
+                      <span>Sau</span>
+                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </nav>
+                </div>
+              )}
           </div>
         )}
       </section>
@@ -870,6 +876,23 @@ export default function EmployerJobsPage(): ReactElement {
         }}
         onConfirm={handleConfirmCloseFromList}
       />
+
+      {/* Toast nổi cho thao tác thành công — không kéo giật màn hình lên đầu trang */}
+      {successToast && (
+        <Toast
+          kind="success"
+          message={successToast}
+          onDismiss={() => setSuccessToast(null)}
+          onMouseEnter={() => setToastPaused(true)}
+          onMouseLeave={() => setToastPaused(false)}
+          onFocusCapture={() => setToastPaused(true)}
+          onBlurCapture={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setToastPaused(false);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

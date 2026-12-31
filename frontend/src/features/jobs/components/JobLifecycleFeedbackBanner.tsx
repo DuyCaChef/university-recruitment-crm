@@ -107,7 +107,9 @@ export function JobLifecycleFeedbackBanner({
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!feedback || !containerRef.current) return;
+    if (!feedback || feedback.kind === "success" || !containerRef.current) {
+      return;
+    }
     containerRef.current.scrollIntoView({
       behavior: "smooth",
       block: "nearest",
@@ -124,7 +126,7 @@ export function JobLifecycleFeedbackBanner({
         tabIndex={-1}
         role="status"
         aria-live="polite"
-        className="rounded-panel border border-success-border border-l-4 border-l-sage bg-success-bg p-4 text-success-ink shadow-sm focus:outline-none md:p-5"
+        className="rounded-panel border border-success-border border-l-4 border-l-sage bg-success-bg p-4 text-success-ink shadow-sm focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 md:p-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
@@ -178,7 +180,7 @@ export function JobLifecycleFeedbackBanner({
         ref={containerRef}
         tabIndex={-1}
         role="alert"
-        className="rounded-panel border border-warning-border border-l-4 border-l-sand bg-warning-bg p-4 text-warning-ink shadow-sm focus:outline-none md:p-5"
+        className="rounded-panel border border-warning-border border-l-4 border-l-sand bg-warning-bg p-4 text-warning-ink shadow-sm focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 md:p-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
@@ -301,7 +303,7 @@ export function JobLifecycleFeedbackBanner({
       ref={containerRef}
       tabIndex={-1}
       role="alert"
-      className="rounded-panel border border-danger-border border-l-4 border-l-danger-ink bg-danger-bg p-4 text-danger-ink shadow-sm focus:outline-none md:p-5"
+      className="rounded-panel border border-danger-border border-l-4 border-l-danger-ink bg-danger-bg p-4 text-danger-ink shadow-sm focus:outline-none focus:ring-2 focus:ring-focus focus:ring-offset-2 md:p-5"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">

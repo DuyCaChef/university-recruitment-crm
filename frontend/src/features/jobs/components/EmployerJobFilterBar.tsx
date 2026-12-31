@@ -1,7 +1,10 @@
 import {
   useEffect,
+  useId,
+  useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -56,9 +59,101 @@ function FilterSelectDropdown<T extends string>({
   align = "left",
 }: FilterSelectDropdownProps<T>): ReactElement {
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const baseId = useId();
+  const listboxId = `${baseId}-listbox`;
+
+  const menuItems = useMemo(
+    () => [
+      ...(allowClear
+        ? [{ value: undefined as T | undefined, label: "Tất cả", dotClass: undefined }]
+        : []),
+      ...options.map((opt) => ({
+        value: opt.value as T | undefined,
+        label: opt.label,
+        dotClass: opt.dotClass,
+      })),
+    ],
+    [allowClear, options],
+  );
+
+  const selectedIndex = Math.max(
+    menuItems.findIndex((item) => item.value === value),
+    0,
+  );
   const selectedOption = options.find((opt) => opt.value === value);
   const isHighlighted = allowClear ? Boolean(selectedOption) : false;
+
+  const closeMenu = (restoreFocus = false): void => {
+    setOpen(false);
+    if (restoreFocus) {
+      triggerRef.current?.focus();
+    }
+  };
+
+  const openMenu = (initialIndex?: number): void => {
+    setActiveIndex(initialIndex ?? selectedIndex);
+    setOpen(true);
+  };
+
+  const commitOption = (itemValue: T | undefined): void => {
+    if (itemValue === undefined) {
+      onChange(undefined);
+    } else if (allowClear && itemValue === value) {
+      onChange(undefined);
+    } else {
+      onChange(itemValue);
+    }
+    closeMenu(true);
+  };
+
+  const handleKeyDown = (
+    event: ReactKeyboardEvent<HTMLDivElement>,
+  ): void => {
+    if (!open) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        openMenu(selectedIndex);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        openMenu(selectedIndex);
+      }
+      return;
+    }
+
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        setActiveIndex((prev) => (prev + 1) % menuItems.length);
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        setActiveIndex((prev) => (prev - 1 + menuItems.length) % menuItems.length);
+        break;
+      case "Home":
+        event.preventDefault();
+        setActiveIndex(0);
+        break;
+      case "End":
+        event.preventDefault();
+        setActiveIndex(menuItems.length - 1);
+        break;
+      case "Enter":
+      case " ":
+        event.preventDefault();
+        commitOption(menuItems[activeIndex]?.value);
+        break;
+      case "Escape":
+        event.preventDefault();
+        event.stopPropagation();
+        closeMenu(true);
+        break;
+      default:
+        break;
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -70,21 +165,31 @@ function FilterSelectDropdown<T extends string>({
         setOpen(false);
       }
     };
-    const handleKey = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") {
-        setOpen(false);
-      }
-    };
     document.addEventListener("mousedown", handleOutside);
-    window.addEventListener("keydown", handleKey);
     return () => {
       document.removeEventListener("mousedown", handleOutside);
-      window.removeEventListener("keydown", handleKey);
     };
   }, [open]);
 
+  const activeOptionId =
+    open && activeIndex >= 0 && menuItems[activeIndex]
+      ? `${baseId}-opt-${activeIndex}`
+      : undefined;
+
   return (
-    <div ref={containerRef} className="relative">
+    <div
+      ref={containerRef}
+      className="relative"
+      onKeyDown={handleKeyDown}
+      onBlur={(event) => {
+        if (
+          open &&
+          !containerRef.current?.contains(event.relatedTarget as Node | null)
+        ) {
+          setOpen(false);
+        }
+      }}
+    >
       <div
         className={cn(
           "inline-flex h-11 w-full items-center justify-between rounded-input border text-small transition-colors",
@@ -94,10 +199,13 @@ function FilterSelectDropdown<T extends string>({
         )}
       >
         <button
+          ref={triggerRef}
           type="button"
           aria-haspopup="listbox"
           aria-expanded={open}
-          onClick={() => setOpen((prev) => !prev)}
+          aria-controls={open ? listboxId : undefined}
+          aria-activedescendant={activeOptionId}
+          onClick={() => (open ? closeMenu(false) : openMenu())}
           className={cn(
             "inline-flex h-full min-w-0 flex-1 items-center justify-between gap-2 rounded-l-input pl-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
             isHighlighted && allowClear ? "pr-1" : "rounded-r-input pr-3",
@@ -149,10 +257,10 @@ function FilterSelectDropdown<T extends string>({
             type="button"
             onClick={() => {
               onChange(undefined);
-              setOpen(false);
+              closeMenu(true);
             }}
             aria-label={`Bỏ lọc ${label}`}
-            className="mr-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xs text-brand-text transition-colors hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="mr-0 flex h-11 w-11 shrink-0 items-center justify-center rounded-xs text-brand-text transition-colors hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus desktop:mr-1.5 desktop:h-7 desktop:w-7"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -161,6 +269,7 @@ function FilterSelectDropdown<T extends string>({
 
       {open && (
         <ul
+          id={listboxId}
           role="listbox"
           aria-label={`Chọn ${label}`}
           className={cn(
@@ -168,64 +277,40 @@ function FilterSelectDropdown<T extends string>({
             align === "right" ? "right-0" : "left-0",
           )}
         >
-          {allowClear && (
-            <li>
-              <button
-                type="button"
-                role="option"
-                aria-selected={value === undefined}
-                onClick={() => {
-                  onChange(undefined);
-                  setOpen(false);
-                }}
-                className={cn(
-                  "flex w-full items-center justify-between gap-2 rounded-button px-3 py-2 text-left text-small transition-colors",
-                  value === undefined
-                    ? "bg-brand-100 font-semibold text-brand-text"
-                    : "text-ink hover:bg-brand-200 hover:text-brand-text",
-                )}
-              >
-                <span>Tất cả</span>
-                {value === undefined && (
-                  <Check
-                    className="h-4 w-4 shrink-0 text-brand-text"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
-            </li>
-          )}
-
-          {options.map((opt) => {
-            const selected = value === opt.value;
+          {menuItems.map((item, idx) => {
+            const selected = item.value === value;
+            const isActive = idx === activeIndex;
             return (
-              <li key={opt.value}>
+              <li key={item.value ?? "__all__"} role="none">
                 <button
+                  id={`${baseId}-opt-${idx}`}
                   type="button"
                   role="option"
+                  tabIndex={-1}
                   aria-selected={selected}
-                  onClick={() => {
-                    onChange(allowClear && selected ? undefined : opt.value);
-                    setOpen(false);
-                  }}
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  onClick={() => commitOption(item.value)}
                   className={cn(
                     "flex w-full items-center justify-between gap-2 rounded-button px-3 py-2 text-left text-small transition-colors",
                     selected
                       ? "bg-brand-100 font-semibold text-brand-text"
-                      : "text-ink hover:bg-brand-200 hover:text-brand-text",
+                      : isActive
+                        ? "bg-brand-50 text-brand-text"
+                        : "text-ink hover:bg-brand-50 hover:text-brand-text",
+                    isActive && "ring-2 ring-inset ring-focus",
                   )}
                 >
                   <span className="inline-flex items-center gap-2">
-                    {opt.dotClass && (
+                    {item.dotClass && (
                       <span
                         aria-hidden="true"
                         className={cn(
                           "h-2 w-2 shrink-0 rounded-pill",
-                          opt.dotClass,
+                          item.dotClass,
                         )}
                       />
                     )}
-                    <span>{opt.label}</span>
+                    <span>{item.label}</span>
                   </span>
                   {selected && (
                     <Check
@@ -297,14 +382,14 @@ export function EmployerJobFilterBar({
             onChange={(event) => onSearchInputChange(event.target.value)}
             placeholder="Tìm theo tiêu đề tin tuyển dụng..."
             aria-label="Tìm kiếm tin tuyển dụng theo tiêu đề"
-            className="h-11 w-full rounded-input border border-line-strong bg-surface pl-10 pr-10 text-body text-ink placeholder:text-ink-3 transition-colors hover:border-brand-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 [&::-webkit-search-cancel-button]:appearance-none"
+            className="h-11 w-full rounded-input border border-line-strong bg-surface pl-10 pr-12 text-body text-ink placeholder:text-ink-3 transition-colors hover:border-brand-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 desktop:pr-10 [&::-webkit-search-cancel-button]:appearance-none"
           />
           {searchInput && (
             <button
               type="button"
               onClick={onClearSearch}
               aria-label="Xóa từ khóa tìm kiếm"
-              className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-xs text-ink-3 transition-colors hover:bg-brand-50 hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xs text-ink-3 transition-colors hover:bg-brand-50 hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus desktop:right-2 desktop:h-7 desktop:w-7"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -372,7 +457,7 @@ export function EmployerJobFilterBar({
               ) : (
                 <ArrowDown className="h-4 w-4 shrink-0" aria-hidden="true" />
               )}
-              <span className="hidden whitespace-nowrap desktop:inline">
+              <span className="hidden whitespace-nowrap md:inline">
                 {sortOrder === "asc" ? "Tăng dần" : "Giảm dần"}
               </span>
             </Button>
@@ -391,7 +476,7 @@ export function EmployerJobFilterBar({
           aria-pressed={status === undefined}
           onClick={() => onStatusChange(undefined)}
           className={cn(
-            "inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-pill border px-3 py-1 text-caption font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+            "inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-pill border px-3 py-1 text-caption font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus desktop:min-h-[36px]",
             status === undefined
               ? "border-brand-600 bg-brand-600 text-white shadow-sm"
               : "border-line-strong bg-surface text-ink-2 hover:border-brand-400 hover:bg-brand-50 hover:text-brand-text",
@@ -409,7 +494,7 @@ export function EmployerJobFilterBar({
               aria-pressed={active}
               onClick={() => onStatusChange(active ? undefined : item.value)}
               className={cn(
-                "inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-pill border px-3 py-1 text-caption font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                "inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-pill border px-3 py-1 text-caption font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus desktop:min-h-[36px]",
                 active
                   ? "border-brand-600 bg-brand-600 text-white shadow-sm"
                   : "border-line-strong bg-surface text-ink-2 hover:border-brand-400 hover:bg-brand-50 hover:text-brand-text",
@@ -431,7 +516,7 @@ export function EmployerJobFilterBar({
           <button
             type="button"
             onClick={onResetAllFilters}
-            className="ml-auto inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-button px-2.5 py-1 text-caption font-semibold text-danger-ink transition-colors hover:bg-danger-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="ml-auto inline-flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-button px-2.5 py-1 text-caption font-semibold text-danger-ink transition-colors hover:bg-danger-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus desktop:min-h-[36px]"
           >
             <FilterX className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Đặt lại bộ lọc</span>

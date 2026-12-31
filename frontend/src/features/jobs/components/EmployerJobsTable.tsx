@@ -28,6 +28,7 @@ import {
   JobEmploymentMeta,
   JobStatusInline,
 } from "./JobStatusIndicator";
+import { LockedEditButton } from "./LockedEditButton";
 
 interface SortableHeaderProps {
   label: string;
@@ -278,7 +279,7 @@ export function EmployerJobsTable({
                       to={detailPath}
                       state={{ from: returnTo }}
                       aria-label={`Xem chi tiết tin ${job.title}`}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-button border border-line-strong bg-surface px-2.5 text-caption font-semibold text-ink transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                      className="inline-flex h-11 items-center gap-1.5 rounded-button border border-line-strong bg-surface px-2.5 text-caption font-semibold text-ink transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus desktop:h-9"
                     >
                       <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>Chi tiết</span>
@@ -289,7 +290,7 @@ export function EmployerJobsTable({
                         to={editPath}
                         state={{ from: returnTo }}
                         aria-label={`${editAccess.actionLabel} tin ${job.title}`}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-button border border-brand-200 bg-brand-50 px-2.5 text-caption font-semibold text-brand-text transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                        className="inline-flex h-11 items-center gap-1.5 rounded-button border border-brand-200 bg-brand-50 px-2.5 text-caption font-semibold text-brand-text transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus desktop:h-9"
                       >
                         <Pencil
                           className="h-3.5 w-3.5 shrink-0"
@@ -298,17 +299,12 @@ export function EmployerJobsTable({
                         <span>{editAccess.actionLabel}</span>
                       </Link>
                     ) : (
-                      <span
-                        title={editAccess.lockReason ?? undefined}
-                        aria-label={`${editAccess.actionLabel} đang khóa: ${editAccess.lockReason ?? ""}`}
-                        className="inline-flex h-9 cursor-not-allowed items-center gap-1.5 rounded-button border border-line bg-subtle px-2.5 text-caption font-medium text-ink-3 opacity-75"
-                      >
-                        <Lock
-                          className="h-3.5 w-3.5 shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span>{editAccess.actionLabel}</span>
-                      </span>
+                      <LockedEditButton
+                        label={editAccess.actionLabel}
+                        lockReason={editAccess.lockReason}
+                        className="h-11 px-2.5 text-caption desktop:h-9"
+                        iconClassName="h-3.5 w-3.5 shrink-0"
+                      />
                     )}
 
                     {/* Thao tác nhanh Gửi duyệt / Gửi lại */}
@@ -322,7 +318,7 @@ export function EmployerJobsTable({
                         }
                         aria-label={`${lifecycle.submit.label} tin ${job.title}`}
                         onClick={() => onRequestSubmitJob(job)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-button border border-brand-600 bg-brand-600 px-2.5 text-caption font-semibold text-white shadow-sm transition-colors hover:bg-brand-solid-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-ink-3"
+                        className="inline-flex h-11 items-center gap-1.5 rounded-button border border-brand-600 bg-brand-600 px-2.5 text-caption font-semibold text-white shadow-sm transition-colors hover:bg-brand-solid-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-ink-3 desktop:h-9"
                       >
                         {isRowPending ? (
                           <Loader2
@@ -359,7 +355,7 @@ export function EmployerJobsTable({
                         }
                         aria-label={`Đóng tin tuyển dụng ${job.title}`}
                         onClick={() => onRequestCloseJob(job)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-button border border-danger-border bg-danger-bg px-2.5 text-caption font-semibold text-danger-ink transition-colors hover:border-danger-600 hover:bg-danger-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
+                        className="inline-flex h-11 items-center gap-1.5 rounded-button border border-danger-border bg-danger-bg px-2.5 text-caption font-semibold text-danger-ink transition-colors hover:border-danger-600 hover:bg-danger-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60 desktop:h-9"
                       >
                         {isRowPending ? (
                           <Loader2

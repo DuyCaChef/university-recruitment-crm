@@ -128,14 +128,14 @@ export function AppSidebar({
               <ThemeToggle
                 variant="ghost"
                 size="sm"
-                className="transition-all duration-200 hover:-translate-y-0.5 hover:bg-brand-50 hover:text-brand-text focus-visible:ring-2"
+                className="min-h-[44px] min-w-[44px] transition-all duration-200 hover:-translate-y-0.5 hover:bg-brand-50 hover:text-brand-text focus-visible:ring-2 desktop:min-h-0 desktop:min-w-0"
               />
               <button
                 type="button"
                 onClick={() => void onLogout()}
                 title="Đăng xuất"
                 aria-label="Đăng xuất"
-                className="rounded-button p-2 text-ink-2 transition-all duration-200 hover:-translate-y-0.5 hover:bg-danger-bg hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-button p-2 text-ink-2 transition-all duration-200 hover:-translate-y-0.5 hover:bg-danger-bg hover:text-danger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none desktop:min-h-0 desktop:min-w-0"
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
               </button>
