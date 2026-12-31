@@ -68,7 +68,7 @@ function StatusTransitionPill({
     <span
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-pill border px-2.5 py-0.5 text-caption font-semibold ${
         emphasis === "current"
-          ? "border-line-strong bg-surface text-ink shadow-xs"
+          ? "border-line-strong bg-surface text-ink shadow-sm"
           : "border-line bg-canvas text-ink-2"
       }`}
     >
@@ -220,7 +220,7 @@ export function JobLifecycleFeedbackBanner({
                   Trạng thái hiện tại:
                 </span>
                 {isSyncing ? (
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-brand-700">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-brand-text">
                     <Loader2
                       className="h-3.5 w-3.5 animate-spin"
                       aria-hidden="true"

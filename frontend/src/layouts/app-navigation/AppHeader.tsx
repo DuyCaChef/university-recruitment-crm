@@ -161,7 +161,7 @@ export function AppHeader({
               aria-hidden="true"
               className="hidden h-4 w-1 shrink-0 rounded-pill bg-sand md:block"
             />
-            <h1
+            <p
               className={cn(
                 "truncate font-bold leading-normal text-white",
                 hasBreadcrumbs
@@ -171,7 +171,7 @@ export function AppHeader({
               title={title}
             >
               {title}
-            </h1>
+            </p>
           </div>
         </div>
       </div>

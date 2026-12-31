@@ -66,7 +66,7 @@ function SortableHeader({
         onClick={() => onSort(field)}
         className={cn(
           "inline-flex items-center gap-1 rounded-xs uppercase tracking-wider transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
-          active ? "text-brand-700" : "text-ink-3",
+          active ? "font-bold text-brand-text" : "text-brand-text",
         )}
       >
         <span>{label}</span>
@@ -111,7 +111,7 @@ export function EmployerJobsTable({
     <div className="hidden overflow-x-auto md:block">
       <table className="w-full min-w-[760px] border-collapse text-left text-small">
         <thead>
-          <tr className="sticky top-0 z-10 border-b border-brand-200 bg-brand-50 text-caption uppercase tracking-wider text-brand-800">
+          <tr className="sticky top-0 z-10 border-b border-brand-200 bg-brand-50 text-caption uppercase tracking-wider text-brand-text">
             <SortableHeader
               label="Tin tuyển dụng"
               field="title"
@@ -263,7 +263,7 @@ export function EmployerJobsTable({
                   <p className="font-medium text-ink">
                     {formatDate(job.updatedAt)}
                   </p>
-                  <p className="mt-0.5 text-ink-3">
+                  <p className="mt-0.5 text-ink-2">
                     Tạo {formatDate(job.createdAt)}
                   </p>
                 </td>
@@ -278,7 +278,7 @@ export function EmployerJobsTable({
                       to={detailPath}
                       state={{ from: returnTo }}
                       aria-label={`Xem chi tiết tin ${job.title}`}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-button border border-line-strong bg-surface px-2.5 text-caption font-semibold text-ink transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-button border border-line-strong bg-surface px-2.5 text-caption font-semibold text-ink transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                     >
                       <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>Chi tiết</span>
@@ -289,7 +289,7 @@ export function EmployerJobsTable({
                         to={editPath}
                         state={{ from: returnTo }}
                         aria-label={`${editAccess.actionLabel} tin ${job.title}`}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-button border border-brand-200 bg-brand-50 px-2.5 text-caption font-semibold text-brand-700 transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-button border border-brand-200 bg-brand-50 px-2.5 text-caption font-semibold text-brand-text transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                       >
                         <Pencil
                           className="h-3.5 w-3.5 shrink-0"
@@ -322,7 +322,7 @@ export function EmployerJobsTable({
                         }
                         aria-label={`${lifecycle.submit.label} tin ${job.title}`}
                         onClick={() => onRequestSubmitJob(job)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-button border border-brand-600 bg-brand-600 px-2.5 text-caption font-semibold text-surface shadow-xs transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-ink-3"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-button border border-brand-600 bg-brand-600 px-2.5 text-caption font-semibold text-white shadow-sm transition-colors hover:bg-brand-solid-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-ink-3"
                       >
                         {isRowPending ? (
                           <Loader2
@@ -359,7 +359,7 @@ export function EmployerJobsTable({
                         }
                         aria-label={`Đóng tin tuyển dụng ${job.title}`}
                         onClick={() => onRequestCloseJob(job)}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-button border border-danger-border bg-danger-bg px-2.5 text-caption font-semibold text-danger-ink transition-colors hover:border-[var(--c-danger-600)] hover:bg-[var(--c-danger-600)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-button border border-danger-border bg-danger-bg px-2.5 text-caption font-semibold text-danger-ink transition-colors hover:border-danger-600 hover:bg-danger-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {isRowPending ? (
                           <Loader2

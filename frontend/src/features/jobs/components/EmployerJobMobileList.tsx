@@ -159,7 +159,7 @@ export function EmployerJobMobileList({
                 <Link
                   to={detailPath}
                   state={{ from: returnTo }}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-button border border-line-strong bg-surface px-3 text-small font-semibold text-ink transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-button border border-line-strong bg-surface px-3 text-small font-semibold text-ink transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Xem chi tiết</span>
@@ -169,7 +169,7 @@ export function EmployerJobMobileList({
                   <Link
                     to={editPath}
                     state={{ from: returnTo }}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-button border border-brand-200 bg-brand-50 px-3 text-small font-semibold text-brand-700 transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-button border border-brand-200 bg-brand-50 px-3 text-small font-semibold text-brand-text transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                   >
                     <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{editAccess.actionLabel}</span>
@@ -192,7 +192,7 @@ export function EmployerJobMobileList({
                   disabled={!lifecycle.submit.allowed || isRowPending}
                   title={lifecycle.submit.reason ?? lifecycle.submit.label}
                   onClick={() => onRequestSubmitJob(job)}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-button border border-brand-600 bg-brand-600 px-3 text-small font-semibold text-surface shadow-xs transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-ink-3"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-button border border-brand-600 bg-brand-600 px-3 text-small font-semibold text-white shadow-sm transition-colors hover:bg-brand-solid-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-subtle disabled:text-ink-3"
                 >
                   {isRowPending ? (
                     <Loader2
@@ -214,7 +214,7 @@ export function EmployerJobMobileList({
                   disabled={!lifecycle.close.allowed || isRowPending}
                   title={lifecycle.close.reason ?? lifecycle.close.label}
                   onClick={() => onRequestCloseJob(job)}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-button border border-danger-border bg-danger-bg px-3 text-small font-semibold text-danger-ink transition-colors hover:border-[var(--c-danger-600)] hover:bg-[var(--c-danger-600)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-button border border-danger-border bg-danger-bg px-3 text-small font-semibold text-danger-ink transition-colors hover:border-danger-600 hover:bg-danger-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isRowPending ? (
                     <Loader2

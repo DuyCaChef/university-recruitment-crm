@@ -43,13 +43,13 @@ export function NotificationPopover({
         className={cn(
           "relative inline-flex h-9 w-9 items-center justify-center rounded-button border transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sand",
           isOpen
-            ? "border-sand bg-white text-brand-700 shadow-sm"
+            ? "border-sand bg-white text-hero-from shadow-sm"
             : "border-white/20 bg-white/10 text-white hover:border-sand/80 hover:bg-white/20",
         )}
       >
         <Bell className="h-5 w-5" aria-hidden="true" />
         {unreadCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-pill bg-sand px-1 text-[10px] font-bold leading-none text-[var(--c-signature-hero-from)] ring-2 ring-[var(--c-signature-hero-from)] tabular-nums">
+          <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-pill bg-sand px-1 text-[10px] font-bold leading-none text-hero-from ring-2 ring-hero-from tabular-nums">
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}

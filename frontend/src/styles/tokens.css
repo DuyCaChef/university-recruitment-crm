@@ -1,7 +1,7 @@
 /* ============================================================
    AGU CRM Design Tokens — tokens.css
    Source of truth cho toàn bộ CSS variables (light + dark)
-   Phiên bản: 2.0.0
+   Phiên bản: 2.1.0
    ============================================================ */
 
 :root {
@@ -9,85 +9,144 @@
 
   /* ── Brand (Teal) ─────────────────────────── */
   --c-brand-50: #eef5f6;
+  --c-brand-50-rgb: 238 245 246;
   --c-brand-100: #d5e5e9;
+  --c-brand-100-rgb: 213 229 233;
   --c-brand-200: #b2cdd5;
+  --c-brand-200-rgb: 178 205 213;
   --c-brand-300: #8fb5bf;
+  --c-brand-300-rgb: 143 181 191;
   --c-brand-400: #5c8e9c;
+  --c-brand-400-rgb: 92 142 156;
   --c-brand-500: #3a7383;
+  --c-brand-500-rgb: 58 115 131;
   --c-brand-600: #1d4e5f;
+  --c-brand-600-rgb: 29 78 95;
   --c-brand-700: #163c4a;
+  --c-brand-700-rgb: 22 60 74;
   --c-brand-800: #10303c;
+  --c-brand-800-rgb: 16 48 60;
   --c-brand-900: #0f3340;
+  --c-brand-900-rgb: 15 51 64;
   --c-brand-text: #1d4e5f;
+  --c-brand-text-rgb: 29 78 95;
   --c-brand-solid-hover: #163c4a;
+  --c-brand-solid-hover-rgb: 22 60 74;
   --c-brand-solid-active: #10303c;
+  --c-brand-solid-active-rgb: 16 48 60;
 
   /* ── AGU Career signature hero (stable across themes) ── */
   --c-signature-hero-from: #10303c;
-  --c-signature-hero-mid: #163c4a;
-  --c-signature-hero-to: #1d4e5f;
+  --c-signature-hero-from-rgb: 16 48 60;
+  --c-signature-hero-mid: #143947;
+  --c-signature-hero-mid-rgb: 20 57 71;
+  --c-signature-hero-to: #184251;
+  --c-signature-hero-to-rgb: 24 66 81;
   --c-signature-hero-glow: rgba(214, 169, 100, 0.2);
 
   /* ── Clay (đất nung) ──────────────────────── */
   --c-clay-600: #a65a3e;
+  --c-clay-600-rgb: 166 90 62;
   --c-clay-100: #f2e0d6;
+  --c-clay-100-rgb: 242 224 214;
   --c-clay-ink: #7a3e27;
+  --c-clay-ink-rgb: 122 62 39;
 
   /* ── Sand (cát) ───────────────────────────── */
   --c-sand: #d6a964;
+  --c-sand-rgb: 214 169 100;
   --c-sand-100: #f4e8d2;
+  --c-sand-100-rgb: 244 232 210;
   --c-sand-600: #966824;
+  --c-sand-600-rgb: 150 104 36;
   --c-sand-700: #7a5219;
+  --c-sand-700-rgb: 122 82 25;
   --c-sand-ink: #6b4a1c;
+  --c-sand-ink-rgb: 107 74 28;
 
   /* ── Sage (xanh sage) ─────────────────────── */
   --c-sage: #7fa58a;
+  --c-sage-rgb: 127 165 138;
   --c-sage-100: #dfebe1;
+  --c-sage-100-rgb: 223 235 225;
   --c-sage-600: #2f5e42;
+  --c-sage-600-rgb: 47 94 66;
   --c-sage-700: #244a33;
+  --c-sage-700-rgb: 36 74 51;
   --c-sage-ink: #2f5e42;
+  --c-sage-ink-rgb: 47 94 66;
 
   /* ── Mist (xám xanh) ─────────────────────── */
   --c-mist-100: #dce7ed;
+  --c-mist-100-rgb: 220 231 237;
   --c-mist-ink: #2f5870;
+  --c-mist-ink-rgb: 47 88 112;
 
   /* ── Mauve (tím xám) ─────────────────────── */
   --c-mauve-100: #e9e2e8;
+  --c-mauve-100-rgb: 233 226 232;
   --c-mauve-ink: #5a4560;
+  --c-mauve-ink-rgb: 90 69 96;
 
   /* ── Neutrals ─────────────────────────────── */
   --c-canvas: #f6f5f1;
+  --c-canvas-rgb: 246 245 241;
   --c-surface: #ffffff;
+  --c-surface-rgb: 255 255 255;
   --c-subtle: #efede6;
+  --c-subtle-rgb: 239 237 230;
   --c-line: #c3c3c3;
+  --c-line-rgb: 195 195 195;
   --c-line-strong: #8a8983;
+  --c-line-strong-rgb: 138 137 131;
   --c-ink: #1e2321;
+  --c-ink-rgb: 30 35 33;
   --c-ink-2: #56605b;
-  --c-ink-3: #7d867f;
+  --c-ink-2-rgb: 86 96 91;
+  --c-ink-3: #626b65;
+  --c-ink-3-rgb: 98 107 101;
   --c-focus: #2f7f95;
+  --c-focus-rgb: 47 127 149;
 
   /* ── Semantic ─────────────────────────────── */
   --c-success-bg: #dfebe1;
+  --c-success-bg-rgb: 223 235 225;
   --c-success-ink: #2f5e42;
+  --c-success-ink-rgb: 47 94 66;
   --c-success-border: #7fa58a;
+  --c-success-border-rgb: 127 165 138;
 
   --c-warning-bg: #f4e8d2;
+  --c-warning-bg-rgb: 244 232 210;
   --c-warning-ink: #6b4a1c;
+  --c-warning-ink-rgb: 107 74 28;
   --c-warning-border: #d6a964;
+  --c-warning-border-rgb: 214 169 100;
 
   --c-danger-bg: #fbe7e4;
+  --c-danger-bg-rgb: 251 231 228;
   --c-danger-600: #a3281c;
+  --c-danger-600-rgb: 163 40 28;
   --c-danger-700: #862016;
+  --c-danger-700-rgb: 134 32 22;
   --c-danger-ink: #a3281c;
+  --c-danger-ink-rgb: 163 40 28;
   --c-danger-border: #d9574a;
+  --c-danger-border-rgb: 217 87 74;
 
   --c-info-bg: #dce7ed;
+  --c-info-bg-rgb: 220 231 237;
   --c-info-ink: #2f5870;
+  --c-info-ink-rgb: 47 88 112;
   --c-info-border: #5c8e9c;
+  --c-info-border-rgb: 92 142 156;
 
   --c-neutral-bg: #efede6;
+  --c-neutral-bg-rgb: 239 237 230;
   --c-neutral-ink: #56605b;
+  --c-neutral-ink-rgb: 86 96 91;
   --c-neutral-border: #cbc6b8;
+  --c-neutral-border-rgb: 203 198 184;
 
   /* ── Border Radius ────────────────────────── */
   --radius-xs: 6px;
@@ -109,79 +168,135 @@
 
   /* Brand */
   --c-brand-50: #0f2a35;
+  --c-brand-50-rgb: 15 42 53;
   --c-brand-100: #133545;
+  --c-brand-100-rgb: 19 53 69;
   --c-brand-200: #1a4255;
+  --c-brand-200-rgb: 26 66 85;
   --c-brand-300: #245068;
+  --c-brand-300-rgb: 36 80 104;
   --c-brand-400: #2e6478;
+  --c-brand-400-rgb: 46 100 120;
   --c-brand-500: #3a7383;
+  --c-brand-500-rgb: 58 115 131;
   --c-brand-600: #2f6f84;
+  --c-brand-600-rgb: 47 111 132;
   --c-brand-700: #3a8099;
+  --c-brand-700-rgb: 58 128 153;
   --c-brand-800: #4a94ae;
+  --c-brand-800-rgb: 74 148 174;
   --c-brand-900: #6ab0c8;
+  --c-brand-900-rgb: 106 176 200;
   --c-brand-text: #8cc2d2;
+  --c-brand-text-rgb: 140 194 210;
   --c-brand-solid-hover: #255a6c;
+  --c-brand-solid-hover-rgb: 37 90 108;
   --c-brand-solid-active: #1d4a59;
+  --c-brand-solid-active-rgb: 29 74 89;
 
   /* Clay */
   --c-clay-600: #d98e6e;
+  --c-clay-600-rgb: 217 142 110;
   --c-clay-100: #3a2820;
+  --c-clay-100-rgb: 58 40 32;
   --c-clay-ink: #f2e0d6;
+  --c-clay-ink-rgb: 242 224 214;
 
   /* Sand */
   --c-sand: #e0b878;
+  --c-sand-rgb: 224 184 120;
   --c-sand-100: #3a2f1c;
+  --c-sand-100-rgb: 58 47 28;
   --c-sand-600: #966824;
+  --c-sand-600-rgb: 150 104 36;
   --c-sand-700: #b07d2f;
+  --c-sand-700-rgb: 176 125 47;
   --c-sand-ink: #f4e8d2;
+  --c-sand-ink-rgb: 244 232 210;
 
   /* Sage */
   --c-sage: #9cc4a8;
+  --c-sage-rgb: 156 196 168;
   --c-sage-100: #1f3328;
+  --c-sage-100-rgb: 31 51 40;
   --c-sage-600: #356e4c;
+  --c-sage-600-rgb: 53 110 76;
   --c-sage-700: #3d7b56;
+  --c-sage-700-rgb: 61 123 86;
   --c-sage-ink: #dfebe1;
+  --c-sage-ink-rgb: 223 235 225;
 
   /* Mist */
   --c-mist-100: #1c2d36;
+  --c-mist-100-rgb: 28 45 54;
   --c-mist-ink: #8fb3c6;
+  --c-mist-ink-rgb: 143 179 198;
 
   /* Mauve */
   --c-mauve-100: #2e2632;
+  --c-mauve-100-rgb: 46 38 50;
   --c-mauve-ink: #b9a3c0;
+  --c-mauve-ink-rgb: 185 163 192;
 
   /* Neutrals */
   --c-canvas: #0c1619;
+  --c-canvas-rgb: 12 22 25;
   --c-surface: #14222a;
+  --c-surface-rgb: 20 34 42;
   --c-subtle: #1a2b33;
+  --c-subtle-rgb: 26 43 51;
   --c-line: #263a43;
+  --c-line-rgb: 38 58 67;
   --c-line-strong: #566f7b;
+  --c-line-strong-rgb: 86 111 123;
   --c-ink: #e8eeec;
+  --c-ink-rgb: 232 238 236;
   --c-ink-2: #a9b8b4;
-  --c-ink-3: #7f918d;
+  --c-ink-2-rgb: 169 184 180;
+  --c-ink-3: #839591;
+  --c-ink-3-rgb: 131 149 145;
   --c-focus: #7cc4d9;
+  --c-focus-rgb: 124 196 217;
 
   /* Semantic */
   --c-success-bg: #1f3328;
+  --c-success-bg-rgb: 31 51 40;
   --c-success-ink: #dfebe1;
+  --c-success-ink-rgb: 223 235 225;
   --c-success-border: #9cc4a8;
+  --c-success-border-rgb: 156 196 168;
 
   --c-warning-bg: #3a2f1c;
+  --c-warning-bg-rgb: 58 47 28;
   --c-warning-ink: #f4e8d2;
+  --c-warning-ink-rgb: 244 232 210;
   --c-warning-border: #e0b878;
+  --c-warning-border-rgb: 224 184 120;
 
   --c-danger-bg: #3a1f1c;
+  --c-danger-bg-rgb: 58 31 28;
   --c-danger-600: #9f2a1f;
+  --c-danger-600-rgb: 159 42 31;
   --c-danger-700: #b83227;
+  --c-danger-700-rgb: 184 50 39;
   --c-danger-ink: #f08a7e;
+  --c-danger-ink-rgb: 240 138 126;
   --c-danger-border: #d9574a;
+  --c-danger-border-rgb: 217 87 74;
 
   --c-info-bg: #1c2d36;
+  --c-info-bg-rgb: 28 45 54;
   --c-info-ink: #8fb3c6;
+  --c-info-ink-rgb: 143 179 198;
   --c-info-border: #2e6478;
+  --c-info-border-rgb: 46 100 120;
 
   --c-neutral-bg: #1a2b33;
+  --c-neutral-bg-rgb: 26 43 51;
   --c-neutral-ink: #a9b8b4;
+  --c-neutral-ink-rgb: 169 184 180;
   --c-neutral-border: #3a4f59;
+  --c-neutral-border-rgb: 58 79 89;
 
   /* Shadows: thay bằng viền trong dark mode */
   --shadow-sm: none;

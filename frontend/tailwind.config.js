@@ -1,4 +1,6 @@
 /** @type {import('tailwindcss').Config} */
+const withAlpha = (rgbVar) => `rgb(var(${rgbVar}) / <alpha-value>)`;
+
 export default {
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
 
@@ -112,109 +114,118 @@ export default {
         extrabold: "800",
       },
 
-      // ── Colors ─────────────────────────────────
+      // ── Colors (RGB triplet để hỗ trợ modifier độ mờ /opacity) ──
       colors: {
         // Brand (Teal)
         brand: {
-          50: "var(--c-brand-50)",
-          100: "var(--c-brand-100)",
-          200: "var(--c-brand-200)",
-          300: "var(--c-brand-300)",
-          400: "var(--c-brand-400)",
-          500: "var(--c-brand-500)",
-          600: "var(--c-brand-600)",
-          700: "var(--c-brand-700)",
-          800: "var(--c-brand-800)",
-          900: "var(--c-brand-900)",
-          text: "var(--c-brand-text)",
-          "solid-hover": "var(--c-brand-solid-hover)",
-          "solid-active": "var(--c-brand-solid-active)",
+          50: withAlpha("--c-brand-50-rgb"),
+          100: withAlpha("--c-brand-100-rgb"),
+          200: withAlpha("--c-brand-200-rgb"),
+          300: withAlpha("--c-brand-300-rgb"),
+          400: withAlpha("--c-brand-400-rgb"),
+          500: withAlpha("--c-brand-500-rgb"),
+          600: withAlpha("--c-brand-600-rgb"),
+          700: withAlpha("--c-brand-700-rgb"),
+          800: withAlpha("--c-brand-800-rgb"),
+          900: withAlpha("--c-brand-900-rgb"),
+          text: withAlpha("--c-brand-text-rgb"),
+          "solid-hover": withAlpha("--c-brand-solid-hover-rgb"),
+          "solid-active": withAlpha("--c-brand-solid-active-rgb"),
+        },
+
+        // Signature Hero (stable across light/dark)
+        hero: {
+          from: withAlpha("--c-signature-hero-from-rgb"),
+          mid: withAlpha("--c-signature-hero-mid-rgb"),
+          to: withAlpha("--c-signature-hero-to-rgb"),
         },
 
         // Clay
         clay: {
-          600: "var(--c-clay-600)",
-          100: "var(--c-clay-100)",
-          ink: "var(--c-clay-ink)",
+          600: withAlpha("--c-clay-600-rgb"),
+          100: withAlpha("--c-clay-100-rgb"),
+          ink: withAlpha("--c-clay-ink-rgb"),
         },
 
         // Sand
         sand: {
-          DEFAULT: "var(--c-sand)",
-          100: "var(--c-sand-100)",
-          ink: "var(--c-sand-ink)",
+          DEFAULT: withAlpha("--c-sand-rgb"),
+          100: withAlpha("--c-sand-100-rgb"),
+          600: withAlpha("--c-sand-600-rgb"),
+          700: withAlpha("--c-sand-700-rgb"),
+          ink: withAlpha("--c-sand-ink-rgb"),
         },
 
         // Sage
         sage: {
-          DEFAULT: "var(--c-sage)",
-          100: "var(--c-sage-100)",
-          600: "var(--c-sage-600)",
-          700: "var(--c-sage-700)",
-          ink: "var(--c-sage-ink)",
+          DEFAULT: withAlpha("--c-sage-rgb"),
+          100: withAlpha("--c-sage-100-rgb"),
+          600: withAlpha("--c-sage-600-rgb"),
+          700: withAlpha("--c-sage-700-rgb"),
+          ink: withAlpha("--c-sage-ink-rgb"),
         },
 
         // Mist
         mist: {
-          100: "var(--c-mist-100)",
-          ink: "var(--c-mist-ink)",
+          100: withAlpha("--c-mist-100-rgb"),
+          ink: withAlpha("--c-mist-ink-rgb"),
         },
 
         // Mauve
         mauve: {
-          100: "var(--c-mauve-100)",
-          ink: "var(--c-mauve-ink)",
+          100: withAlpha("--c-mauve-100-rgb"),
+          ink: withAlpha("--c-mauve-ink-rgb"),
         },
 
         // Neutrals
-        canvas: "var(--c-canvas)",
-        surface: "var(--c-surface)",
-        subtle: "var(--c-subtle)",
+        canvas: withAlpha("--c-canvas-rgb"),
+        surface: withAlpha("--c-surface-rgb"),
+        subtle: withAlpha("--c-subtle-rgb"),
 
         line: {
-          DEFAULT: "var(--c-line)",
-          strong: "var(--c-line-strong)",
+          DEFAULT: withAlpha("--c-line-rgb"),
+          strong: withAlpha("--c-line-strong-rgb"),
         },
 
         ink: {
-          DEFAULT: "var(--c-ink)",
-          2: "var(--c-ink-2)",
-          3: "var(--c-ink-3)",
+          DEFAULT: withAlpha("--c-ink-rgb"),
+          2: withAlpha("--c-ink-2-rgb"),
+          3: withAlpha("--c-ink-3-rgb"),
         },
 
-        focus: "var(--c-focus)",
+        focus: withAlpha("--c-focus-rgb"),
 
         // Semantic
         success: {
-          bg: "var(--c-success-bg)",
-          ink: "var(--c-success-ink)",
-          border: "var(--c-success-border)",
+          bg: withAlpha("--c-success-bg-rgb"),
+          ink: withAlpha("--c-success-ink-rgb"),
+          border: withAlpha("--c-success-border-rgb"),
         },
 
         warning: {
-          bg: "var(--c-warning-bg)",
-          ink: "var(--c-warning-ink)",
-          border: "var(--c-warning-border)",
+          bg: withAlpha("--c-warning-bg-rgb"),
+          ink: withAlpha("--c-warning-ink-rgb"),
+          border: withAlpha("--c-warning-border-rgb"),
         },
 
         danger: {
-          bg: "var(--c-danger-bg)",
-          600: "var(--c-danger-600)",
-          700: "var(--c-danger-700)",
-          ink: "var(--c-danger-ink)",
-          border: "var(--c-danger-border)",
+          bg: withAlpha("--c-danger-bg-rgb"),
+          600: withAlpha("--c-danger-600-rgb"),
+          700: withAlpha("--c-danger-700-rgb"),
+          ink: withAlpha("--c-danger-ink-rgb"),
+          border: withAlpha("--c-danger-border-rgb"),
         },
 
         info: {
-          bg: "var(--c-info-bg)",
-          ink: "var(--c-info-ink)",
-          border: "var(--c-info-border)",
+          bg: withAlpha("--c-info-bg-rgb"),
+          ink: withAlpha("--c-info-ink-rgb"),
+          border: withAlpha("--c-info-border-rgb"),
         },
 
         neutral: {
-          bg: "var(--c-neutral-bg)",
-          ink: "var(--c-neutral-ink)",
-          border: "var(--c-neutral-border)",
+          bg: withAlpha("--c-neutral-bg-rgb"),
+          ink: withAlpha("--c-neutral-ink-rgb"),
+          border: withAlpha("--c-neutral-border-rgb"),
         },
       },
 

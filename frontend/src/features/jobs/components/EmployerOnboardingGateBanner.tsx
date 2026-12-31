@@ -184,8 +184,10 @@ export function EmployerOnboardingGateBanner({
           <Link
             to={copy.primaryCtaTo}
             className={cn(
-              "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-button px-4 text-small font-semibold text-surface shadow-sm transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2",
-              isDanger ? "bg-danger-ink" : "bg-warning-ink",
+              "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-button px-4 text-small font-semibold text-white shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2",
+              isDanger
+                ? "bg-danger-600 hover:bg-danger-700"
+                : "bg-brand-600 hover:bg-brand-solid-hover",
             )}
           >
             <span>{copy.primaryCtaLabel}</span>

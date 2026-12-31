@@ -24,9 +24,9 @@ export interface JobStatusMeta {
 export const JOB_STATUS_META: Record<JobStatus, JobStatusMeta> = {
   DRAFT: {
     label: "Bản nháp",
-    variant: "neutral",
-    dotClass: "bg-neutral-ink",
-    textClass: "text-neutral-ink",
+    variant: "info",
+    dotClass: "bg-mist-ink",
+    textClass: "text-mist-ink",
   },
   PENDING_APPROVAL: {
     label: "Chờ duyệt",
@@ -72,7 +72,7 @@ export const JOB_STATUS_FILTER_OPTIONS: Array<{
   {
     value: "DRAFT",
     label: "Bản nháp",
-    dotClass: "bg-neutral-ink",
+    dotClass: "bg-mist-ink",
   },
   {
     value: "REJECTED",
@@ -153,7 +153,7 @@ export const CAREER_CENTER_STATUS_TABS: Array<{
   {
     value: "DRAFT",
     label: "Bản nháp",
-    dotClass: "bg-neutral-ink",
+    dotClass: "bg-mist-ink",
   },
   {
     value: "CLOSED",

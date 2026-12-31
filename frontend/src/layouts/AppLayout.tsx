@@ -18,13 +18,44 @@ interface AppLayoutProps {
   userAvatar?: string;
 }
 
+const SIDEBAR_STORAGE_KEY = "agu_sidebar_collapsed";
+
+function getInitialSidebarCollapsed(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    if (saved === "true") return true;
+    if (saved === "false") return false;
+  } catch {
+    // Ignore storage errors (private mode / restricted context)
+  }
+  // Mặc định mở rộng trên desktop (>= 1025px), thu gọn trên tablet để tránh mở overlay sẵn
+  return window.innerWidth < 1025;
+}
+
 export function AppLayout({
   role = "STUDENT",
   userName = "Người dùng",
   userAvatar,
 }: AppLayoutProps) {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(
+    getInitialSidebarCollapsed,
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const updateSidebarCollapsed = (
+    updater: boolean | ((prev: boolean) => boolean),
+  ): void => {
+    setSidebarCollapsed((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
@@ -32,7 +63,7 @@ export function AppLayout({
         const target = event.target as HTMLElement | null;
         if (target?.isContentEditable) return;
         event.preventDefault();
-        setSidebarCollapsed((prev) => !prev);
+        updateSidebarCollapsed((prev) => !prev);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -258,7 +289,7 @@ export function AppLayout({
         userAvatar={effectiveUserAvatar}
         userInitial={userInitial}
         collapsed={sidebarCollapsed}
-        onCollapse={() => setSidebarCollapsed(true)}
+        onCollapse={() => updateSidebarCollapsed(true)}
         onLogout={handleLogout}
       />
 
@@ -290,7 +321,7 @@ export function AppLayout({
           userInitial={userInitial}
           verificationStatus={verificationStatus}
           sidebarCollapsed={sidebarCollapsed}
-          onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
+          onToggleSidebar={() => updateSidebarCollapsed((prev) => !prev)}
           onOpenMobileDrawer={() => setDrawerOpen(true)}
           onLogout={handleLogout}
         />

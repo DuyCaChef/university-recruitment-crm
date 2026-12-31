@@ -81,7 +81,7 @@ function LifecycleDialogShell({
 
   return (
     <div
-      className="animate-agu-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+      className="animate-agu-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-hero-from/60 p-4 backdrop-blur-[2px]"
       onClick={() => {
         if (!isBusy) onClose();
       }}
@@ -125,7 +125,7 @@ function MiniJobDossierSummary({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 text-caption">
-          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-brand-200 bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-700">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-brand-200 bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-text">
             <Briefcase className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>{EMPLOYMENT_TYPE_LABELS[job.employmentType]}</span>
           </span>
@@ -220,7 +220,7 @@ export function SubmitJobConfirmDialog({
       isBusy={isSubmitting}
       onClose={onClose}
       header={
-        <div className="shrink-0 bg-[var(--c-sage-600)] px-5 py-5 text-white md:px-6">
+        <div className="shrink-0 bg-sage-600 px-5 py-5 text-white md:px-6">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-3.5">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card border border-white/60 bg-surface text-sage-ink shadow-sm">
@@ -268,7 +268,7 @@ export function SubmitJobConfirmDialog({
             <Link
               to={editTo}
               onClick={onClose}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-button border border-transparent px-3 text-small font-semibold text-brand-700 transition-colors hover:border-brand-200 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:justify-start"
+              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-button border border-transparent px-3 text-small font-semibold text-brand-text transition-colors hover:border-brand-200 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:justify-start"
             >
               <PencilLine className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Rà soát / sửa thêm</span>
@@ -290,11 +290,11 @@ export function SubmitJobConfirmDialog({
             </Button>
             <Button
               type="button"
-              variant="outline"
+              variant="success"
               size="md"
               disabled={isSubmitting}
               onClick={onConfirm}
-              className="h-10 border-[var(--c-sage-600)] bg-[var(--c-sage-600)] px-5 text-small font-semibold text-white shadow-sm hover:border-[var(--c-sage-700)] hover:bg-[var(--c-sage-700)]"
+              className="h-10 px-5 text-small font-semibold"
             >
               {isSubmitting ? (
                 <>
@@ -351,7 +351,7 @@ export function SubmitJobConfirmDialog({
           </p>
         </div>
 
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-pill border border-brand-200 bg-brand-50 text-brand-700">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-pill border border-brand-200 bg-brand-50 text-brand-text">
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </div>
 
@@ -432,7 +432,7 @@ export function SubmitJobConfirmDialog({
       <ul className="space-y-2.5 rounded-card border border-brand-100 bg-brand-50 p-3.5 text-caption text-ink-2">
         <li className="flex items-start gap-2.5">
           <ShieldCheck
-            className="mt-0.5 h-4 w-4 shrink-0 text-brand-700"
+            className="mt-0.5 h-4 w-4 shrink-0 text-brand-text"
             aria-hidden="true"
           />
           <span>
@@ -445,7 +445,7 @@ export function SubmitJobConfirmDialog({
         </li>
         <li className="flex items-start gap-2.5">
           <Lock
-            className="mt-0.5 h-4 w-4 shrink-0 text-brand-700"
+            className="mt-0.5 h-4 w-4 shrink-0 text-brand-text"
             aria-hidden="true"
           />
           <span>
@@ -493,7 +493,7 @@ export function CloseJobConfirmDialog({
       isBusy={isClosing}
       onClose={onClose}
       header={
-        <div className="shrink-0 bg-[var(--c-danger-600)] px-5 py-5 text-white md:px-6">
+        <div className="shrink-0 bg-danger-600 px-5 py-5 text-white md:px-6">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-3.5">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card border border-white/60 bg-surface text-danger-ink shadow-sm">

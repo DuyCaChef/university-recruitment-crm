@@ -53,7 +53,7 @@ export function AppSidebar({
       >
         <div
           className={cn(
-            "flex h-16 shrink-0 items-center border-b border-r border-white/15 bg-[var(--c-signature-hero-from)]",
+            "flex h-16 shrink-0 items-center border-b border-r border-white/15 bg-hero-from",
             collapsed ? "justify-center px-3" : "px-5",
           )}
         >
@@ -104,7 +104,7 @@ export function AppSidebar({
                     className="h-10 w-10 shrink-0 rounded-pill object-cover ring-2 ring-surface"
                   />
                 ) : (
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill bg-gradient-to-br from-brand-100 to-mist-100 text-body font-bold text-brand-700 ring-2 ring-surface">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill bg-gradient-to-br from-brand-100 to-mist-100 text-body font-bold text-brand-text ring-2 ring-surface">
                     {userInitial}
                   </div>
                 )}
@@ -128,7 +128,7 @@ export function AppSidebar({
               <ThemeToggle
                 variant="ghost"
                 size="sm"
-                className="transition-all duration-200 hover:-translate-y-0.5 hover:bg-brand-50 hover:text-brand-700 focus-visible:ring-2"
+                className="transition-all duration-200 hover:-translate-y-0.5 hover:bg-brand-50 hover:text-brand-text focus-visible:ring-2"
               />
               <button
                 type="button"

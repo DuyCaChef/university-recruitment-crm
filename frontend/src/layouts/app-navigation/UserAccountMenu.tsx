@@ -66,16 +66,21 @@ export function UserAccountMenu({
           <img
             src={userAvatar}
             alt={userName}
-            className="h-7 w-7 shrink-0 rounded-pill object-cover ring-2 ring-sand/70 md:h-8 md:w-8"
+            className={cn(
+              "h-7 w-7 shrink-0 rounded-pill ring-2 ring-sand/70 md:h-8 md:w-8",
+              role === "EMPLOYER"
+                ? "bg-white object-contain p-0.5"
+                : "object-cover",
+            )}
           />
         ) : (
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-pill bg-sand text-small font-bold text-[var(--c-signature-hero-from)] ring-2 ring-white/30 md:h-8 md:w-8">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-pill bg-sand text-small font-bold text-hero-from ring-2 ring-white/30 md:h-8 md:w-8">
             {userInitial}
           </div>
         )}
 
         <div className="hidden min-w-0 text-left desktop:block">
-          <p className="max-w-[140px] truncate text-small font-semibold leading-tight text-white">
+          <p className="max-w-[240px] truncate text-small font-semibold leading-tight text-white">
             {userName}
           </p>
           <p className="truncate text-caption font-medium leading-tight text-sand">
@@ -125,11 +130,11 @@ export function UserAccountMenu({
                   to={link.to}
                   role="menuitem"
                   onClick={close}
-                  className="group flex items-center justify-between rounded-button px-3 py-2 text-small font-medium text-ink transition-colors hover:bg-brand-200 hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="group flex items-center justify-between rounded-button px-3 py-2 text-small font-medium text-ink transition-colors hover:bg-brand-200 hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   <span>{link.label}</span>
                   <ChevronRight
-                    className="h-3.5 w-3.5 text-ink-3 group-hover:text-brand-800"
+                    className="h-3.5 w-3.5 text-ink-3 group-hover:text-brand-text"
                     aria-hidden="true"
                   />
                 </Link>
@@ -142,7 +147,7 @@ export function UserAccountMenu({
             type="button"
             role="menuitem"
             onClick={toggleTheme}
-            className="group flex w-full items-center justify-between rounded-button px-3 py-2 text-small font-medium text-ink transition-colors hover:bg-brand-200 hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="group flex w-full items-center justify-between rounded-button px-3 py-2 text-small font-medium text-ink transition-colors hover:bg-brand-200 hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             <span className="inline-flex items-center gap-2">
               {isDark ? (
@@ -152,7 +157,7 @@ export function UserAccountMenu({
               )}
               <span>Giao diện</span>
             </span>
-            <span className="rounded-pill border border-line bg-canvas px-2 py-0.5 text-caption font-semibold text-ink-2 group-hover:text-brand-800">
+            <span className="rounded-pill border border-line bg-canvas px-2 py-0.5 text-caption font-semibold text-ink-2 group-hover:text-brand-text">
               {isDark ? "Tối" : "Sáng"}
             </span>
           </button>

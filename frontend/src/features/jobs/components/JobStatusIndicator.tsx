@@ -113,7 +113,7 @@ export function JobEmploymentMeta({
 }): ReactElement {
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-caption text-ink-2">
-      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-brand-200 bg-brand-50 px-2 py-0.5 font-semibold text-brand-700">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-pill border border-brand-200 bg-brand-50 px-2 py-0.5 font-semibold text-brand-text">
         <Briefcase className="h-3 w-3 shrink-0" aria-hidden="true" />
         <span>{EMPLOYMENT_TYPE_LABELS[employmentType]}</span>
       </span>

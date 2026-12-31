@@ -431,7 +431,7 @@ export default function EmployerJobsPage(): ReactElement {
   };
 
   return (
-    <div className="mx-auto max-w-screen-2xl space-y-5">
+    <div className="mx-auto max-w-[1440px] space-y-4">
       {/* Onboarding Gate Banner khi doanh nghiệp chưa APPROVED */}
       <EmployerOnboardingGateBanner
         company={company}
@@ -450,19 +450,16 @@ export default function EmployerJobsPage(): ReactElement {
         }}
       />
 
-      {/* Header trang */}
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-pill border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-caption font-semibold text-brand-700">
-            <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Quản lý tuyển dụng</span>
-          </span>
-
-          <div className="mt-2 flex flex-wrap items-center gap-2.5">
+      {/* Header trang gọn nhẹ để ưu tiên diện tích cho bảng dữ liệu */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-h1 text-ink">Tin tuyển dụng của doanh nghiệp</h1>
             {meta && (
               <span className="rounded-pill border border-line bg-surface px-2.5 py-0.5 text-caption font-semibold tabular-nums text-ink-2 shadow-sm">
-                {meta.total} tin
+                {hasActiveFilters
+                  ? `${meta.total} tin phù hợp`
+                  : `${meta.total} tin`}
               </span>
             )}
           </div>
@@ -540,13 +537,11 @@ export default function EmployerJobsPage(): ReactElement {
       {/* Bộ lọc tìm kiếm, trạng thái, loại hình, hình thức và sắp xếp */}
       <EmployerJobFilterBar
         searchInput={searchInput}
-        appliedSearch={searchParam}
         status={status}
         employmentType={employmentType}
         workMode={workMode}
         sortBy={sortBy}
         sortOrder={sortOrder}
-        totalCount={meta?.total}
         hasActiveFilters={hasActiveFilters}
         onSearchInputChange={setSearchInput}
         onClearSearch={handleClearSearch}
@@ -711,8 +706,10 @@ export default function EmployerJobsPage(): ReactElement {
               onRequestCloseJob={handleRequestCloseJob}
             />
 
-            {/* Thanh phân trang */}
-            {meta && (
+            {/* Thanh phân trang — ẩn khi danh sách chỉ có tối đa 1 trang mặc định */}
+            {meta &&
+              (meta.total > EMPLOYER_JOB_PAGE_SIZES[0] ||
+                meta.totalPages > 1) && (
               <div className="flex flex-col gap-3 border-t border-line bg-canvas px-4 py-3.5 text-small text-ink-2 md:flex-row md:items-center md:justify-between md:px-5">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <p className="tabular-nums">
@@ -733,7 +730,7 @@ export default function EmployerJobsPage(): ReactElement {
                     aria-label="Số tin hiển thị mỗi trang"
                     className="inline-flex items-center gap-1.5"
                   >
-                    <span className="text-caption text-ink-3">Mỗi trang</span>
+                    <span className="text-caption text-ink-2">Mỗi trang</span>
                     <div className="inline-flex items-center rounded-pill border border-line bg-surface p-0.5 shadow-sm">
                       {EMPLOYER_JOB_PAGE_SIZES.map((size) => {
                         const active = limit === size;
@@ -749,7 +746,7 @@ export default function EmployerJobsPage(): ReactElement {
                               "min-h-[30px] rounded-pill px-2.5 py-1 text-caption font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
                               active
                                 ? "bg-brand-600 text-white shadow-sm"
-                                : "text-ink-2 hover:bg-brand-50 hover:text-brand-700",
+                                : "text-ink-2 hover:bg-brand-50 hover:text-brand-text",
                             )}
                           >
                             {size}
@@ -809,7 +806,7 @@ export default function EmployerJobsPage(): ReactElement {
                             "inline-flex h-9 min-w-[36px] items-center justify-center rounded-button border px-2.5 text-small font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-60",
                             isCurrent
                               ? "border-brand-600 bg-brand-600 text-white shadow-sm"
-                              : "border-line bg-surface text-ink-2 hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700",
+                              : "border-line bg-surface text-ink-2 hover:border-brand-400 hover:bg-brand-50 hover:text-brand-text",
                           )}
                         >
                           {entry}
