@@ -276,7 +276,7 @@ export function AppLayout({
       <div
         className={cn(
           "flex min-w-0 flex-1 flex-col",
-          "md:pl-[72px] desktop:transition-all desktop:duration-300",
+          "md:pl-[72px] desktop:transition-all desktop:duration-300 motion-reduce:transition-none",
           sidebarCollapsed ? "desktop:pl-[72px]" : "desktop:pl-64",
         )}
       >

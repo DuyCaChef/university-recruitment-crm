@@ -10,6 +10,7 @@ import {
   Laptop,
   Loader2,
   MapPin,
+  ShieldCheck,
   Wallet,
 } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
@@ -21,6 +22,7 @@ import {
 import { formatSalaryShortVi } from "../constants/jobDiscoveryDisplay";
 import {
   AVAILABILITY_META,
+  formatSavedAtRelativeVn,
   formatSavedAtVn,
   formatSavedJobSalary,
   getCompanyInitials,
@@ -75,6 +77,7 @@ export function SavedJobCard({
     todayVn,
   );
   const savedAtLabel = formatSavedAtVn(savedAt);
+  const savedAtRelative = formatSavedAtRelativeVn(savedAt);
   const canLinkCompany = availabilityStatus !== "UNAVAILABLE";
 
   const visibleSkills = job.skills.slice(0, MAX_VISIBLE_SKILLS);
@@ -84,18 +87,18 @@ export function SavedJobCard({
   return (
     <article
       className={cn(
-        "rounded-card border p-5 shadow-sm transition-colors duration-150",
+        "rounded-card border p-4 shadow-sm transition-colors duration-150 md:px-5 md:py-4",
         isAvailable
           ? "border-line bg-surface hover:border-line-strong"
           : "border-line/80 bg-surface/70",
       )}
     >
-      <div className="flex flex-col gap-4 md:flex-row md:items-stretch md:justify-between md:gap-6">
-        {/* Cột trái: Logo + Thông tin chính */}
-        <div className="flex min-w-0 flex-1 items-start gap-4">
+      <div className="flex flex-col gap-3.5 md:flex-row md:items-stretch md:justify-between md:gap-5">
+        {/* Cột trái: Logo tròn + Thông tin chính */}
+        <div className="flex min-w-0 flex-1 items-start gap-3.5">
           <div
             className={cn(
-              "flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-surface p-1.5",
+              "flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-surface",
               !isAvailable && "opacity-70 grayscale-[40%]",
             )}
           >
@@ -105,7 +108,7 @@ export function SavedJobCard({
                 alt={`Logo ${companyName}`}
                 loading="lazy"
                 onError={() => setFailedLogoUrl(job.company.logoUrl)}
-                className="h-full w-full rounded-full object-contain"
+                className="h-full w-full rounded-full object-cover"
               />
             ) : (
               <span
@@ -120,35 +123,46 @@ export function SavedJobCard({
           <div className="min-w-0 flex-1">
             {/* Tiêu đề */}
             {isAvailable ? (
-              <h2 className="text-body-lg font-bold leading-snug text-ink">
+              <h2 className="text-body-lg font-bold leading-normal text-ink">
                 <Link
                   to={`/student/jobs/${item.jobId}`}
                   state={{ from: fromUrl }}
-                  className="line-clamp-2 transition-colors hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="line-clamp-2 rounded-xs transition-colors hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   {job.title}
                 </Link>
               </h2>
             ) : (
-              <h2 className="line-clamp-2 text-body-lg font-semibold leading-snug text-ink-2">
+              <h2 className="line-clamp-2 text-body-lg font-semibold leading-normal text-ink-2">
                 {job.title}
               </h2>
             )}
 
-            {/* Tên công ty & lĩnh vực */}
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-small">
+            {/* Tên công ty + khiên xác thực AGU + lĩnh vực */}
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-small">
               {canLinkCompany ? (
                 <Link
                   to={`/student/jobs?companyId=${encodeURIComponent(job.company.id)}`}
+                  title={`Xem các việc làm khác của ${companyName}`}
                   className={cn(
-                    "font-medium transition-colors hover:text-brand-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                    "inline-flex items-center gap-1 rounded-xs font-medium underline-offset-2 transition-colors hover:text-brand-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
                     isAvailable ? "text-ink" : "text-ink-2",
                   )}
                 >
-                  {companyName}
+                  <span>{companyName}</span>
                 </Link>
               ) : (
                 <span className="font-medium text-ink-2">{companyName}</span>
+              )}
+
+              {canLinkCompany && (
+                <span
+                  title="Doanh nghiệp đối tác đã xác thực AGU"
+                  className="inline-flex shrink-0 items-center text-sage-ink"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="sr-only">Doanh nghiệp đã xác thực AGU</span>
+                </span>
               )}
 
               {job.company.industry && (
@@ -156,15 +170,15 @@ export function SavedJobCard({
               )}
             </div>
 
-            {/* Dải metadata tóm tắt */}
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-small text-ink-2">
+            {/* Hàng 1: Mức lương (trái) & Hạn nộp (phải, không bị rớt dòng lẻ loi) */}
+            <div className="mt-2.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-small">
               <span
                 title={salaryFull}
                 className={cn(
                   "inline-flex items-center gap-1.5 tabular-nums",
                   isAvailable && !salaryShort.isNegotiable
-                    ? "font-semibold text-brand-text"
-                    : "text-ink-2",
+                    ? "font-bold text-brand-text"
+                    : "font-medium text-ink-2",
                 )}
               >
                 <Wallet
@@ -179,46 +193,24 @@ export function SavedJobCard({
                 <span>{salaryShort.label}</span>
               </span>
 
-              {job.location && (
-                <span className="inline-flex min-w-0 items-center gap-1.5">
-                  <MapPin
-                    className="h-4 w-4 shrink-0 text-ink-2"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">{job.location}</span>
-                </span>
-              )}
-
-              <span className="inline-flex items-center gap-1.5">
-                <BriefcaseBusiness
-                  className="h-4 w-4 shrink-0 text-ink-2"
-                  aria-hidden="true"
-                />
-                <span>{EMPLOYMENT_TYPE_LABELS[job.employmentType]}</span>
-              </span>
-
-              {job.workMode && (
-                <span className="inline-flex items-center gap-1.5">
-                  <WorkModeIcon
-                    className="h-4 w-4 shrink-0 text-ink-2"
-                    aria-hidden="true"
-                  />
-                  <span>{WORK_MODE_LABELS[job.workMode]}</span>
-                </span>
-              )}
-
               <span
                 className={cn(
-                  "inline-flex items-center gap-1.5 tabular-nums",
-                  deadlineMeta.isUrgent
-                    ? "font-semibold text-warning-ink"
-                    : "text-ink-2",
+                  "inline-flex items-center gap-1.5 text-caption tabular-nums",
+                  deadlineMeta.urgency === "critical"
+                    ? "font-semibold text-danger-ink"
+                    : deadlineMeta.urgency === "soon"
+                      ? "font-semibold text-warning-ink"
+                      : "text-ink-2",
                 )}
               >
                 <CalendarClock
                   className={cn(
-                    "h-4 w-4 shrink-0",
-                    deadlineMeta.isUrgent ? "text-warning-ink" : "text-ink-2",
+                    "h-3.5 w-3.5 shrink-0",
+                    deadlineMeta.urgency === "critical"
+                      ? "text-danger-ink"
+                      : deadlineMeta.urgency === "soon"
+                        ? "text-warning-ink"
+                        : "text-ink-2",
                   )}
                   aria-hidden="true"
                 />
@@ -226,44 +218,81 @@ export function SavedJobCard({
               </span>
             </div>
 
-            {/* Kỹ năng (tối đa 4 chip + badge +N) */}
-            {job.skills.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {visibleSkills.map((skill) =>
-                  isAvailable ? (
-                    <Link
-                      key={skill.id}
-                      to={`/student/jobs?skills=${encodeURIComponent(skill.skillName)}`}
-                      title={`Tìm việc với kỹ năng ${skill.skillName}`}
-                      className="inline-flex min-h-8 items-center rounded-pill border border-line bg-subtle px-3 py-1 text-caption font-medium text-ink-2 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus desktop:min-h-7 desktop:px-2.5 desktop:py-0.5"
-                    >
-                      {skill.skillName}
-                    </Link>
-                  ) : (
-                    <span
-                      key={skill.id}
-                      className="inline-flex min-h-7 items-center rounded-pill border border-line/80 bg-subtle/80 px-2.5 py-0.5 text-caption font-medium text-ink-2"
-                    >
-                      {skill.skillName}
-                    </span>
-                  ),
-                )}
-                {hiddenSkillCount > 0 && (
-                  <span className="inline-flex min-h-8 items-center rounded-pill border border-line bg-subtle px-2.5 py-0.5 text-caption font-semibold text-ink-2 desktop:min-h-7">
-                    +{hiddenSkillCount}
-                  </span>
-                )}
-              </div>
-            )}
+            {/* Hàng 2: Loại hình, hình thức & địa điểm gọn 1 dòng */}
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-caption text-ink-2">
+              <span className="inline-flex shrink-0 items-center gap-1">
+                <BriefcaseBusiness
+                  className="h-3.5 w-3.5 shrink-0 text-ink-2"
+                  aria-hidden="true"
+                />
+                <span>{EMPLOYMENT_TYPE_LABELS[job.employmentType]}</span>
+              </span>
 
-            {/* Mốc thời gian lưu */}
-            <p
-              title={`Đã lưu lúc ${savedAtLabel} (giờ Việt Nam UTC+7)`}
-              className="mt-3 inline-flex items-center gap-1.5 text-caption tabular-nums text-ink-2"
-            >
-              <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Đã lưu lúc {savedAtLabel}</span>
-            </p>
+              {job.workMode && (
+                <span className="inline-flex shrink-0 items-center gap-1">
+                  <WorkModeIcon
+                    className="h-3.5 w-3.5 shrink-0 text-ink-2"
+                    aria-hidden="true"
+                  />
+                  <span>{WORK_MODE_LABELS[job.workMode]}</span>
+                </span>
+              )}
+
+              {job.location && (
+                <span
+                  title={job.location}
+                  className="inline-flex min-w-0 max-w-full items-center gap-1 md:max-w-[260px]"
+                >
+                  <MapPin
+                    className="h-3.5 w-3.5 shrink-0 text-ink-2"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{job.location}</span>
+                </span>
+              )}
+            </div>
+
+            {/* Kỹ năng (chip phẳng tinh gọn đồng bộ JobDiscoveryCard) + thời gian lưu cùng hàng cuối trên md+ */}
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              {job.skills.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {visibleSkills.map((skill) =>
+                    isAvailable ? (
+                      <Link
+                        key={skill.id}
+                        to={`/student/jobs?skills=${encodeURIComponent(skill.skillName)}`}
+                        title={`Tìm việc làm có kỹ năng ${skill.skillName}`}
+                        className="inline-flex min-h-8 items-center rounded-pill bg-subtle px-2.5 py-0.5 text-caption font-medium text-ink-2 underline-offset-2 transition-colors hover:bg-brand-50 hover:text-brand-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus desktop:min-h-6"
+                      >
+                        {skill.skillName}
+                      </Link>
+                    ) : (
+                      <span
+                        key={skill.id}
+                        className="inline-flex min-h-6 items-center rounded-pill bg-subtle/80 px-2.5 py-0.5 text-caption font-medium text-ink-2"
+                      >
+                        {skill.skillName}
+                      </span>
+                    ),
+                  )}
+                  {hiddenSkillCount > 0 && (
+                    <span className="inline-flex min-h-8 items-center rounded-pill bg-brand-50 px-2 py-0.5 text-caption font-semibold text-brand-text desktop:min-h-6">
+                      +{hiddenSkillCount}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <span />
+              )}
+
+              <p
+                title={`Đã lưu lúc ${savedAtLabel} (giờ Việt Nam UTC+7)`}
+                className="inline-flex shrink-0 items-center gap-1 text-caption tabular-nums text-ink-2"
+              >
+                <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{savedAtRelative}</span>
+              </p>
+            </div>
           </div>
         </div>
 
@@ -297,6 +326,7 @@ export function SavedJobCard({
               <Link
                 to={`/student/jobs/${item.jobId}`}
                 state={{ from: fromUrl }}
+                aria-label={`Xem chi tiết ${job.title}`}
                 className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-button bg-brand-600 px-3.5 text-small font-semibold text-white shadow-sm transition-colors hover:bg-brand-solid-hover active:bg-brand-solid-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 desktop:h-9 desktop:flex-none desktop:px-3"
               >
                 <span>Xem chi tiết</span>

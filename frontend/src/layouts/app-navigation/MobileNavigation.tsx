@@ -31,7 +31,7 @@ export function MobileNavigation({
     <>
       {drawerOpen && (
         <div
-          className="fixed inset-0 z-40 bg-[rgba(12,22,25,0.5)] md:hidden"
+          className="fixed inset-0 z-40 bg-ink/45 md:hidden"
           onClick={() => onDrawerOpenChange(false)}
           aria-hidden="true"
         />

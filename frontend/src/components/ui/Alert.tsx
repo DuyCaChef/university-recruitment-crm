@@ -28,7 +28,7 @@ export function Alert({ className, variant = "info", title, children, ...props }
     >
       <Icon className="h-5 w-5 shrink-0 mt-0.5" aria-hidden="true" />
       <div className="flex-1 space-y-1">
-        {title && <h5 className="text-body font-bold leading-tight">{title}</h5>}
+        {title && <p className="text-body font-bold leading-tight">{title}</p>}
         <div className="text-small opacity-90">{children}</div>
       </div>
     </div>

@@ -363,9 +363,15 @@ export function formatSalaryShortVi(
   }
   if (salaryMin !== null && salaryMax !== null) {
     if (salaryMin === salaryMax) {
+      if (salaryMin === 0) return "0 ₫";
       return salaryMin >= 1_000_000
         ? `${formatAmountShortVi(salaryMin)} triệu`
-        : formatAmountShortVi(salaryMin);
+        : `${formatAmountShortVi(salaryMin)} ₫`;
+    }
+    if (salaryMin === 0) {
+      return salaryMax >= 1_000_000
+        ? `Dưới ${formatAmountShortVi(salaryMax)} triệu`
+        : `Dưới ${formatAmountShortVi(salaryMax)} ₫`;
     }
     if (salaryMin >= 1_000_000 && salaryMax >= 1_000_000) {
       return `${formatAmountShortVi(salaryMin)} – ${formatAmountShortVi(salaryMax)} triệu`;
@@ -373,22 +379,24 @@ export function formatSalaryShortVi(
     const minStr =
       salaryMin >= 1_000_000
         ? `${formatAmountShortVi(salaryMin)} triệu`
-        : formatAmountShortVi(salaryMin);
+        : `${formatAmountShortVi(salaryMin)} ₫`;
     const maxStr =
       salaryMax >= 1_000_000
         ? `${formatAmountShortVi(salaryMax)} triệu`
-        : formatAmountShortVi(salaryMax);
+        : `${formatAmountShortVi(salaryMax)} ₫`;
     return `${minStr} – ${maxStr}`;
   }
   if (salaryMin !== null) {
+    if (salaryMin === 0) return "Từ 0 ₫";
     return salaryMin >= 1_000_000
       ? `Từ ${formatAmountShortVi(salaryMin)} triệu`
-      : `Từ ${formatAmountShortVi(salaryMin)}`;
+      : `Từ ${formatAmountShortVi(salaryMin)} ₫`;
   }
   const maxVal = salaryMax as number;
+  if (maxVal === 0) return "Tối đa 0 ₫";
   return maxVal >= 1_000_000
     ? `Tối đa ${formatAmountShortVi(maxVal)} triệu`
-    : `Tối đa ${formatAmountShortVi(maxVal)}`;
+    : `Tối đa ${formatAmountShortVi(maxVal)} ₫`;
 }
 
 /**

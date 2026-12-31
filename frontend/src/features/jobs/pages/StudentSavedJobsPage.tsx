@@ -63,19 +63,30 @@ interface ToastState {
 const TOAST_AUTO_DISMISS_MS = 6000;
 const ERROR_TOAST_AUTO_DISMISS_MS = 0;
 
-function getVisiblePageNumbers(
+function buildPageNumbers(
   currentPage: number,
   totalPages: number,
-): number[] {
-  const maxVisible = 5;
-  if (totalPages <= maxVisible) {
+): Array<number | "ellipsis-left" | "ellipsis-right"> {
+  if (totalPages <= 7) {
     return Array.from({ length: totalPages }, (_, index) => index + 1);
   }
-  const half = Math.floor(maxVisible / 2);
-  let start = Math.max(1, currentPage - half);
-  const end = Math.min(totalPages, start + maxVisible - 1);
-  start = Math.max(1, end - maxVisible + 1);
-  return Array.from({ length: end - start + 1 }, (_, index) => start + index);
+
+  const pages: Array<number | "ellipsis-left" | "ellipsis-right"> = [1];
+  const start = Math.max(2, currentPage - 1);
+  const end = Math.min(totalPages - 1, currentPage + 1);
+
+  if (start > 2) {
+    pages.push("ellipsis-left");
+  }
+  for (let p = start; p <= end; p += 1) {
+    pages.push(p);
+  }
+  if (end < totalPages - 1) {
+    pages.push("ellipsis-right");
+  }
+
+  pages.push(totalPages);
+  return pages;
 }
 
 /**
@@ -88,7 +99,7 @@ export default function StudentSavedJobsPage(): ReactElement {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const storedUser = getStoredUser();
+  const storedUser = useMemo(() => getStoredUser(), []);
   const isStudent = storedUser?.roles?.includes("STUDENT") ?? false;
   const hasBookmarkPermission = usePermission("JOB_BOOKMARK");
   const canAccess = isStudent && hasBookmarkPermission;
@@ -244,7 +255,18 @@ export default function StudentSavedJobsPage(): ReactElement {
   );
 
   const resetToFirstPage = useCallback((): void => {
-    setSearchParams(new URLSearchParams(), { replace: true });
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("page");
+        const parsedCheck = parseSavedJobsSearchParams(next);
+        if (parsedCheck.isInvalid) {
+          next.delete("limit");
+        }
+        return next;
+      },
+      { replace: true },
+    );
   }, [setSearchParams]);
 
   const invalidateRelatedQueries = useCallback(
@@ -485,12 +507,16 @@ export default function StudentSavedJobsPage(): ReactElement {
   const startIndex = total > 0 ? (displayPage - 1) * currentLimit + 1 : 0;
   const endIndex =
     total > 0 ? Math.min(total, startIndex + Math.max(0, items.length - 1)) : 0;
-  const visiblePageNumbers = getVisiblePageNumbers(currentPage, totalPages);
+  const effectiveTotalPages = Math.max(totalPages, 1);
+  const visiblePageNumbers = buildPageNumbers(currentPage, effectiveTotalPages);
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 pb-12">
       {/* ── A. Thanh tóm tắt & điều hướng (không lặp thẻ <h1> "Việc làm đã lưu" của AppHeader) ── */}
-      <header ref={resultsTopRef} className="border-b border-line pb-5">
+      <header
+        ref={resultsTopRef}
+        className="scroll-mt-20 border-b border-line pb-5"
+      >
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 className="text-h1 font-bold tracking-tight text-ink">
@@ -557,7 +583,9 @@ export default function StudentSavedJobsPage(): ReactElement {
               ·
             </span>
 
-            <span className="text-ink-2">Sắp xếp: Mới lưu gần đây</span>
+            <span className="text-ink-2">
+              Đang hiển thị theo thứ tự mới lưu gần đây
+            </span>
           </div>
         )}
       </header>
@@ -628,16 +656,16 @@ export default function StudentSavedJobsPage(): ReactElement {
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link
-              to="/student/profile"
-              className="inline-flex h-11 items-center justify-center rounded-button bg-brand-600 px-4 text-small font-semibold text-white transition-colors hover:bg-brand-solid-hover active:bg-brand-solid-active desktop:h-10"
-            >
-              Kiểm tra hồ sơ sinh viên
-            </Link>
-            <Link
               to={homeRoute}
-              className="inline-flex h-11 items-center justify-center rounded-button border border-line-strong bg-surface px-4 text-small font-semibold text-ink transition-colors hover:border-brand-400 hover:bg-brand-50 desktop:h-10"
+              className="inline-flex h-11 items-center justify-center rounded-button bg-brand-600 px-4 text-small font-semibold text-white transition-colors hover:bg-brand-solid-hover active:bg-brand-solid-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus desktop:h-10"
             >
               Về trang chính
+            </Link>
+            <Link
+              to="/student/profile"
+              className="inline-flex h-11 items-center justify-center rounded-button border border-line-strong bg-surface px-4 text-small font-semibold text-ink transition-colors hover:border-brand-400 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus desktop:h-10"
+            >
+              Kiểm tra hồ sơ sinh viên
             </Link>
           </div>
         </section>
@@ -729,22 +757,22 @@ export default function StudentSavedJobsPage(): ReactElement {
             ))}
           </section>
 
-          {/* ── C. Thanh phân trang ── */}
-          <div className="flex flex-col items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 shadow-sm md:flex-row">
-            <p className="text-caption tabular-nums text-ink-2">
-              Hiển thị{" "}
-              <span className="font-semibold text-ink">
-                {startIndex}–{endIndex}
-              </span>{" "}
-              trên tổng{" "}
-              <span className="font-semibold text-ink">{total}</span> việc làm
-              đã lưu
-            </p>
+          {/* ── C. Thanh phân trang (luôn hiển thị khi có kết quả, đồng bộ /student/jobs) ── */}
+          {meta && (
+            <div className="flex flex-col items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 shadow-sm md:flex-row">
+              <p className="text-caption tabular-nums text-ink-2">
+                Hiển thị{" "}
+                <span className="font-semibold text-ink">
+                  {startIndex}–{endIndex}
+                </span>{" "}
+                trên tổng{" "}
+                <span className="font-semibold text-ink">{total}</span> việc làm
+                đã lưu
+              </p>
 
-            {totalPages > 1 && (
               <nav
                 aria-label="Phân trang việc làm đã lưu"
-                className="flex items-center gap-1.5"
+                className="flex flex-wrap items-center justify-center gap-1.5"
               >
                 <button
                   type="button"
@@ -757,15 +785,27 @@ export default function StudentSavedJobsPage(): ReactElement {
                   <span className="hidden md:inline">Trước</span>
                 </button>
 
-                {visiblePageNumbers.map((pageNum) => {
-                  const active = pageNum === currentPage;
+                {visiblePageNumbers.map((entry) => {
+                  if (typeof entry !== "number") {
+                    return (
+                      <span
+                        key={entry}
+                        aria-hidden="true"
+                        className="px-1 text-caption text-ink-2"
+                      >
+                        …
+                      </span>
+                    );
+                  }
+
+                  const active = entry === currentPage;
                   return (
                     <button
-                      key={pageNum}
+                      key={entry}
                       type="button"
                       aria-current={active ? "page" : undefined}
                       disabled={savedJobsQuery.isFetching}
-                      onClick={() => goToPage(pageNum)}
+                      onClick={() => goToPage(entry)}
                       className={cn(
                         "inline-flex h-11 min-w-11 items-center justify-center rounded-input border px-2.5 text-caption font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60 desktop:h-9 desktop:min-w-9",
                         active
@@ -773,7 +813,7 @@ export default function StudentSavedJobsPage(): ReactElement {
                           : "border-line-strong bg-surface text-ink hover:border-brand-400 hover:bg-brand-50",
                       )}
                     >
-                      {pageNum}
+                      {entry}
                     </button>
                   );
                 })}
@@ -781,7 +821,8 @@ export default function StudentSavedJobsPage(): ReactElement {
                 <button
                   type="button"
                   disabled={
-                    currentPage >= totalPages || savedJobsQuery.isFetching
+                    currentPage >= effectiveTotalPages ||
+                    savedJobsQuery.isFetching
                   }
                   onClick={() => goToPage(currentPage + 1)}
                   aria-label="Trang tiếp theo"
@@ -791,8 +832,8 @@ export default function StudentSavedJobsPage(): ReactElement {
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
                 </button>
               </nav>
-            )}
-          </div>
+            </div>
+          )}
         </>
       )}
 

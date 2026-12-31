@@ -163,7 +163,7 @@ export function AppHeader({
             />
             <h1
               className={cn(
-                "truncate font-bold text-white",
+                "truncate font-bold leading-normal text-white",
                 hasBreadcrumbs
                   ? "text-body md:text-body-lg"
                   : "text-body-lg md:text-h3",

@@ -60,11 +60,10 @@ export function parseSavedJobsSearchParams(
   let isInvalid = false;
 
   if (rawPage !== null) {
-    const trimmed = rawPage.trim();
-    const parsed = Number(trimmed);
+    const parsed = Number(rawPage);
     if (
-      !trimmed ||
-      !/^\d+$/.test(trimmed) ||
+      !rawPage ||
+      !/^\d+$/.test(rawPage) ||
       !Number.isInteger(parsed) ||
       parsed < 1 ||
       parsed > SAVED_JOBS_MAX_PAGE
@@ -76,11 +75,10 @@ export function parseSavedJobsSearchParams(
   }
 
   if (rawLimit !== null) {
-    const trimmed = rawLimit.trim();
-    const parsed = Number(trimmed);
+    const parsed = Number(rawLimit);
     if (
-      !trimmed ||
-      !/^\d+$/.test(trimmed) ||
+      !rawLimit ||
+      !/^\d+$/.test(rawLimit) ||
       !Number.isInteger(parsed) ||
       parsed < 1 ||
       parsed > SAVED_JOBS_MAX_LIMIT
@@ -101,8 +99,26 @@ const VN_DATE_TIME_PARTS = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
-  hour12: false,
+  hourCycle: "h23",
 });
+
+const VN_DATE_ONLY_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function toVietnamDateOnly(rawDate: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+    return rawDate;
+  }
+  const timestamp = Date.parse(rawDate);
+  if (!Number.isNaN(timestamp)) {
+    return VN_DATE_ONLY_FORMATTER.format(new Date(timestamp));
+  }
+  return rawDate.includes("T") ? rawDate.split("T")[0] : rawDate;
+}
 
 /**
  * Định dạng mốc ISO UTC sang `HH:mm DD/MM/YYYY` theo múi giờ Việt Nam (UTC+7).
@@ -122,15 +138,40 @@ export function formatSavedAtVn(isoDate: string): string {
   return `${hour}:${minute} ${day}/${month}/${year}`;
 }
 
+/**
+ * Định dạng thời gian lưu ngắn gọn dễ quét (giờ chính xác giữ ở tooltip `title`).
+ */
+export function formatSavedAtRelativeVn(isoDate: string): string {
+  const timestamp = Date.parse(isoDate);
+  if (Number.isNaN(timestamp)) return "Lưu không rõ thời điểm";
+
+  const diffMs = Date.now() - timestamp;
+  if (diffMs < 60 * 60 * 1000) return "Vừa lưu";
+
+  const diffHours = Math.floor(diffMs / (60 * 60 * 1000));
+  if (diffHours < 24) return `Lưu ${diffHours} giờ trước`;
+
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) return "Lưu hôm qua";
+  if (diffDays <= 30) return `Lưu ${diffDays} ngày trước`;
+
+  const dateOnly = toVietnamDateOnly(isoDate);
+  return `Lưu ${formatDateOnlyVi(dateOnly)}`;
+}
+
 export interface SavedJobDeadlineMeta {
   label: string;
+  urgency: "critical" | "soon" | "normal" | "open";
   isUrgent: boolean;
 }
 
 /**
- * Định dạng hạn nộp cho thẻ Việc làm đã lưu:
- * - `null` -> "Không giới hạn thời hạn"
- * - Có ngày -> `DD/MM/YYYY`; riêng tin AVAILABLE nếu còn <= 3 ngày (kể cả 0 = "Hết hạn hôm nay") sẽ nhấn hổ phách.
+ * Định dạng hạn nộp cho thẻ Việc làm đã lưu (đồng bộ 4 mức với getPublicDeadlineMeta):
+ * - `null` -> "Tuyển liên tục" (open)
+ * - Có ISO timestamp có múi giờ -> đổi sang ngày Việt Nam (UTC+7) trước khi so sánh
+ * - `diffDays < 0` -> "Đã hết hạn · DD/MM/YYYY" (critical)
+ * - `diffDays === 0` -> "Hết hạn hôm nay · DD/MM/YYYY" (critical)
+ * - `1 <= diffDays <= 3` -> "Còn N ngày · DD/MM/YYYY" (soon)
  */
 export function getSavedJobDeadlineMeta(
   deadline: string | null,
@@ -139,17 +180,19 @@ export function getSavedJobDeadlineMeta(
 ): SavedJobDeadlineMeta {
   if (!deadline) {
     return {
-      label: "Không giới hạn thời hạn",
+      label: "Tuyển liên tục",
+      urgency: "open",
       isUrgent: false,
     };
   }
 
-  const clean = deadline.includes("T") ? deadline.split("T")[0] : deadline;
+  const clean = toVietnamDateOnly(deadline);
   const formatted = formatDateOnlyVi(clean);
 
   if (!isAvailable) {
     return {
       label: `Hạn nộp: ${formatted}`,
+      urgency: "normal",
       isUrgent: false,
     };
   }
@@ -160,28 +203,40 @@ export function getSavedJobDeadlineMeta(
   if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
     return {
       label: `Hạn nộp: ${formatted}`,
+      urgency: "normal",
       isUrgent: false,
     };
   }
 
   const diffDays = Math.round((endMs - startMs) / (24 * 60 * 60 * 1000));
 
-  if (diffDays === 0) {
+  if (diffDays < 0) {
     return {
-      label: `Hết hạn hôm nay (${formatted})`,
+      label: `Đã hết hạn · ${formatted}`,
+      urgency: "critical",
       isUrgent: true,
     };
   }
 
-  if (diffDays > 0 && diffDays <= 3) {
+  if (diffDays === 0) {
     return {
-      label: `Còn ${diffDays} ngày (${formatted})`,
+      label: `Hết hạn hôm nay · ${formatted}`,
+      urgency: "critical",
+      isUrgent: true,
+    };
+  }
+
+  if (diffDays <= 3) {
+    return {
+      label: `Còn ${diffDays} ngày · ${formatted}`,
+      urgency: "soon",
       isUrgent: true,
     };
   }
 
   return {
     label: `Hạn nộp: ${formatted}`,
+    urgency: "normal",
     isUrgent: false,
   };
 }
