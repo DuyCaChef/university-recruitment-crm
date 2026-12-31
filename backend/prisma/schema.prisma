@@ -58,6 +58,9 @@ model User {
   // Quan hệ Thông báo 
   notifications Notification[]
 
+  // Quan hệ Đơn ứng tuyển
+  applicationStatusHistories ApplicationStatusHistory[]
+
   @@map("users")
 }
 
@@ -199,11 +202,12 @@ model Student {
   avatarFile    File?         @relation("StudentAvatarFile", fields: [avatarFileId], references: [id], onDelete: SetNull)
 
   // Quan hệ 1-N (Kỹ năng, Kinh nghiệm, Dự án, CV)
-  skills      StudentSkill[]
-  experiences StudentExperience[]
-  projects    StudentProject[]
-  cvs         StudentCv[]
-  savedJobs   SavedJob[]
+  skills       StudentSkill[]
+  experiences  StudentExperience[]
+  projects     StudentProject[]
+  cvs          StudentCv[]
+  savedJobs    SavedJob[]
+  applications Application[]
 
   @@index([careerProfileVisibility, updatedAt(sort: Desc), id(sort: Desc)], map: "idx_students_visibility_updated_id_desc")
   @@map("students")
@@ -267,6 +271,8 @@ model StudentCv {
 
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
   file    File    @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  applications Application[]
 
   @@index([studentId])
   @@map("student_cvs")
@@ -435,11 +441,12 @@ model Job {
   updatedAt       DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   // Ràng buộc quan hệ & bảo toàn lịch sử tuyển dụng
-  company   Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  creator   User       @relation("CreatedJobs", fields: [createdBy], references: [id], onDelete: Restrict)
-  reviewer  User?      @relation("ReviewedJobs", fields: [reviewedBy], references: [id], onDelete: SetNull)
-  skills    JobSkill[]
-  savedJobs SavedJob[]
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  creator      User          @relation("CreatedJobs", fields: [createdBy], references: [id], onDelete: Restrict)
+  reviewer     User?         @relation("ReviewedJobs", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  skills       JobSkill[]
+  savedJobs    SavedJob[]
+  applications Application[]
 
   // Chỉ mục tối ưu truy vấn
   @@index([companyId], map: "idx_jobs_company_id")
@@ -487,6 +494,97 @@ model SavedJob {
 }
 
 // ===================================================================
+// ENUMS - MODULE 08 (APPLICATION LIFECYCLE)
+// ===================================================================
+enum ApplicationStatus {
+  APPLIED
+  REVIEWING
+  SHORTLISTED
+  INTERVIEW
+  OFFER
+  HIRED
+  REJECTED
+  WITHDRAWN
+
+  @@map("application_status")
+}
+
+// ===================================================================
+// MODULE 08: QUẢN LÝ VÒNG ĐỜI ĐƠN ỨNG TUYỂN (SSOT)
+// ===================================================================
+
+/// Đơn ứng tuyển của sinh viên vào một tin tuyển dụng (Single Source of Truth)
+model Application {
+  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobId       String            @map("job_id") @db.Uuid
+  studentId   String            @map("student_id") @db.Uuid
+  cvId        String?           @map("cv_id") @db.Uuid
+  status      ApplicationStatus @default(APPLIED)
+  version     Int               @default(1)
+  appliedAt   DateTime          @default(now()) @map("applied_at") @db.Timestamptz(6)
+  withdrawnAt DateTime?         @map("withdrawn_at") @db.Timestamptz(6)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Ràng buộc toàn vẹn: cấm xóa cứng Job/Student đã có đơn; cho phép xóa CV nguồn (SET NULL)
+  job             Job                        @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  student         Student                    @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  cv              StudentCv?                 @relation(fields: [cvId], references: [id], onDelete: SetNull)
+  cvSnapshot      ApplicationCvSnapshot?
+  statusHistories ApplicationStatusHistory[]
+
+  // Ràng buộc duy nhất chặn nộp trùng 1 tin ở cấp PostgreSQL (kể cả request đồng thời -> P2002)
+  @@unique([jobId, studentId], map: "uq_applications_job_student")
+  // Phễu ứng viên / Kanban theo Job (Module 08 & 09), bao phủ lọc (job_id, status) + phân trang ổn định
+  @@index([jobId, status, appliedAt(sort: Desc), id(sort: Desc)], map: "idx_applications_job_status_applied_id_desc")
+  // Danh sách đơn đã nộp của Sinh viên (GET /applications/mine) + phân trang ổn định
+  @@index([studentId, appliedAt(sort: Desc), id(sort: Desc)], map: "idx_applications_student_applied_id_desc")
+  // Bộ lọc trạng thái đơn của Sinh viên
+  @@index([studentId, status], map: "idx_applications_student_status")
+  // Truy vấn/thống kê đơn mới nhất toàn hệ thống (Dashboard / giám sát)
+  @@index([appliedAt(sort: Desc)], map: "idx_applications_applied_at_desc")
+  @@map("applications")
+}
+
+/// Bản sao lưu metadata bất biến của CV tại thời điểm nộp đơn (độc lập với CV nguồn)
+model ApplicationCvSnapshot {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicationId String   @unique(map: "uq_cv_snapshots_application") @map("application_id") @db.Uuid
+  fileId        String?  @map("file_id") @db.Uuid
+  fileName      String   @map("file_name") @db.VarChar(255)
+  fileSize      BigInt   @map("file_size")
+  mimeType      String   @map("mime_type") @db.VarChar(100)
+  storageKey    String   @unique(map: "uq_cv_snapshots_storage_key") @map("storage_key") @db.VarChar(500)
+  sha256Hash    String   @map("sha256_hash") @db.Char(64)
+  snapshotAt    DateTime @default(now()) @map("snapshot_at") @db.Timestamptz(6)
+
+  // Không có updatedAt vì snapshot bất biến; SET NULL file_id khi CV nguồn bị xóa ở Module 02
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  file        File?       @relation(fields: [fileId], references: [id], onDelete: SetNull)
+
+  @@map("application_cv_snapshots")
+}
+
+/// Lịch sử thay đổi trạng thái đơn ứng tuyển (Append-only Audit Trail)
+model ApplicationStatusHistory {
+  id            String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicationId String             @map("application_id") @db.Uuid
+  oldStatus     ApplicationStatus? @map("old_status")
+  newStatus     ApplicationStatus  @map("new_status")
+  changedBy     String             @map("changed_by") @db.Uuid
+  note          String?            @db.Text
+  changedAt     DateTime           @default(now()) @map("changed_at") @db.Timestamptz(6)
+
+  // Không có updatedAt vì lịch sử chỉ cho phép thêm mới (Insert-only)
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  actor       User        @relation(fields: [changedBy], references: [id], onDelete: Restrict)
+
+  // Timeline tăng dần ổn định khi trùng timestamp (FR-APP-05)
+  @@index([applicationId, changedAt(sort: Asc), id(sort: Asc)], map: "idx_app_histories_app_changed_id_asc")
+  @@map("application_status_histories")
+}
+
+// ===================================================================
 // HỆ THỐNG LƯU TRỮ TỆP (MINIO) & NHẬT KÝ KIỂM TOÁN (AUDIT LOG)
 // ===================================================================
 model File {
@@ -498,10 +596,11 @@ model File {
   sizeBytes    BigInt   @map("size_bytes")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  owner         User?       @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
-  studentCvs    StudentCv[]
-  studentAvatar Student?    @relation("StudentAvatarFile")
-  companyLogos  Company[]   @relation("CompanyLogoFile")
+  owner                  User?                   @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  studentCvs             StudentCv[]
+  studentAvatar          Student?                @relation("StudentAvatarFile")
+  companyLogos           Company[]               @relation("CompanyLogoFile")
+  applicationCvSnapshots ApplicationCvSnapshot[]
 
   @@map("files")
 }
