@@ -224,6 +224,19 @@ describe('TASK-S3-10 / S3-10a — Public Student Profiles, Data Masking & Audit 
       expect(prisma.$queryRaw).not.toHaveBeenCalled();
     });
 
+    it('trả về thời điểm cập nhật trên từng hồ sơ trong danh sách công khai', async () => {
+      prisma.$queryRaw
+        .mockResolvedValueOnce([{ total: 1 }])
+        .mockResolvedValueOnce([{ id: 'stu-1' }]);
+      prisma.student.findMany.mockResolvedValueOnce([
+        buildPublicStudentRecord(),
+      ]);
+
+      const res = await service.searchEmployerStudentProfiles('user-emp-1', {});
+
+      expect(res.data.items[0].updatedAt).toBe('2026-12-20T08:00:00.000Z');
+    });
+
     it('lọc cứng visibility=TRUE, user=ACTIVE, student_status=ACTIVE, unaccent, EXISTS OR skills và không quét display_name/bio/description', async () => {
       prisma.$queryRaw
         .mockResolvedValueOnce([{ total: 0 }])

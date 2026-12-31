@@ -3,10 +3,21 @@ import type {
   CareerProfileListResponse,
   CareerProfileSearchParams,
   PublicCareerProfile,
+  PublicCareerProfileListItem,
 } from "../types";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object";
+}
+
+function isPublicCareerProfileListItem(
+  value: unknown,
+): value is PublicCareerProfileListItem {
+  return (
+    isRecord(value) &&
+    typeof value.updatedAt === "string" &&
+    !Number.isNaN(Date.parse(value.updatedAt))
+  );
 }
 
 function unwrapData<T>(raw: unknown): T {
@@ -89,6 +100,14 @@ export const careerProfilesApi = {
       throw new Error("Phản hồi danh sách hồ sơ ứng viên không hợp lệ.");
     }
 
+    const items: PublicCareerProfileListItem[] = [];
+    for (const item of response.items) {
+      if (!isPublicCareerProfileListItem(item)) {
+        throw new Error("Ngày cập nhật trong danh sách hồ sơ không hợp lệ.");
+      }
+      items.push(item);
+    }
+
     const rawMeta = isRecord(response.meta) ? response.meta : null;
     const total =
       rawMeta && typeof rawMeta.total === "number"
@@ -109,7 +128,7 @@ export const careerProfilesApi = {
 
     return {
       total,
-      items: response.items as PublicCareerProfile[],
+      items,
       meta: {
         total,
         page: rawMeta.page,

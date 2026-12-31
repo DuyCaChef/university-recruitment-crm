@@ -8,8 +8,11 @@ import {
   GraduationCap,
 } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
-import { formatMonthYear } from "@/shared/lib/formatDate";
-import type { PublicCareerProfile } from "../types";
+import { formatDate, formatMonthYear } from "@/shared/lib/formatDate";
+import type {
+  PublicCareerProfile,
+  PublicCareerProfileListItem,
+} from "../types";
 import { getNameInitials } from "../utils/profileUtils";
 
 const MAX_VISIBLE_SKILLS = 3;
@@ -54,7 +57,7 @@ function getProjectSubtitle(
 }
 
 export interface CareerProfileCardProps {
-  profile: PublicCareerProfile;
+  profile: PublicCareerProfileListItem;
 }
 
 /**
@@ -97,6 +100,7 @@ export function CareerProfileCard({
     : profile.faculty
       ? profile.faculty
       : "Hồ sơ công khai AGU";
+  const updatedAtLabel = formatDate(profile.updatedAt);
 
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-card border border-brand-200 bg-surface shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-500 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none">
@@ -301,12 +305,20 @@ export function CareerProfileCard({
 
         {/* Chân thẻ căn đáy đồng đều */}
         <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3.5">
-          <span
-            className="min-w-0 truncate text-caption font-medium text-ink-2"
-            title={footerLabel}
-          >
-            {footerLabel}
-          </span>
+          <div className="min-w-0">
+            <p
+              className="truncate text-caption font-semibold text-ink-2"
+              title={`Cập nhật ${updatedAtLabel}`}
+            >
+              Cập nhật {updatedAtLabel}
+            </p>
+            <p
+              className="truncate text-caption text-ink-3"
+              title={footerLabel}
+            >
+              {footerLabel}
+            </p>
+          </div>
 
           <Link
             to={profile.studentId}

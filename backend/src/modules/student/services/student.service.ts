@@ -1537,7 +1537,10 @@ export class StudentService {
       const avatarUrl = storageKey
         ? (avatarUrlMap.get(storageKey) ?? null)
         : null;
-      return this.mapPublicCareerProfile(student, avatarUrl);
+      return {
+        ...this.mapPublicCareerProfile(student, avatarUrl),
+        updatedAt: student.updatedAt.toISOString(),
+      };
     });
 
     return {

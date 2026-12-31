@@ -30,6 +30,7 @@ import {
 import { useCareerProfilesQuery } from "../hooks/useCareerProfilesQuery";
 import type {
   CareerProfileActiveFilter,
+  CareerProfileFilterValidationError,
   CareerProfileFilterKey,
   CareerProfileFilterDraft,
   CareerProfileSearchParams,
@@ -298,7 +299,7 @@ export function CareerProfilesPage(): ReactElement {
   const [draftState, setDraftState] = useState<{
     searchKey: string;
     value: CareerProfileFilterDraft;
-    validationError?: string;
+    validationError?: CareerProfileFilterValidationError;
   }>(() => ({
     searchKey: searchParamsKey,
     value: createFilterDraft(urlParams),
@@ -389,7 +390,9 @@ export function CareerProfilesPage(): ReactElement {
     });
   };
 
-  const setFilterValidationError = (message?: string): void => {
+  const setFilterValidationError = (
+    validationError?: CareerProfileFilterValidationError,
+  ): void => {
     setDraftState((current) => ({
       ...(current.searchKey === searchParamsKey
         ? current
@@ -397,7 +400,7 @@ export function CareerProfilesPage(): ReactElement {
             searchKey: searchParamsKey,
             value: createFilterDraft(urlParams),
           }),
-      validationError: message,
+      validationError,
     }));
   };
 
@@ -412,11 +415,17 @@ export function CareerProfilesPage(): ReactElement {
   const handleSearch = (): void => {
     const skills = parseSkillDraft(draft.skills);
     if (skills.length > 20) {
-      setFilterValidationError("Bạn chỉ có thể lọc tối đa 20 kỹ năng.");
+      setFilterValidationError({
+        field: "skills",
+        message: "Bạn chỉ có thể lọc tối đa 20 kỹ năng.",
+      });
       return;
     }
     if (skills.some((skill) => skill.length > 100)) {
-      setFilterValidationError("Mỗi kỹ năng không được dài quá 100 ký tự.");
+      setFilterValidationError({
+        field: "skills",
+        message: "Mỗi kỹ năng không được dài quá 100 ký tự.",
+      });
       return;
     }
     const academicYear = draft.academicYear.trim()
@@ -426,9 +435,10 @@ export function CareerProfilesPage(): ReactElement {
       academicYear !== undefined &&
       (!Number.isInteger(academicYear) || academicYear < 1 || academicYear > 9999)
     ) {
-      setFilterValidationError(
-        "Khóa tuyển sinh phải là số nguyên từ 1 đến 9999.",
-      );
+      setFilterValidationError({
+        field: "academicYear",
+        message: "Khóa tuyển sinh phải là số nguyên từ 1 đến 9999.",
+      });
       return;
     }
 

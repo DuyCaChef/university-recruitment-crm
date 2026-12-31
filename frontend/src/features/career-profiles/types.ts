@@ -34,6 +34,15 @@ export interface PublicCareerProfile {
   projects: PublicProject[];
 }
 
+export interface PublicCareerProfileListItem extends PublicCareerProfile {
+  updatedAt: string;
+}
+
+export interface CareerProfileFilterValidationError {
+  field: "skills" | "academicYear";
+  message: string;
+}
+
 export interface CareerProfileSearchParams {
   page?: number;
   limit?: number;
@@ -91,6 +100,6 @@ export interface CareerProfileActiveFilter {
 
 export interface CareerProfileListResponse {
   total: number;
-  items: PublicCareerProfile[];
+  items: PublicCareerProfileListItem[];
   meta: CareerProfileSearchMeta;
 }

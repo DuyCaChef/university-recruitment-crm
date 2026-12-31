@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type ReactElement } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FocusEvent as ReactFocusEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactElement,
+} from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -19,6 +27,7 @@ import { cn } from "@/shared/lib/cn";
 import type {
   CareerProfileActiveFilter,
   CareerProfileFilterDraft,
+  CareerProfileFilterValidationError,
 } from "../types";
 
 interface FilterOption<T extends string = string> {
@@ -43,11 +52,23 @@ function FilterSelectDropdown<T extends string>({
 }: FilterSelectDropdownProps<T>): ReactElement {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const listboxId = useId();
   const selectedOption = options.find((option) => option.value === value);
+  const selectedIndex = options.findIndex((option) => option.value === value);
+  const [activeIndex, setActiveIndex] = useState(
+    selectedIndex >= 0 ? selectedIndex : 0,
+  );
   const selectedLabel =
     selectedOption?.label ??
     (label === "Số kết quả" ? `${value} hồ sơ / trang` : value);
+
+  useEffect(() => {
+    if (!open) return;
+
+    optionRefs.current[activeIndex]?.focus();
+  }, [activeIndex, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -60,20 +81,54 @@ function FilterSelectDropdown<T extends string>({
         setOpen(false);
       }
     };
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") setOpen(false);
-    };
 
     document.addEventListener("mousedown", handleOutsideClick);
-    window.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("mousedown", handleOutsideClick);
-      window.removeEventListener("keydown", handleKeyDown);
     };
   }, [open]);
 
+  const handleOptionKeyDown = (
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ): void => {
+    let nextIndex: number | undefined;
+
+    if (event.key === "ArrowDown") {
+      nextIndex = (index + 1) % options.length;
+    } else if (event.key === "ArrowUp") {
+      nextIndex = (index - 1 + options.length) % options.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = options.length - 1;
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+      triggerRef.current?.focus();
+      return;
+    }
+
+    if (nextIndex !== undefined) {
+      event.preventDefault();
+      setActiveIndex(nextIndex);
+    }
+  };
+
   return (
-    <div ref={containerRef} className={cn("relative", compact && "min-w-36")}>
+    <div
+      ref={containerRef}
+      className={cn("relative", compact && "min-w-36")}
+      onBlur={(event: ReactFocusEvent<HTMLDivElement>) => {
+        if (
+          !event.currentTarget.contains(
+            event.relatedTarget as Node | null,
+          )
+        ) {
+          setOpen(false);
+        }
+      }}
+    >
       {!compact && (
         <span className="mb-1.5 block text-small font-semibold text-ink">
           {label}
@@ -81,11 +136,33 @@ function FilterSelectDropdown<T extends string>({
       )}
       <button
         type="button"
+        ref={triggerRef}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
         aria-label={`${label}: ${selectedLabel}`}
-        onClick={() => setOpen((previous) => !previous)}
+        onClick={() => {
+          setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+          setOpen((previous) => !previous);
+        }}
+        onKeyDown={(event) => {
+          if (
+            !open &&
+            ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)
+          ) {
+            event.preventDefault();
+            setActiveIndex(
+              event.key === "Home"
+                ? 0
+                : event.key === "End"
+                  ? options.length - 1
+                  : selectedIndex >= 0
+                    ? selectedIndex
+                    : 0,
+            );
+            setOpen(true);
+          }
+        }}
         className={cn(
           "inline-flex h-11 w-full items-center justify-between gap-2 rounded-input border bg-surface px-3 text-left text-small transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
           open
@@ -120,7 +197,7 @@ function FilterSelectDropdown<T extends string>({
           aria-label={label}
           className="absolute left-0 top-[calc(100%+6px)] z-30 max-h-64 w-full min-w-[220px] overflow-y-auto rounded-card border border-line bg-surface p-1.5 shadow-lg"
         >
-          {options.map((option) => {
+          {options.map((option, index) => {
             const selected = option.value === value;
             return (
               <li key={option.value}>
@@ -128,9 +205,16 @@ function FilterSelectDropdown<T extends string>({
                   type="button"
                   role="option"
                   aria-selected={selected}
+                  tabIndex={activeIndex === index ? 0 : -1}
+                  ref={(element) => {
+                    optionRefs.current[index] = element;
+                  }}
+                  onFocus={() => setActiveIndex(index)}
+                  onKeyDown={(event) => handleOptionKeyDown(event, index)}
                   onClick={() => {
                     onChange(option.value);
                     setOpen(false);
+                    triggerRef.current?.focus();
                   }}
                   className={cn(
                     "flex min-h-10 w-full items-center justify-between gap-2 rounded-button px-3 py-2 text-left text-small transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
@@ -171,6 +255,8 @@ function SegmentedToggle<T extends string>({
   activeClassName,
   onChange,
 }: SegmentedToggleProps<T>): ReactElement {
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
   return (
     <div>
       <span className="mb-1.5 block text-caption font-semibold text-ink-2">
@@ -181,7 +267,7 @@ function SegmentedToggle<T extends string>({
         aria-label={label}
         className="grid grid-cols-3 gap-1 rounded-input border border-line bg-canvas p-1"
       >
-        {options.map((option) => {
+        {options.map((option, index) => {
           const active = option.value === value;
           return (
             <button
@@ -189,9 +275,30 @@ function SegmentedToggle<T extends string>({
               type="button"
               role="radio"
               aria-checked={active}
+              tabIndex={active ? 0 : -1}
+              ref={(element) => {
+                optionRefs.current[index] = element;
+              }}
+              onKeyDown={(event) => {
+                const nextIndex =
+                  event.key === "ArrowRight" || event.key === "ArrowDown"
+                    ? (index + 1) % options.length
+                    : event.key === "ArrowLeft" || event.key === "ArrowUp"
+                      ? (index - 1 + options.length) % options.length
+                      : event.key === "Home"
+                        ? 0
+                        : event.key === "End"
+                          ? options.length - 1
+                          : undefined;
+
+                if (nextIndex === undefined) return;
+                event.preventDefault();
+                onChange(options[nextIndex].value);
+                optionRefs.current[nextIndex]?.focus();
+              }}
               onClick={() => onChange(option.value)}
               className={cn(
-                "h-8 rounded-lg px-2 text-caption font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                "inline-flex min-h-8 h-auto items-center justify-center whitespace-normal rounded-lg px-1 py-1 text-center text-caption leading-tight font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
                 active
                   ? cn("shadow-sm", activeClassName)
                   : "text-ink-2 hover:bg-surface hover:text-ink",
@@ -211,7 +318,7 @@ export interface CareerProfileFilterBarProps {
   isFetching: boolean;
   activeFilters: CareerProfileActiveFilter[];
   advancedFilterCount: number;
-  validationError?: string;
+  validationError?: CareerProfileFilterValidationError;
   onDraftChange: <K extends keyof CareerProfileFilterDraft>(
     key: K,
     value: CareerProfileFilterDraft[K],
@@ -225,7 +332,7 @@ const EXPERIENCE_SEGMENT_OPTIONS: FilterOption<
   CareerProfileFilterDraft["hasExperience"]
 >[] = [
   { value: "any", label: "Tất cả" },
-  { value: "true", label: "Có KN" },
+  { value: "true", label: "Có kinh nghiệm" },
   { value: "false", label: "Chưa có" },
 ];
 
@@ -233,7 +340,7 @@ const PROJECT_SEGMENT_OPTIONS: FilterOption<
   CareerProfileFilterDraft["hasProject"]
 >[] = [
   { value: "any", label: "Tất cả" },
-  { value: "true", label: "Có DA" },
+  { value: "true", label: "Có dự án" },
   { value: "false", label: "Chưa có" },
 ];
 
@@ -277,6 +384,28 @@ export function CareerProfileFilterBar({
 }: CareerProfileFilterBarProps): ReactElement {
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const advancedPanelId = useId();
+  const advancedToggleRef = useRef<HTMLButtonElement>(null);
+  const advancedPanelRef = useRef<HTMLDivElement>(null);
+  const skillsInputRef = useRef<HTMLInputElement>(null);
+  const academicYearInputRef = useRef<HTMLInputElement>(null);
+  const validationErrorId = `${advancedPanelId}-validation-error`;
+
+  useEffect(() => {
+    if (
+      !advancedOpen &&
+      advancedPanelRef.current?.contains(document.activeElement)
+    ) {
+      advancedToggleRef.current?.focus();
+    }
+  }, [advancedOpen]);
+
+  useEffect(() => {
+    if (validationError?.field === "skills") {
+      skillsInputRef.current?.focus();
+    } else if (validationError?.field === "academicYear") {
+      academicYearInputRef.current?.focus();
+    }
+  }, [validationError]);
 
   const academicDraftCount =
     Number(Boolean(draft.faculty.trim())) +
@@ -403,8 +532,16 @@ export function CareerProfileFilterBar({
                 aria-hidden="true"
               />
               <input
+                id={`${advancedPanelId}-skills`}
+                ref={skillsInputRef}
                 type="text"
                 aria-label="Kỹ năng"
+                aria-invalid={validationError?.field === "skills"}
+                aria-describedby={
+                  validationError?.field === "skills"
+                    ? validationErrorId
+                    : undefined
+                }
                 placeholder="Kỹ năng: React, SQL, Tiếng Anh"
                 title="Phân tách bằng dấu phẩy; khớp bất kỳ kỹ năng nào."
                 value={draft.skills}
@@ -451,6 +588,7 @@ export function CareerProfileFilterBar({
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-line bg-subtle px-4 py-2.5 md:px-5">
           <button
             type="button"
+            ref={advancedToggleRef}
             aria-expanded={advancedOpen}
             aria-controls={advancedPanelId}
             onClick={() => setAdvancedOpen((previous) => !previous)}
@@ -543,7 +681,9 @@ export function CareerProfileFilterBar({
         {/* Panel Bộ lọc nâng cao — 3 thẻ con Tonal mở trượt mượt */}
         <div
           id={advancedPanelId}
+          ref={advancedPanelRef}
           aria-hidden={!advancedOpen}
+          inert={!advancedOpen}
           className={cn(
             "grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none",
             advancedOpen
@@ -612,11 +752,20 @@ export function CareerProfileFilterBar({
                       </label>
                       <input
                         id={`${advancedPanelId}-year`}
+                        ref={academicYearInputRef}
                         type="number"
                         min={1}
                         max={9999}
                         step={1}
                         inputMode="numeric"
+                        aria-invalid={
+                          validationError?.field === "academicYear"
+                        }
+                        aria-describedby={
+                          validationError?.field === "academicYear"
+                            ? validationErrorId
+                            : undefined
+                        }
                         placeholder="Ví dụ: 23 hoặc 2023"
                         value={draft.academicYear}
                         onChange={(event) =>
@@ -772,10 +921,11 @@ export function CareerProfileFilterBar({
         {/* Lỗi validate */}
         {validationError && (
           <p
+            id={validationErrorId}
             className="border-t border-danger-border bg-danger-bg px-4 py-2 text-small text-danger-ink md:px-5"
             role="alert"
           >
-            {validationError}
+            {validationError.message}
           </p>
         )}
 
