@@ -105,7 +105,7 @@ export class StorageService implements OnModuleInit {
     extraMetaData?: Record<string, string>,
   ): Promise<string> {
     const metaData: Record<string, string> = {
-      ...(extraMetaData ?? {}),
+      ...extraMetaData,
       'Content-Type': mimeType,
     };
 

@@ -15,8 +15,15 @@ export function sanitizeSnapshotFilename(rawName: string): string {
   const normalized = (rawName ?? '').replace(/\\/g, '/');
   const baseName = path.posix.basename(normalized);
 
-  const cleaned = baseName
-    .replace(/[\x00-\x1f\x7f<>:"/\\|?*;'`]/g, '')
+  const withoutControlChars = Array.from(baseName)
+    .filter((char) => {
+      const code = char.charCodeAt(0);
+      return code > 0x1f && code !== 0x7f;
+    })
+    .join('');
+
+  const cleaned = withoutControlChars
+    .replace(/[<>:"/\\|?*;'`]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 
